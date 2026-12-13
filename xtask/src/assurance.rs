@@ -227,12 +227,13 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
             .core_harnesses
             .iter()
             .map(|harness| {
+                let (package, harness) = selection(harness);
                 let qualified = format!("{PROOF_MODULE}::{harness}");
                 command(&[
                     "cargo",
                     "kani",
                     "--package",
-                    CORE,
+                    package,
                     "--harness",
                     &qualified,
                     "--exact",
@@ -280,13 +281,14 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
             .miri_tests
             .iter()
             .map(|test| {
+                let (package, test) = selection(test);
                 command(&[
                     "cargo",
                     &nightly,
                     "miri",
                     "test",
                     "--package",
-                    CORE,
+                    package,
                     "--test",
                     test,
                 ])
