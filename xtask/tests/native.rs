@@ -53,3 +53,16 @@ fn absent_or_incomplete_command_lists_fail_closed() {
         );
     }
 }
+
+#[test]
+fn bluetooth_needs_the_debug_component_to_build_but_does_not_link_it() {
+    use xtask::firmware::forbidden_symbol;
+    assert!(check(&["/idf/components/esp_gdbstub/src/gdbstub.c"]).is_ok());
+    for symbol in [
+        "esp_gdbstub_panic_handler",
+        "gdbstub.c",
+        "gdbstub_read_memory",
+    ] {
+        assert_eq!(forbidden_symbol([symbol], &[]), Some(symbol));
+    }
+}
