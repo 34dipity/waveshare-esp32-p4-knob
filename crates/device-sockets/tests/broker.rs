@@ -379,3 +379,39 @@ fn a_clean_stop_delivers_offline_once_even_when_the_queue_missed_it() -> io::Res
     }
     Ok(())
 }
+
+#[test]
+fn every_handshake_frame_must_fit_before_opening_the_socket() -> io::Result<()> {
+    let mut socket = Socket::default();
+    let long = "s".repeat(4096);
+    for (client, status) in [(long.as_str(), "status"), ("knob", &long[..4092])] {
+        let config = Connect { client, ..CONFIG };
+        assert_eq!(
+            Session::open(&mut socket, &config, status, NOW)
+                .err()
+                .map(|e| e.kind()),
+            Some(io::ErrorKind::InvalidInput)
+        );
+        assert!(socket.sent.is_empty());
+    }
+    let _session = Session::open(&mut socket, &CONFIG, &long[..4091], NOW)?;
+    Ok(())
+}
+
+#[test]
+fn a_complete_publication_can_fill_the_last_available_byte() -> io::Result<()> {
+    let mut socket = Socket::default();
+    socket.incoming.extend([0x20, 2, 0, 0]);
+    let mut session = diagnostic(&mut socket)?;
+    for (once, capacity) in [(false, 4093), (true, 4091)] {
+        session.publish("t", &vec![1; capacity], once, false, NOW)?;
+        assert_eq!(
+            session
+                .publish("t", &vec![1; capacity + 1], once, false, NOW)
+                .err()
+                .map(|error| error.kind()),
+            Some(io::ErrorKind::InvalidInput)
+        );
+    }
+    Ok(())
+}
