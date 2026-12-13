@@ -327,3 +327,21 @@ fn firmware_writes_require_one_to_sixty_four_words() -> Result<(), Fault> {
     );
     Ok(())
 }
+
+#[test]
+fn a_packet_can_fill_the_entire_transfer_window() -> Result<(), Fault> {
+    let mut trace = Trace::default();
+    let mut link = Link::open(Slot(&mut trace))?;
+    let mut data = vec![0x33; 0x1f804];
+    assert_eq!(
+        link.send(Function::Wifi, &mut data, 0x1f801),
+        Err(Fault::Size)
+    );
+    link.send(Function::Wifi, &mut data, 0x1f800)?;
+    drop(link);
+    assert_eq!(
+        &trace.steps[21..],
+        &[Step::Write(Function::Wifi, 0, vec![0x33; 0x1f800], true)]
+    );
+    Ok(())
+}
