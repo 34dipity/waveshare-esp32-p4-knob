@@ -185,7 +185,59 @@ impl Table {
 }
 
 impl Volume {
-    pub fn root_entries(&self, _disk: &mut impl Disk) -> Result<u64, Fault> {
-        Ok(0)
+    pub fn root_entries<D: Disk>(&self, disk: &mut D) -> Result<u64, Fault> {
+        let mut sector = [0; 512];
+        let mut count = 0u64;
+        let mut scan = |disk: &mut D, index, entries: usize| -> Result<bool, Fault> {
+            disk.read(index, &mut sector)?;
+            for record in sector.chunks_exact(32).take(entries) {
+                match record[0] {
+                    0 => return Ok(true),
+                    0xe5 => continue,
+                    _ if record[11] & 8 == 0 => count += 1,
+                    _ => {}
+                }
+            }
+            Ok(false)
+        };
+        if self.entries != 0 {
+            for index in 0..self.entries.div_ceil(16) {
+                if scan(
+                    disk,
+                    self.root + index,
+                    (self.entries - index * 16) as usize,
+                )? {
+                    break;
+                }
+            }
+            return Ok(count);
+        }
+
+        let mut cache = Table::default();
+        let mut cluster = self.root;
+        let mut checkpoint = cluster;
+        let mut interval = 1u32;
+        let mut steps = 0;
+        loop {
+            let start = self.data + (cluster - 2) * self.per_cluster;
+            for index in 0..self.per_cluster {
+                if scan(disk, start + index, 16)? {
+                    return Ok(count);
+                }
+            }
+            cluster = cache.entry(disk, self, cluster)?;
+            if cluster >= 0x0fff_fff8 {
+                return Ok(count);
+            }
+            if cluster == checkpoint || !(2..self.clusters + 2).contains(&cluster) {
+                return Err(Unformatted);
+            }
+            steps += 1;
+            if steps == interval {
+                checkpoint = cluster;
+                interval *= 2;
+                steps = 0;
+            }
+        }
     }
 }
