@@ -121,3 +121,18 @@ fn a_release_cancels_the_delayed_move_and_preserves_the_contact_order() {
     assert!(moves.hold(end));
     assert_eq!(moves.flush(), Some("touch 4 6".into()));
 }
+
+#[test]
+fn a_captured_pointer_can_cross_the_square_corners_and_leave_the_ring() {
+    use preview_page::project;
+    let at = |x: f64, y: f64| project(x * 1.5 + 10.0, y * 1.5, 10.0, 0.0, 840.0);
+    assert_eq!(
+        at(47.0, 47.0).and_then(|p| p.point()),
+        Some(Position { x: 0, y: 0 })
+    );
+    assert_eq!(at(46.9, 47.0).and_then(|p| p.point()), None);
+    assert_eq!(at(513.0, 511.0).and_then(|p| p.point()), None);
+    assert_eq!(at(511.0, 513.0).and_then(|p| p.point()), None);
+    assert_eq!(at(280.0, -20.0).map(|p| p.angle()), Some(-90.0));
+    assert!(at(f64::NAN, 0.0).is_none());
+}

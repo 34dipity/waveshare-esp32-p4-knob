@@ -173,3 +173,16 @@ impl Moves {
         self.0 = None;
     }
 }
+
+pub struct Location;
+impl Location {
+    pub fn point(&self) -> Option<Position> {
+        None
+    }
+    pub fn angle(&self) -> f64 {
+        0.0
+    }
+}
+pub fn project(_x: f64, _y: f64, _left: f64, _top: f64, _width: f64) -> Option<Location> {
+    None
+}
