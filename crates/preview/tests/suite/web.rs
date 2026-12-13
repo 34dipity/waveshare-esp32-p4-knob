@@ -4,7 +4,7 @@ use device_preview::{
     image::png,
     replay::{Taken, replay},
     script::{Step, parse},
-    web::{INPUT_HEADER, Input, Server},
+    web::{INPUT_HEADER, Input, Page, Server},
 };
 use std::{
     io::{self, ErrorKind, Read, Write},
@@ -60,7 +60,13 @@ impl Answer {
 }
 
 fn bound() -> io::Result<Server> {
-    Server::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+    Server::bind(
+        SocketAddr::from(([127, 0, 0, 1], 0)),
+        Page {
+            script: GLUE.into(),
+            wasm: WASM.to_vec(),
+        },
+    )
 }
 
 fn ask(

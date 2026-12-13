@@ -36,7 +36,7 @@ pub fn serve(
         rig.card.insert(directory.to_path_buf());
     }
     let mut socket = serial.map(SerialSocket::bind).transpose()?;
-    let mut server = Server::bind(address)?;
+    let mut server = Server::bind(address, native_preview::page::build()?)?;
     println!("knob simulator serves http://{}/", server.address());
     let mut steps = steps;
     loop {

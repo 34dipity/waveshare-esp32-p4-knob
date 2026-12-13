@@ -18,7 +18,6 @@ const READ_LIMIT: Duration = Duration::from_millis(500);
 
 const PAGE: &str = include_str!("../web/index.html");
 const SHEET: &str = include_str!("../web/page.css");
-const SCRIPT: &str = include_str!("../web/page.js");
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
@@ -74,6 +73,7 @@ pub struct Page {
 }
 
 pub struct Server {
+    page: Page,
     listener: TcpListener,
     address: SocketAddr,
     frame: Option<(u64, Vec<u8>)>,
@@ -82,11 +82,12 @@ pub struct Server {
 }
 
 impl Server {
-    pub fn bind(address: SocketAddr) -> io::Result<Self> {
+    pub fn bind(address: SocketAddr, page: Page) -> io::Result<Self> {
         let listener = TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         Ok(Self {
+            page,
             listener,
             address,
             frame: None,
@@ -148,7 +149,14 @@ impl Server {
         match (request.method.as_str(), path) {
             ("GET", "/") => Reply::asset("text/html; charset=utf-8", PAGE),
             ("GET", "/page.css") => Reply::asset("text/css; charset=utf-8", SHEET),
-            ("GET", "/page.js") => Reply::asset("text/javascript; charset=utf-8", SCRIPT),
+            ("GET", "/page.js") => {
+                Reply::asset("text/javascript; charset=utf-8", &self.page.script)
+            }
+            ("GET", "/page_bg.wasm") => Reply {
+                status: (200, "OK"),
+                kind: "application/wasm",
+                body: self.page.wasm.clone(),
+            },
             ("GET", "/state") => Reply {
                 status: (200, "OK"),
                 kind: "application/json",
@@ -178,9 +186,11 @@ impl Server {
                     Err(fault) => Reply::text(400, "Bad Request", &fault.to_string()),
                 }
             }
-            (_, "/" | "/page.css" | "/page.js" | "/state" | "/frame.png" | "/input") => {
-                Reply::text(405, "Method Not Allowed", "the path takes another method")
-            }
+            (
+                _,
+                "/" | "/page.css" | "/page.js" | "/page_bg.wasm" | "/state" | "/frame.png"
+                | "/input",
+            ) => Reply::text(405, "Method Not Allowed", "the path takes another method"),
             _ => Reply::text(404, "Not Found", "no such path"),
         }
     }
