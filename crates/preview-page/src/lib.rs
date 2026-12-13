@@ -153,13 +153,23 @@ impl Controls {
 }
 
 #[derive(Default, Clone, Copy)]
-pub struct Moves;
+pub struct Moves(Option<Position>);
+
+impl Position {
+    #[must_use]
+    pub fn line(self) -> String {
+        format!("touch {} {}", self.x, self.y)
+    }
+}
+
 impl Moves {
-    pub fn hold(&mut self, _point: Position) -> bool {
-        true
+    pub fn hold(&mut self, point: Position) -> bool {
+        self.0.replace(point).is_none()
     }
     pub fn flush(&mut self) -> Option<String> {
-        None
+        self.0.take().map(Position::line)
     }
-    pub fn cancel(&mut self) {}
+    pub fn cancel(&mut self) {
+        self.0 = None;
+    }
 }
