@@ -8,6 +8,7 @@ pub mod foreign;
 pub mod http;
 pub mod image;
 pub mod lint_inheritance;
+pub mod native;
 pub mod page_style;
 pub mod private_copies;
 pub mod probe;

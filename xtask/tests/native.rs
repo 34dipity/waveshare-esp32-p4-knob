@@ -1,0 +1,55 @@
+use std::path::Path;
+use xtask::native::check_commands;
+
+fn check(paths: &[&str]) -> Result<(), String> {
+    let entries = paths
+        .iter()
+        .map(|file| serde_json::json!({"file":file}))
+        .collect::<Vec<_>>();
+    check_commands(
+        &serde_json::Value::Array(entries).to_string(),
+        Path::new("/idf/components"),
+        Path::new("/out"),
+    )
+}
+
+#[test]
+fn native_sources_come_from_named_components_or_generated_startup_files() {
+    assert!(
+        check(&[
+            "/idf/components/lwip/lwip/src/core/tcp.c",
+            "/idf/components/esp_netif/lwip/esp_netif_lwip.c",
+            "/idf/components/esp_wifi/esp32p4/esp_adapter.c",
+            "/idf/components/bootloader/subproject/main/bootloader_start.c",
+            "/out/main/main.c",
+            "/out/build/project_elf_src_esp32p4.c",
+            "/out/build/bootloader/project_elf_src_esp32p4.c"
+        ])
+        .is_ok()
+    );
+    for input in [
+        "/external/components/lwip/driver.c",
+        "/idf/components/unknown/driver.c",
+        "/idf/components/esp_wifi/../mqtt/mqtt.c",
+        "/idf/components/lwip/lwip/src/apps/sntp/sntp.c",
+        "/idf/components/lwip/apps/sntp/sntp.c",
+        "/idf/components/esp_netif/lwip/esp_netif_sntp.c",
+        "/idf/components/tinyusb/device.c",
+        "/idf/components/fatfs/src/ff.c",
+        "/idf/components/mqtt/mqtt_client.c",
+        "/out/build/other.c",
+        "/out/managed_components/espressif__mqtt/mqtt_client.c",
+        "/repo/firmware/components/knob_usb/driver.c",
+    ] {
+        assert!(check(&[input]).is_err(), "{input}");
+    }
+}
+#[test]
+fn absent_or_incomplete_command_lists_fail_closed() {
+    for invalid in ["", "{}", "[]", "[{}]", "[{\"file\":false}]"] {
+        assert!(
+            check_commands(invalid, Path::new("/idf/components"), Path::new("/out")).is_err(),
+            "{invalid}"
+        );
+    }
+}
