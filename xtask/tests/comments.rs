@@ -330,3 +330,34 @@ fn raw_documentation_attributes_follow_the_same_rule_in_code_and_vendor_patches(
         );
     }
 }
+
+#[test]
+fn an_array_or_condition_can_compare_a_variable_named_doc() {
+    for source in [
+        "fn check(doc: u8) -> [bool; 1] { [doc == 1] }",
+        "fn check(doc: u8) -> [bool; 1] { [r#doc == 1] }",
+        "fn work() { let mut doc; let _ = [doc = 1]; }",
+        "#[cfg_attr(feature = \"print\", other(doc = \"index\"))] struct Report;",
+        "#[cfg_attr(any(doc = \"x\"), derive(Debug))] struct Report;",
+        "#[example(doc = \"value\")] fn work() {}",
+    ] {
+        assert_eq!(violation("src/lib.rs", source), None, "{source}");
+        assert_eq!(
+            xtask::comments::patch_violation("src/lib.rs", "", source),
+            None,
+            "{source}"
+        );
+    }
+    for source in [
+        "#[cfg_attr(test, inline, doc = \"Extra.\")] fn work() {}",
+        "#![cfg_attr(test, cfg_attr(unix,doc=concat!(\"a\",\"b\")))]",
+        "macro_rules! item { () => { #[doc = \"Extra.\"] struct Case; } }",
+    ] {
+        assert_eq!(violation("src/lib.rs", source), Some(1), "{source}");
+        assert_eq!(
+            xtask::comments::patch_violation("src/lib.rs", "", source),
+            Some(1),
+            "{source}"
+        );
+    }
+}
