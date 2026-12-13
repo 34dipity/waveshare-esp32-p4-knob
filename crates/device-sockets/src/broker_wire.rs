@@ -1,8 +1,7 @@
 const LEVEL: u8 = 4;
 const USER_FLAG: u8 = 0x80;
 const PASSWORD_FLAG: u8 = 0x40;
-const WILL_RETAIN_FLAG: u8 = 0x20;
-const WILL_ONCE_FLAG: u8 = 0x08;
+const RETAINED_WILL: u8 = 0x2c;
 const WILL_FLAG: u8 = 0x04;
 const CLEAN_FLAG: u8 = 0x02;
 
@@ -54,7 +53,7 @@ fn framed(first: u8, body: &[u8]) -> Vec<u8> {
 pub fn connect(connect: &Connect<'_>) -> Vec<u8> {
     let mut flags = CLEAN_FLAG;
     if !connect.will_topic.is_empty() {
-        flags |= WILL_FLAG | WILL_ONCE_FLAG | WILL_RETAIN_FLAG;
+        flags |= RETAINED_WILL;
     }
     if connect.user.is_some() {
         flags |= USER_FLAG;
