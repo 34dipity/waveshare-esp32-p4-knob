@@ -294,7 +294,11 @@ The emulated chip models no radio, USB port, display link, or external RAM.
 The probe covers startup, timers, and code that runs before a peripheral has to answer.
 Read the framework source for every driver default on a new peripheral path, because a rejected value can stop the program before any hardware answers.
 The command then runs the `knob` program on the emulated chip.
-It fails unless the transcript shows the start of the program and a future of `run` within the bound of the board crate.
+Each start must report the size of the future of `run` and the size of the shared `System` once.
+Their sum must fit the board limit of 8,192 bytes.
+The compiler checks the same sum for each firmware target.
+An earlier probe accepted 4,097 bytes under a test limit of 4,096 because it counted the future alone.
+Its test had no case with an excess in the sum or a missing measurement after a restart.
 It fails unless the start line states that both channels of the stream started, because the stream driver checks its format and its wires at that start.
 It fails unless three status statements show a read count of the sampler that grows from each one to the following one.
 Each status statement also gives the fewest free bytes of the main stack, and the probe reports the last one.
@@ -1669,5 +1673,8 @@ The emulated size rose to 5,008 bytes, and the free main stack read 47,292 bytes
 The confirmation of the image kept the emulated size at 5,008 bytes, and the free main stack read 46,876 bytes.
 Later work brought the emulated size to 5,608 bytes before the bounded copy of a frame.
 The bounded copy brought the emulated size to 5,672 bytes, and the free main stack read 44,712 bytes.
+The emulator reported 5,768 bytes for the task future and 1,160 for the shared state before and after a radio restart.
+The sum of 6,928 bytes left 1,264 bytes under the limit.
+The compiler rejected a test buffer of 8,192 bytes when it added the shared state.
 The [device record](../../../../docs/acceptance/device-measurements.toml) holds observations from a device session and starts without any.
 The [first device session](../../../../docs/usage/first-flash.md) page orders the open checks of this section into the steps of one session.
