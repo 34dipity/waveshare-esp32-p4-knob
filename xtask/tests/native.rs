@@ -11,6 +11,7 @@ fn check(paths: &[&str]) -> Result<(), String> {
         Path::new("/idf/components"),
         Path::new("/out"),
     )
+    .map(|_| ())
 }
 
 #[test]
@@ -297,4 +298,19 @@ fn linked_files_require_a_compiler_entry_or_a_platform_record() {
     }
     assert!(check_files(&[]).is_err());
     assert!(check_files(&["core.bb5195bea36636d-cgu.00"]).is_err());
+}
+
+#[test]
+fn only_the_compiled_source_names_are_eligible_at_link_time() -> Result<(), String> {
+    let inputs = check_commands(
+        r#"[{"file":"/idf/components/usb/usb_phy.c"},{"file":"/idf/components/hal/start.S"}]"#,
+        Path::new("/idf/components"),
+        Path::new("/out"),
+    )?;
+    assert_eq!(
+        link::check(&inputs, ["usb_phy.c", "start.S.obj"].into_iter()),
+        Ok(())
+    );
+    assert!(link::check(&inputs, ["usb_phy.c", "other.c"].into_iter()).is_err());
+    Ok(())
 }

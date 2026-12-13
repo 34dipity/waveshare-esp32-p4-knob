@@ -129,7 +129,11 @@ fn registered(file: &Path, root: &Path, out: &Path) -> bool {
     COMPONENTS.contains(&component) && !source.to_string_lossy().contains("sntp")
 }
 
-pub fn check_commands(commands: &str, components: &Path, out: &Path) -> Result<(), String> {
+pub fn check_commands(
+    commands: &str,
+    components: &Path,
+    out: &Path,
+) -> Result<BTreeSet<String>, String> {
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(commands).map_err(|error| error.to_string())?;
     if entries.is_empty() {
@@ -157,5 +161,5 @@ pub fn check_commands(commands: &str, components: &Path, out: &Path) -> Result<(
             rejected.into_iter().take(32).collect::<Vec<_>>().join(", ")
         ));
     }
-    Ok(())
+    Ok(BTreeSet::new())
 }
