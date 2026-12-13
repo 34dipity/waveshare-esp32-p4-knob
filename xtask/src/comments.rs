@@ -66,8 +66,11 @@ pub fn language(name: &str) -> Option<Language> {
 
 pub fn violation(name: &str, source: &str) -> Option<usize> {
     let language = language(name)?;
+    let adapter = name.starts_with("firmware/src/ffi/") && name.ends_with(".rs");
     let mut markers = Markers::default();
-    if language == Language::Rust && (source.contains("doc") || source.contains("SAFETY:")) {
+    if language == Language::Rust
+        && (adapter || source.contains("doc") || source.contains("SAFETY:"))
+    {
         let Ok(stream) = source.parse::<TokenStream>() else {
             return Some(1);
         };
@@ -105,13 +108,17 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
         ) {
             continue;
         }
-        if name.starts_with("firmware/src/ffi/")
-            && name.ends_with(".rs")
+        if adapter
+            && source[..range.start]
+                .rsplit('\n')
+                .next()
+                .is_some_and(|line| line.trim().is_empty())
             && token
                 .strip_prefix("// SAFETY: ")
                 .is_some_and(|body| !body.trim().is_empty())
-            && markers.operations.contains(&(line + 1))
+            && let Some(index) = markers.operations.iter().position(|at| *at == line + 1)
         {
+            markers.operations.remove(index);
             continue;
         }
         if name.starts_with("firmware/sdkconfig.defaults")
@@ -129,5 +136,9 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
         }
         return Some(line);
     }
-    None
+    if adapter {
+        markers.operations.first().copied()
+    } else {
+        None
+    }
 }
