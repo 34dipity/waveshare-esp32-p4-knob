@@ -535,3 +535,42 @@ fn the_usb_service_yields_between_polls_even_with_a_ten_millisecond_tick() -> Re
     assert_eq!(polls.timers, 1);
     Ok(())
 }
+
+#[test]
+fn serial_replies_and_update_activation_use_atomic_connection_samples() -> Result<(), syn::Error> {
+    use syn::visit::Visit;
+    #[derive(Default)]
+    struct Samples(usize);
+    impl<'ast> Visit<'ast> for Samples {
+        fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+            assert_ne!(call.method, "serial_open");
+            assert_ne!(call.method, "serial_departures");
+            if call.method == "serial_epoch" {
+                self.0 += 1;
+            }
+            syn::visit::visit_expr_method_call(self, call);
+        }
+    }
+    let mut serial = Samples::default();
+    for item in syn::parse_file(include_str!("../../firmware/src/serial.rs"))?.items {
+        if let syn::Item::Impl(adapter) = item {
+            for method in adapter.items {
+                if let syn::ImplItem::Fn(method) = method
+                    && method.sig.ident == "current"
+                {
+                    serial.visit_block(&method.block);
+                }
+            }
+        }
+    }
+    assert_eq!(serial.0, 1);
+    let mut update = Samples::default();
+    update.visit_file(&syn::parse_file(include_str!(
+        "../../firmware/src/update.rs"
+    ))?);
+    assert!(
+        update.0 >= 2,
+        "sample the connection before opening and before activation"
+    );
+    Ok(())
+}
