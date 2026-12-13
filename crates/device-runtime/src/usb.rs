@@ -170,6 +170,10 @@ impl<'d> Buffers<'d> {
 
 pub struct Composite<'d, D: Driver<'d>> {
     pub device: UsbDevice<'d, D>,
+    pub interfaces: Interfaces<'d, D>,
+}
+
+pub struct Interfaces<'d, D: Driver<'d>> {
     hid: hid::HidWriter<'d, D, 64>,
     midi: MidiClass<'d, D>,
     serial: Serial<'d, D>,
@@ -219,9 +223,13 @@ pub fn build<'d, D: Driver<'d>>(
     music.interface_name = Some("P4 knob controller");
     let midi = MidiClass::new_with_names(&mut builder, &mut buffers.midi, music);
     Composite {
-        hid,
-        midi,
-        serial,
+        interfaces: Interfaces { hid, midi, serial },
         device: builder.build(),
+    }
+}
+
+impl<'d, D: Driver<'d>> Interfaces<'d, D> {
+    pub fn service(&mut self, _bus: &mut p4knob_bsp::usb::Usb, _idle: bool) -> Option<u32> {
+        None
     }
 }

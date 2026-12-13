@@ -268,3 +268,68 @@ fn serial_line_changes_reach_the_queue_even_between_two_polls() {
         ]
     );
 }
+
+#[test]
+fn the_class_writes_wait_for_a_separate_input_completion() {
+    let answers = RefCell::new(Vec::new());
+    let driver = TestDriver::new(Speed::High);
+    let io = driver.io();
+    let host = Host {
+        driver,
+        events: VecDeque::new(),
+        answers: &answers,
+    };
+    let mut buffers = Buffers::new(&|_| {});
+    let mut device = build(host, &mut buffers);
+    let mut bus = p4knob_bsp::usb::Usb::default();
+    bus.event(p4knob_bsp::usb::Event::Configured);
+    bus.event(p4knob_bsp::usb::Event::Line(true));
+    let epoch = bus.departures();
+    for addr in [2u8, 0x82, 0x83, 4, 0x84] {
+        io.set_enabled(addr, true);
+    }
+    io.push_read(2, b"ping");
+    assert!(bus.write(b"pong", epoch));
+    assert!(bus.queue_report(2, &[1, 0], 1));
+    assert!(bus.queue_midi(&[[9, 0x99, 36, 100], [8, 0x89, 36, 64]], 1));
+    let token = device.interfaces.service(&mut bus, true);
+    assert_eq!(io.data(0x82), [b"pong"]);
+    assert_eq!(io.data(0x83), [vec![2, 1, 0]]);
+    assert_eq!(io.data(0x84), [vec![9, 0x99, 36, 100, 8, 0x89, 36, 64]]);
+    assert_eq!(bus.read().as_deref(), Some(&b"ping"[..]));
+    assert!(token.is_some());
+    assert_eq!(bus.counts().taken, 0);
+    assert_eq!(device.interfaces.service(&mut bus, false), None);
+    assert_eq!(io.data(0x83).len(), 1);
+    if let Some(token) = token {
+        bus.complete(token, true);
+    }
+    assert_eq!(bus.counts().taken, 1);
+}
+
+#[test]
+fn a_busy_input_endpoint_allows_the_serial_interface_to_run() {
+    let answers = RefCell::new(Vec::new());
+    let driver = TestDriver::new(Speed::High);
+    let io = driver.io();
+    let host = Host {
+        driver,
+        events: VecDeque::new(),
+        answers: &answers,
+    };
+    let mut buffers = Buffers::new(&|_| {});
+    let mut device = build(host, &mut buffers);
+    let mut bus = p4knob_bsp::usb::Usb::default();
+    bus.event(p4knob_bsp::usb::Event::Configured);
+    bus.event(p4knob_bsp::usb::Event::Line(true));
+    io.set_enabled(0x82u8, true);
+    io.set_enabled(0x83u8, true);
+    assert!(bus.queue_report(2, &[1, 0], 1));
+    assert!(bus.write(b"status", bus.departures()));
+    assert_eq!(device.interfaces.service(&mut bus, false), None);
+    assert!(io.data(0x83).is_empty());
+    assert_eq!(io.data(0x82), [b"status"]);
+    bus.event(p4knob_bsp::usb::Event::Reset);
+    assert_eq!(device.interfaces.service(&mut bus, true), None);
+    assert!(io.data(0x83).is_empty());
+}
