@@ -238,3 +238,17 @@ fn optional_text_cannot_pass_as_a_license_or_an_interpreter_directive() {
         assert_eq!(violation(file, source), None, "{file}");
     }
 }
+
+#[test]
+fn the_timer_guard_preserves_its_source_notice() {
+    let name = "firmware/src/ffi/guard.rs";
+    let source = include_str!("../../firmware/src/ffi/guard.rs");
+    assert_eq!(violation(name, source), None);
+    for changed in [
+        source.replace("2026 Waveshare", "2026 Another author"),
+        source.replace("Apache-2.0", "MIT"),
+        source.lines().skip(4).collect::<Vec<_>>().join("\n"),
+    ] {
+        assert_eq!(violation(name, &changed), Some(1));
+    }
+}
