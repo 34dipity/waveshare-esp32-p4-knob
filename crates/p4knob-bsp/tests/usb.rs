@@ -548,3 +548,20 @@ fn unfinished_transfers_leave_the_device_buffer_before_the_link_is_reused() {
     bus.event(Configured);
     assert!(bus.discard_pending(|_| unreachable!()));
 }
+
+#[test]
+fn a_packet_is_read_only_when_every_chunk_has_room() {
+    for occupied in 0..=40 {
+        for length in [0, 1, 63, 64, 65, 511, 512] {
+            let mut bus = opened();
+            assert!(bus.receive(&[0; 40 * 64][..occupied * 64], bus.departures()));
+            let fits = occupied * 64 + length <= 40 * 64;
+            assert_eq!(bus.can_receive(length), fits);
+            assert_eq!(bus.receive(&[1; 512][..length], bus.departures()), fits);
+            if occupied > 0 {
+                assert!(bus.read().is_some());
+                assert!(bus.can_receive(64));
+            }
+        }
+    }
+}
