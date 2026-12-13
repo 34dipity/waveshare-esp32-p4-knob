@@ -272,3 +272,39 @@ fn the_project_writes_the_vendor_records_and_top_level_files() {
         None
     );
 }
+
+#[test]
+fn local_patches_preserve_the_original_comments_without_adding_explanations() {
+    use xtask::comments::patch_violation;
+    let path = "src/device.rs";
+    let original = "//! Device.\n// Old note.\n#[doc = \"Read.\"]\nfn read() {}";
+    for change in [
+        original.replace("fn read()", "pub fn read()"),
+        original.replace("// Old note.\n", ""),
+        original.replace("fn read() {}", r#"fn read() { let s = "// text"; }"#),
+    ] {
+        assert_eq!(patch_violation(path, original, &change), None, "{change}");
+    }
+    for change in [
+        format!("{original} // More."),
+        format!("{original}\n// Old note."),
+        original.replace("Old note.", "New note."),
+        original.replace("Read.", "Read and reset."),
+        original.replace("fn read()", "/// Read.\nfn read()"),
+        original.replace("fn read()", "/* Local */ fn read()"),
+        original.replace("fn read()", "// SAFETY: local patch.\nfn read()"),
+    ] {
+        assert!(
+            patch_violation(path, original, &change).is_some(),
+            "{change}"
+        );
+    }
+    assert_eq!(
+        patch_violation("src/lib.rs", "", "// SPDX-License-Identifier: MIT"),
+        None
+    );
+    assert_eq!(
+        patch_violation("Cargo.toml", "[package]", "[package]\n# test"),
+        Some(2)
+    );
+}

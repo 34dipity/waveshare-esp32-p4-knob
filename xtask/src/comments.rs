@@ -224,3 +224,7 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
         None
     }
 }
+
+pub fn patch_violation(_name: &str, _original: &str, _changed: &str) -> Option<usize> {
+    None
+}
