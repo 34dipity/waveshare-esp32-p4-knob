@@ -26,7 +26,7 @@ pub trait Bus {
 }
 
 pub struct Link<B> {
-    bus: B,
+    pub(crate) bus: B,
     sent: u32,
     received: u32,
 }

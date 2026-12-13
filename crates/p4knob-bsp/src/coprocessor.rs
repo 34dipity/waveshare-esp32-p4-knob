@@ -1,6 +1,10 @@
 use crate::{
-    sdio::{Bus, Fault},
-    sip::Wifi,
+    sdio::{
+        Bus, Fault,
+        Function::{self, Bluetooth, Wifi as Wireless},
+        Link,
+    },
+    sip::{self, Event, Hci, Session, Wifi},
 };
 
 pub trait Driver: Bus {
@@ -15,32 +19,116 @@ pub trait Receiver {
     fn coexist(&mut self, state: [u16; 3]);
 }
 
-pub struct Transport<B>(B);
+pub struct Transport<B> {
+    link: Link<B>,
+    session: Session,
+    hci: Hci,
+    calibration: &'static [u8; 144],
+    mac: Option<[u8; 6]>,
+}
+
 impl<B: Driver> Transport<B> {
     pub fn start(
         bus: B,
-        _image: &[u8],
-        _calibration: &'static [u8; 144],
-        _rx: &mut [u8],
-        _host: &mut impl Receiver,
+        image: &[u8],
+        calibration: &'static [u8; 144],
+        rx: &mut [u8],
+        host: &mut impl Receiver,
     ) -> Result<Self, Fault> {
-        Ok(Self(bus))
+        let mut link = Link::open(bus)?;
+        let entry = sip::download(image, |bytes| {
+            link.bus.delay(1);
+            link.download(bytes)
+        })?;
+        let mut boot = sip::boot(entry);
+        let len = boot.len();
+        link.send(Wireless, &mut boot, len)?;
+        let mut worker = Self {
+            link,
+            session: Session::default(),
+            hci: Hci::default(),
+            calibration,
+            mac: None,
+        };
+        let start = worker.link.bus.millis();
+        while worker.mac.is_none() {
+            if worker.link.bus.millis().saturating_sub(start) >= 10_000 {
+                return Err(Fault::Timeout);
+            }
+            worker.poll(rx, host, 1)?;
+        }
+        Ok(worker)
     }
+
+    #[must_use]
     pub fn address(&self) -> [u8; 6] {
-        [0; 6]
+        self.mac.unwrap_or_default()
     }
+
     pub fn poll(
         &mut self,
-        _rx: &mut [u8],
-        _host: &mut impl Receiver,
-        _ticks: u32,
+        rx: &mut [u8],
+        host: &mut impl Receiver,
+        ticks: u32,
     ) -> Result<(), Fault> {
+        if !self.link.bus.pending(ticks)? {
+            return Ok(());
+        }
+        let events = self.link.interrupts()?;
+        if events.credit {
+            self.hci.grant();
+        }
+        if events.wifi {
+            let count = self.read(Wireless, rx)?;
+            let mut bytes = &mut rx[..count];
+            while !bytes.is_empty() {
+                let (event, rest) = self.session.receive(bytes)?;
+                match event {
+                    Event::Initialize => {
+                        let mut init = sip::initialize(self.calibration);
+                        let len = init.len();
+                        self.link.send(Wireless, &mut init, len)?;
+                    }
+                    Event::Ready(address) => self.mac = Some(address),
+                    Event::Wifi(frame) => host.wifi(frame),
+                    Event::Coexist(state) => host.coexist(state),
+                    Event::Other => {}
+                }
+                bytes = rest;
+            }
+        }
+        if events.bluetooth {
+            let count = self.read(Bluetooth, rx)?;
+            host.bluetooth(Hci::receive(&mut rx[..count])?);
+        }
         Ok(())
     }
-    pub fn wifi(&mut self, _packet: Wifi<'_>, _out: &mut [u8]) -> Result<bool, Fault> {
-        Ok(false)
+
+    fn read(&mut self, function: Function, rx: &mut [u8]) -> Result<usize, Fault> {
+        for _ in 0..50 {
+            let count = self.link.receive(function, rx)?;
+            if count != 0 {
+                return Ok(count);
+            }
+            self.link.bus.delay(1);
+        }
+        Err(Fault::Timeout)
     }
-    pub fn bluetooth(&mut self, _packet: &[u8], _out: &mut [u8]) -> Result<bool, Fault> {
-        Ok(false)
+
+    pub fn wifi(&mut self, packet: Wifi<'_>, out: &mut [u8]) -> Result<bool, Fault> {
+        let len = self.session.encode(packet, out)?;
+        if (self.link.credits()? as usize) < len.div_ceil(512) {
+            return Ok(false);
+        }
+        self.link.send(Wireless, out, len)?;
+        self.session.sent();
+        Ok(true)
+    }
+    pub fn bluetooth(&mut self, packet: &[u8], out: &mut [u8]) -> Result<bool, Fault> {
+        let Some(len) = self.hci.encode(packet, out)? else {
+            return Ok(false);
+        };
+        self.link.send(Bluetooth, out, len)?;
+        Ok(true)
     }
 }
