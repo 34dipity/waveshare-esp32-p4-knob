@@ -282,19 +282,22 @@ fn transmit_wifi(link: &mut Transport<Radio>, out: &mut [u8]) -> Result<bool, Fa
     result
 }
 fn transmit_hci(link: &mut Transport<Radio>, out: &mut [u8]) -> Result<bool, Fault> {
-    let mut held = pending();
-    let Some(bytes) = held.hci.front() else {
+    if !link.bluetooth_ready() {
         return Ok(false);
-    };
-    let result = link.bluetooth(bytes, out);
-    if result == Ok(false) {
-        return result;
     }
-    let notify = held.hci.len() == HCI_DEPTH;
-    held.hci.pop_front();
-    let callback = held.host.notify_host_send_available;
-    drop(held);
-    if notify && let Some(ready) = callback {
+    let (bytes, callback) = {
+        let mut held = pending();
+        let notify = held.hci.len() == HCI_DEPTH;
+        let Some(bytes) = held.hci.pop_front() else {
+            return Ok(false);
+        };
+        (
+            bytes,
+            held.host.notify_host_send_available.filter(|_| notify),
+        )
+    };
+    let result = link.bluetooth(&bytes, out);
+    if let Some(ready) = callback {
         // SAFETY: The registered host can enqueue another packet after the worker returns the slot.
         unsafe { ready() };
     }
