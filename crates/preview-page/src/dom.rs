@@ -1,3 +1,5 @@
+mod pointer;
+
 use crate::{CENTER, Controls, DETENT, Feed, Outbox, SHOWN_LINES, shortcut};
 use std::{cell::Cell, thread::LocalKey};
 use wasm_bindgen::{JsCast, JsValue, closure::Closure, prelude::wasm_bindgen};
@@ -89,7 +91,9 @@ fn poll(mut feed: Feed) {
 #[wasm_bindgen(start)]
 pub fn start() -> Result<(), JsValue> {
     ticks()?;
-    controls(&element("device")?)?;
+    let device = element("device")?;
+    controls(&device)?;
+    pointer::install(&device)?;
     poll(Feed::default());
     Ok(())
 }

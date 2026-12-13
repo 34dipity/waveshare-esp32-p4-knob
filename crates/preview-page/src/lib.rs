@@ -196,7 +196,8 @@ impl Moves {
         self.0.take().map(Position::line)
     }
     pub fn lift(&mut self) -> &'static str {
-        ""
+        self.cancel();
+        "lift"
     }
     pub fn cancel(&mut self) {
         self.0 = None;
