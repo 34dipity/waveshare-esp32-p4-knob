@@ -285,33 +285,82 @@ impl Traffic {
     }
 }
 
-pub struct Outbox<T, const N: usize>(core::marker::PhantomData<T>);
-pub struct Flight<T>(T);
+pub struct Outbox<T, const N: usize> {
+    queue: heapless::Deque<Flight<T>, N>,
+    sending: bool,
+    disconnected: bool,
+}
+pub struct Flight<T> {
+    packet: T,
+    traffic: Traffic,
+}
 impl<T> Flight<T> {
     pub fn packet(&self) -> &T {
-        &self.0
+        &self.packet
     }
 }
+
+impl<T, const N: usize> Default for Outbox<T, N> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<T, const N: usize> Outbox<T, N> {
     pub const fn new() -> Self {
-        Self(core::marker::PhantomData)
+        Self {
+            queue: heapless::Deque::new(),
+            sending: false,
+            disconnected: false,
+        }
     }
     pub fn free(&self) -> usize {
-        N
+        N - self.queue.len() - usize::from(self.sending)
     }
     pub fn push(
         &mut self,
         packet: T,
-        _traffic: Traffic,
-        _place: Queue,
-        _retire: impl FnMut(T),
+        traffic: Traffic,
+        place: Queue,
+        mut retire: impl FnMut(T),
     ) -> Result<(), T> {
-        Err(packet)
+        if place == Queue::Disconnect {
+            self.disconnected = true;
+            for _ in 0..self.queue.len() {
+                if let Some(entry) = self.queue.pop_front() {
+                    if entry.traffic.expires() {
+                        retire(entry.packet);
+                    } else if let Err(back) = self.queue.push_back(entry) {
+                        retire(back.packet);
+                    }
+                }
+            }
+        }
+        if self.free() == 0 {
+            return Err(packet);
+        }
+        let entry = Flight { packet, traffic };
+        if place == Queue::Head {
+            self.queue.push_front(entry)
+        } else {
+            self.queue.push_back(entry)
+        }
+        .map_err(|back| back.packet)
     }
     pub fn take(&mut self) -> Option<Flight<T>> {
-        None
+        if self.sending {
+            return None;
+        }
+        let held = self.queue.pop_front()?;
+        self.sending = true;
+        self.disconnected = false;
+        Some(held)
     }
-    pub fn resolve(&mut self, held: Flight<T>, _sent: bool) -> Option<T> {
-        Some(held.0)
+    pub fn resolve(&mut self, held: Flight<T>, sent: bool) -> Option<T> {
+        self.sending = false;
+        if sent || self.disconnected && held.traffic.expires() {
+            return Some(held.packet);
+        }
+        self.queue.push_front(held).err().map(|v| v.packet)
     }
 }
