@@ -83,7 +83,8 @@ const FILES: &[(&str, &str)] = &[
     ("target/debug/build/out.rs", "pub fn generated() {}\n"),
 ];
 
-const CORE_FILES: [&str; 6] = [
+const CORE_FILES: [&str; 7] = [
+    "Cargo.toml",
     "crates/device-core/Cargo.toml",
     "crates/device-core/src/input.rs",
     "crates/device-core/src/input/knob.rs",
@@ -300,6 +301,7 @@ fn a_package_brings_its_build_script_its_path_dependencies_and_the_lockfile_of_a
         covered(checkout.root(), Suite::Proofs, &inventory).map_err(text)?,
         [
             "Cargo.lock",
+            "Cargo.toml",
             "crates/device-core/Cargo.toml",
             "crates/device-core/build.rs",
             "crates/device-core/src/input.rs",
@@ -701,7 +703,7 @@ fn the_gate_refuses_a_receipt_whose_covered_files_changed_and_keeps_the_others()
             &[],
         ),
         ("verification/Dockerfile", Some("FROM busybox\n"), &[]),
-        ("Cargo.toml", Some("[workspace]\nmembers = []\n"), &[]),
+        ("Cargo.toml", Some("[workspace]\nmembers = []\n"), EVERY),
         ("Cargo.lock", Some("version = 3\n"), &[]),
         ("fuzz/artifacts/settings_record/crash-2", Some("\u{2}"), &[]),
         (
@@ -1081,6 +1083,48 @@ fn every_selected_package_contributes_its_sources_and_tests_to_the_digest() -> C
                 assert!(paths.contains(&format!("{root}/tests/suite/epoch.rs")));
             }
         }
+    }
+    Ok(())
+}
+
+#[test]
+fn embedded_bytes_and_test_modules_are_assurance_inputs() -> Checked {
+    let checkout = Checkout::new("embedded")?;
+    let manifest = INVENTORY.replace("miri_tests = [\"midi\"]", "miri_tests = [\"suite\"]");
+    checkout.write(INVENTORY_PATH, &manifest)?;
+    checkout.write(".cargo/config.toml", "[build]\njobs = 2\n")?;
+    checkout.write(
+        "crates/device-core/src/tables.rs",
+        r#"const TABLE: &[u8] = include_bytes!("../assets/icon.bin");"#,
+    )?;
+    checkout.write("crates/device-core/assets/icon.bin", "bitmap")?;
+    checkout.write("crates/device-core/tests/suite/main.rs", "mod trace;")?;
+    checkout.write(
+        "crates/device-core/tests/suite/trace.rs",
+        r#"fn load() { let _ = include_str!(
+    "../../../../verification/report.trace"
+); }"#,
+    )?;
+    checkout.write("verification/report.trace", "open")?;
+    checkout.passed()?;
+    for (path, stale) in [
+        (
+            "verification/report.trace",
+            vec![Suite::Mutations, Suite::Miri],
+        ),
+        ("crates/device-core/assets/icon.bin", Suite::ALL.to_vec()),
+        (".cargo/config.toml", Suite::ALL.to_vec()),
+    ] {
+        let previous = checkout.read(path).ok_or("missing source")?;
+        checkout.write(path, &format!("{previous}\n"))?;
+        for suite in Suite::ALL {
+            assert_eq!(
+                check(checkout.root(), suite).is_err(),
+                stale.contains(&suite),
+                "{path} {suite:?}"
+            );
+        }
+        checkout.write(path, &previous)?;
     }
     Ok(())
 }
