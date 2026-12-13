@@ -282,7 +282,7 @@ pub fn covered(
     suite: Suite,
     inventory: &Inventory,
 ) -> Result<Vec<String>, CheckoutFault> {
-    let mut files = vec![String::from("Cargo.toml")];
+    let mut files = Vec::from([String::from("Cargo.toml")]);
     let config = ".cargo/config.toml";
     if root.join(config).is_file() {
         files.push(config.to_owned());
