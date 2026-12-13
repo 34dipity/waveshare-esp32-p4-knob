@@ -12,6 +12,8 @@ pub mod lint_inheritance;
 pub mod page_style;
 pub mod private_copies;
 pub mod probe;
+#[path = "../../firmware/build/radio.rs"]
+pub mod radio_image;
 pub mod receipts;
 pub mod registry;
 pub mod retrieval;

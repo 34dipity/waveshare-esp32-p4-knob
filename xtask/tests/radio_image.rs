@@ -1,7 +1,8 @@
-#[path = "../../firmware/build/radio.rs"]
-mod radio;
-use radio::Blob;
 use sha2::{Digest, Sha256};
+use xtask::{
+    firmware::{Variant, check_radio_image},
+    radio_image::Blob,
+};
 
 #[test]
 fn variants_keep_the_payloads_of_the_previous_images() -> Result<(), &'static str> {
@@ -46,4 +47,21 @@ fn a_substitution_or_a_truncated_header_stops_the_build() {
         assert!(blob.decode(&file[..file.len() / 2]).is_err());
     }
     assert!(Blob::Board.decode(Blob::Registry.source()).is_err());
+}
+
+#[test]
+fn the_final_image_must_hold_the_right_radio_and_calibration() -> Result<(), &'static str> {
+    let mut app = Blob::Board.decode(Blob::Board.source())?;
+    assert!(check_radio_image(Variant::RadioA, &app).is_err());
+    app.extend(Blob::Calibration.decode(Blob::Calibration.source())?);
+    check_radio_image(Variant::RadioA, &app)?;
+    check_radio_image(Variant::Idf61, &app)?;
+    assert!(check_radio_image(Variant::RadioB, &app).is_err());
+    app[2000] ^= 1;
+    assert!(check_radio_image(Variant::RadioA, &app).is_err());
+    app[2000] ^= 1;
+    app.extend(Blob::Registry.decode(Blob::Registry.source())?);
+    assert!(check_radio_image(Variant::RadioB, &app).is_err());
+    assert!(check_radio_image(Variant::RadioA, &app).is_err());
+    Ok(())
 }

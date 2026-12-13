@@ -528,3 +528,7 @@ pub fn forbidden_symbol<'a>(
         forbidden.contains(symbol) || NATIVE_USB.iter().any(|prefix| symbol.starts_with(prefix))
     })
 }
+
+pub fn check_radio_image(_variant: Variant, _program: &[u8]) -> Result<(), &'static str> {
+    Ok(())
+}
