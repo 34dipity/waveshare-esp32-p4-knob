@@ -856,6 +856,8 @@ The desktop simulator uses `winit` to receive window events and `softbuffer` to 
 `mise x -- just sim --browser 127.0.0.1:8466` runs the same loop behind a server on that loopback address.
 Open `http://127.0.0.1:8466/` to use the browser simulator.
 The server builds `preview-page` for `wasm32-unknown-unknown` and uses the pinned `wasm-bindgen` command to generate the JavaScript bindings.
+The generator runs with `--target deno` because the pinned version starts the module on import.
+The generated code uses browser APIs and runs without Deno.
 The Rust module sends input in order and updates the frame, controls, and output log.
 The page draws the device as a ring around the round panel with the side keys beside it, and lists each output line, as the [browser decision record](../../../../docs/adr/show-the-simulator-in-a-browser-through-a-loopback-server.md) states.
 A drag around the ring turns the knob by one detent for each 18 degrees, and the wheel over the device turns it too.
