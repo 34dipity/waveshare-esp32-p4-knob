@@ -16,6 +16,7 @@ struct Trace {
     fail: Option<(usize, Fault)>,
     releases: Cell<usize>,
     registers: Vec<(u32, u32)>,
+    width: Option<u8>,
 }
 
 struct Slot<'a>(&'a mut Trace);
@@ -45,7 +46,7 @@ impl Bus for Slot<'_> {
     }
     fn control(&mut self, address: u32, write: Option<u8>) -> Result<u8, Fault> {
         self.step(Step::Byte(address, write))?;
-        Ok(write.unwrap_or(2))
+        Ok(write.or(self.0.width).unwrap_or(2))
     }
     fn transfer(
         &mut self,
@@ -277,6 +278,32 @@ fn radio_reads_use_independent_lengths_and_aligned_tails() -> Result<(), Fault> 
             Step::Read(Bluetooth, 0, 12, false),
             Step::Read(Wifi, 0x60, 4, false),
         ]
+    );
+    Ok(())
+}
+
+#[test]
+fn opening_a_link_keeps_enabled_functions_and_interrupts_enabled() -> Result<(), Fault> {
+    use Function::Wifi;
+    let mut trace = Trace {
+        width: Some(0x22),
+        registers: vec![(0x64, 0x01000061), (0xdc, 0x02000008)],
+        ..Default::default()
+    };
+    drop(Link::open(Slot(&mut trace))?);
+    assert!(trace.steps.contains(&Step::Byte(7, Some(0x22))));
+    for index in [0x18, 0x39] {
+        assert!(trace.steps.contains(&Step::Write(
+            Wifi,
+            0x80,
+            vec![0x61, 0, 0, 1, index, 0xc0, 0, 0],
+            false
+        )));
+    }
+    assert!(
+        trace
+            .steps
+            .contains(&Step::Write(Wifi, 0xdc, vec![8, 0, 0, 2], false))
     );
     Ok(())
 }
