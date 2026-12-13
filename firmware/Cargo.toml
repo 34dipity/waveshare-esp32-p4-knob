@@ -52,6 +52,35 @@ esp_idf_version = "tag:v5.5.6"
 esp_idf_tools_install_dir = "workspace"
 esp_idf_sdkconfig_defaults = ["sdkconfig.defaults"]
 mcu = "esp32p4"
+esp_idf_components = [
+  "app_update",
+  "bt",
+  "driver",
+  "esp_adc",
+  "esp_driver_gpio",
+  "esp_driver_gptimer",
+  "esp_driver_i2c",
+  "esp_driver_i2s",
+  "esp_driver_ledc",
+  "esp_driver_mcpwm",
+  "esp_driver_pcnt",
+  "esp_driver_rmt",
+  "esp_driver_sdmmc",
+  "esp_driver_sdspi",
+  "esp_driver_spi",
+  "esp_driver_twai",
+  "esp_driver_uart",
+  "esp_driver_usb_serial_jtag",
+  "esp_hid",
+  "esp_lcd",
+  "esp_netif",
+  "esp_psram",
+  "esp_wifi",
+  "main",
+  "nvs_flash",
+  "radio_host",
+  "sdmmc",
+]
 
 [[package.metadata.esp-idf-sys.extra_components]]
 component_dirs = ["components"]
