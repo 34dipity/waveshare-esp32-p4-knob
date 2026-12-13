@@ -139,10 +139,16 @@ pub fn check_commands(
     if entries.is_empty() {
         return Err("missing compiler inputs".into());
     }
+    let mut compiled = BTreeSet::new();
     let mut rejected = BTreeSet::new();
     for entry in &entries {
         let path = entry["file"].as_str().ok_or("compiler input has no file")?;
         let file = Path::new(path);
+        let name = file
+            .file_name()
+            .and_then(|name| name.to_str())
+            .ok_or("invalid compiler input")?;
+        compiled.insert(name.to_owned());
         if !registered(file, components, out) {
             let relative = file.strip_prefix(components).unwrap_or(file);
             rejected.insert(
@@ -161,5 +167,5 @@ pub fn check_commands(
             rejected.into_iter().take(32).collect::<Vec<_>>().join(", ")
         ));
     }
-    Ok(BTreeSet::new())
+    Ok(compiled)
 }

@@ -159,6 +159,7 @@ fn generated_settings(framework: &Path) -> Result<String, TaskError> {
 }
 
 struct Built {
+    compiled: std::collections::BTreeSet<String>,
     target_directory: PathBuf,
     framework: PathBuf,
 }
@@ -253,16 +254,21 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
         .join(".embuild/espressif/esp-idf")
         .join(variant.framework())
         .join("components");
+    let mut compiled = std::collections::BTreeSet::new();
     for relative in [
         "build/compile_commands.json",
         "build/bootloader/compile_commands.json",
     ] {
         let path = framework.join(relative);
         let commands = fs::read_to_string(&path).map_err(|error| at(&path, error))?;
-        xtask::native::check_commands(&commands, &components, &framework)
+        let files = xtask::native::check_commands(&commands, &components, &framework)
             .map_err(|error| at(&path, error))?;
+        if relative == "build/compile_commands.json" {
+            compiled = files;
+        }
     }
     Ok(Built {
+        compiled,
         target_directory,
         framework,
     })
@@ -355,6 +361,17 @@ fn merged(
     output: &Path,
 ) -> Result<(), TaskError> {
     let release = built.target_directory.join(TARGET).join("release");
+    let executable = release.join(binary);
+    let bytes = fs::read(&executable).map_err(|error| at(&executable, error))?;
+    let object = object::File::parse(bytes.as_slice()).map_err(|error| at(&executable, error))?;
+    let names = object
+        .symbols()
+        .filter(|symbol| symbol.kind() == object::SymbolKind::File)
+        .map(|symbol| symbol.name())
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| at(&executable, error))?;
+    xtask::native::link::check(&built.compiled, names.into_iter())
+        .map_err(|error| at(&executable, error))?;
     save_image(&release, binary, flash, Some(&built.framework), output)?;
     let bytes = fs::read(output).map_err(|error| at(output, error))?;
     let source = source()?;
