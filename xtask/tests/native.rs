@@ -129,12 +129,9 @@ fn the_preview_uses_the_same_rust_window_stack_on_desktop_targets() -> std::io::
 use serde_json::{Value, json};
 use xtask::native::packages;
 
-fn edge(package: &str, kind: Value) -> Value {
-    json!({"pkg": package, "dep_kinds": [{"kind": kind}]})
-}
-
-fn graph() -> Value {
-    json!({
+fn graph() -> serde_json::Result<Value> {
+    serde_json::from_str(
+        r#"{
         "workspace_members": ["app"],
         "packages": [
             {"id":"app", "name":"knobctl", "version":"0.1.0", "links":null, "targets":[{"kind":["bin"]}]},
@@ -142,27 +139,33 @@ fn graph() -> Value {
             {"id":"leaf", "name":"driver", "version":"0.1.0", "links":null, "targets":[{"kind":["lib"]}]}
         ],
         "resolve": {"nodes":[
-            {"id":"app", "deps":[edge("mid", Value::Null)], "features":[]},
-            {"id":"mid", "deps":[edge("leaf", json!("build"))], "features":[]},
+            {"id":"app", "deps":[{"pkg":"mid","dep_kinds":[{"kind":null}]}], "features":[]},
+            {"id":"mid", "deps":[{"pkg":"leaf","dep_kinds":[{"kind":"build"}]}], "features":[]},
             {"id":"leaf", "deps":[], "features":[]}
         ]}
-    })
+    }"#,
+    )
 }
 
 #[test]
-fn every_build_script_and_native_link_in_the_product_graph_needs_a_record() {
-    let mut metadata = graph();
+fn every_build_script_and_native_link_in_the_product_graph_needs_a_record() -> serde_json::Result<()>
+{
+    let mut metadata = graph()?;
     let check_graph = |data: &Value| packages::check(data, &["knobctl"]);
     assert!(check_graph(&metadata).is_ok());
     metadata["packages"][2]["links"] = json!("network");
     assert!(check_graph(&metadata).is_err());
     metadata["packages"][2]["links"] = Value::Null;
-    metadata["packages"][2]["targets"] = json!([{"kind":["lib"]},{"kind":["custom-build"]}]);
+    metadata["packages"][2]["targets"] =
+        serde_json::from_str(r#"[{"kind":["lib"]},{"kind":["custom-build"]}]"#)?;
     assert!(check_graph(&metadata).is_err());
-    metadata["resolve"]["nodes"][1]["deps"][0] = edge("leaf", json!("dev"));
+    metadata["resolve"]["nodes"][1]["deps"][0] =
+        serde_json::from_str(r#"{"pkg":"leaf","dep_kinds":[{"kind":"dev"}]}"#)?;
     assert!(check_graph(&metadata).is_ok());
-    metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = json!([{"kind":"dev"},{"kind":null}]);
+    metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] =
+        serde_json::from_str(r#"[{"kind":"dev"},{"kind":null}]"#)?;
     assert!(check_graph(&metadata).is_err());
+    Ok(())
 }
 
 fn metadata(platform: &str, firmware: bool) -> std::io::Result<Value> {
@@ -213,13 +216,15 @@ fn locked_products_use_reviewed_build_scripts_and_native_links() -> std::io::Res
 }
 
 #[test]
-fn a_build_script_record_covers_one_version_and_link_name() {
-    let mut data = graph();
+fn a_build_script_record_covers_one_version_and_link_name() -> serde_json::Result<()> {
+    let mut data = graph()?;
     let check_driver = |data: &Value| packages::check(data, &["knobctl"]);
-    data["packages"][2] = json!({
+    data["packages"][2] = serde_json::from_str(
+        r#"{
         "id":"leaf","name":"embassy-time-driver","version":"0.2.3","links":"embassy-time",
         "source":"registry+https://github.com/rust-lang/crates.io-index","targets":[{"kind":["custom-build"]}]
-    });
+    }"#,
+    )?;
     assert!(check_driver(&data).is_ok());
     data["packages"][2]["links"] = json!("different");
     assert!(check_driver(&data).is_err());
@@ -229,6 +234,7 @@ fn a_build_script_record_covers_one_version_and_link_name() {
     data["packages"][2]["version"] = json!("0.2.3");
     data["packages"][2]["source"] = Value::Null;
     assert!(check_driver(&data).is_err());
+    Ok(())
 }
 
 #[test]
@@ -254,14 +260,17 @@ fn a_transitive_compiler_must_have_a_reviewed_caller() -> std::io::Result<()> {
     let cc = index("cc")?;
     let sys = index("wayland-sys")?;
     let features = graph["resolve"]["nodes"][wayland]["features"].clone();
-    graph["resolve"]["nodes"][wayland]["features"] = json!(["log", "client_system", "dlopen"]);
+    graph["resolve"]["nodes"][wayland]["features"] =
+        serde_json::from_str(r#"["log", "client_system", "dlopen"]"#)?;
     assert!(packages::check(&graph, &roots).is_err());
     graph["resolve"]["nodes"][wayland]["features"] = features;
     let dep = graph["resolve"]["nodes"][cc]["id"].clone();
-    graph["resolve"]["nodes"][client]["deps"] = json!([{"pkg":dep,"dep_kinds":[{"kind":"build"}]}]);
+    graph["resolve"]["nodes"][client]["deps"] =
+        serde_json::from_str(r#"[{"pkg":null,"dep_kinds":[{"kind":"build"}]}]"#)?;
+    graph["resolve"]["nodes"][client]["deps"][0]["pkg"] = dep;
     assert!(packages::check(&graph, &roots).is_err());
-    graph["resolve"]["nodes"][client]["deps"] = json!([]);
-    graph["resolve"]["nodes"][sys]["features"] = json!(["client"]);
+    graph["resolve"]["nodes"][client]["deps"] = serde_json::from_str(r#"[]"#)?;
+    graph["resolve"]["nodes"][sys]["features"] = serde_json::from_str(r#"["client"]"#)?;
     assert!(packages::check(&graph, &roots).is_err());
     Ok(())
 }
