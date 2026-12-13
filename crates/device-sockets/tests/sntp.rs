@@ -39,6 +39,12 @@ fn ntp_eras_cover_the_unix_epoch_and_the_2036_rollover() {
             Some(Duration::new(seconds, 500_000_000))
         );
     }
+    let cutoff = ROLLOVER + (1 << 31);
+    assert_eq!(
+        query.answer(&reply(cutoff - 1, 0)),
+        Some(Duration::from_secs(cutoff - 1))
+    );
+    assert_eq!(query.answer(&reply(cutoff, 0)), None);
     let mut answer = reply(1_800_000_000, 0xffff_ffff);
     answer[0] = 0x5c;
     answer[1] = 15;
