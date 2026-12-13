@@ -570,6 +570,7 @@ cases = [
   "the_card_page_checks_the_slot_once_when_it_opens_and_shows_the_answer",
   "the_boot_key_on_the_card_page_checks_again_and_shows_the_new_answer",
   "no_check_runs_while_the_card_page_stays_closed",
+  "a_slow_card_leaves_keys_and_the_host_responsive",
 ]
 simulator = { options = ["--card"] }
 diagnostics = { pages = ["card"] }

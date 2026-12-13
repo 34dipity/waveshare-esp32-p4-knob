@@ -7084,3 +7084,26 @@ fn tool_list_frame(chosen: ToolRow, gauges: bool) -> io::Result<Vec<u8>> {
     .draw(&mut canvas);
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
+
+#[test]
+fn a_slow_card_leaves_keys_and_the_host_responsive() -> io::Result<()> {
+    bench!(rig, bench, DESK);
+    bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
+    rig.card.hold(true);
+    rig.card.set(READY_CARD);
+    open_card_sheet(&mut bench)?;
+    bench.advance_us(200_000)?;
+    assert!(bench.frames.last() == Some(&card_frame(None)?));
+    bench.host(Incoming::Arrive)?;
+    bench.host_sends(&Message::Hello)?;
+    assert_eq!(
+        bench.host_heard(),
+        [welcome(0, [true, false, false, false])]
+    );
+    bench.press(Key::Boot)?;
+    assert_eq!(rig.card.checks(), 2);
+    rig.card.hold(false);
+    bench.advance_us(200_000)?;
+    assert!(bench.frames.last() == Some(&card_frame(Some(READY_CARD))?));
+    Ok(())
+}

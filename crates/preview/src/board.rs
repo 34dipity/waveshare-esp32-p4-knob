@@ -2349,6 +2349,8 @@ pub struct CardSlot {
 }
 
 impl CardSlot {
+    pub fn hold(&self, _held: bool) {}
+
     const fn new() -> Self {
         Self {
             answer: Cell::new(CardAnswer::Silent),
