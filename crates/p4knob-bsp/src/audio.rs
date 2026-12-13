@@ -7,7 +7,7 @@ pub const MASTER_CLOCK_MULTIPLE: u16 = 256;
 pub const STREAM_LAG_MS: u16 = 100;
 pub const STREAM_CHANNELS: usize = 2;
 const SAMPLE_BYTES: usize = size_of::<i16>();
-pub const FRAME_BYTES: usize = STREAM_CHANNELS * SAMPLE_BYTES;
+pub const FRAME_BYTES: usize = size_of::<[i16; STREAM_CHANNELS]>();
 pub const STREAM_BUFFERS: u32 = 8;
 pub const STREAM_BUFFER_FRAMES: u32 = 160;
 
