@@ -1064,7 +1064,34 @@ They were also a drifted trace and a harness without a required section.
 The [development reference](development.md#bounded-verification) describes the image, the inventory, and the four suites.
 The project now checks eight proof harnesses, six fuzz targets, and twelve interpreter targets.
 The mutation suite covers changes and complete transition files across five packages.
-The following runs document earlier scopes.
+
+### Proof bounds
+
+The [board harnesses](../../../../crates/p4knob-bsp/src/proofs.rs) check reconnection and the shared supply.
+The reconnection harness compares three arbitrary 32-bit generations.
+It tests a queued or armed report across a reset or departure and a late completion.
+Its [unwinding bound](https://model-checking.github.io/kani/tutorial-loop-unwinding.html) is 3, with three reachability conditions.
+The supply harness tries five claims or releases on either slot with independent driver failures.
+Its bound is 6, with four conditions.
+
+The [core harnesses](../../../../crates/device-core/src/proofs.rs) test routing and activation with a bound of 3.
+Routing covers every 32-bit generation, both link states, and two changes with two reachability conditions.
+Activation checks every 32-bit length, progress up to a valid length, verification, and connection status with four conditions.
+The knob harness checks either contact and arbitrary timing thresholds over five closed samples.
+Time moves back between the second and third samples.
+Its bound is 6, with two conditions.
+
+The encoding and minute harnesses use a bound of 2.
+The encoder takes every signed 16-bit count in each encoding with two conditions.
+The minute harness takes every valid start minute and every signed 16-bit change with one condition.
+The settings harness covers every valid combination of settings with a bound of 25 and one condition.
+
+The migration run reached all 19 conditions.
+Kani also reported 19 unreachable checks.
+The power proof models driver outcomes and leaves voltage measurements to the board.
+The reconnection proofs cover the stated transitions and leave longer sequences to the runtime tests.
+
+### Earlier verification runs
 The recorded pass ran on 2026-11-17 in the image `sha256:f6956a73834e81b0561186d11a1bfaf937aa9a3bce610cd5f646d640f99db66d`.
 That image holds Kani 0.68.0, cargo-mutants 27.1.0, cargo-fuzz 0.13.2, and Miri on `nightly-2026-08-21`.
 The pass ran on the 64-bit Arm architecture of the development host, and no other architecture has run the suites.
