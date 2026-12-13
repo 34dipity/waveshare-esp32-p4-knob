@@ -59,6 +59,7 @@ impl Bus for Device<'_> {
         if write {
             if address >= 0x1000 || function == Bluetooth {
                 if script.error == Some(script.sent.len()) {
+                    script.error = None;
                     return Err(Fault::Bus(42));
                 }
                 script.sent.push((function, bytes.to_vec()));
@@ -243,4 +244,28 @@ fn a_stalled_receiver_still_observes_the_startup_deadline() {
         let _ = bus.millis();
     }
     assert!(bus.millis() - start >= 10_000);
+}
+
+#[test]
+fn a_failed_bluetooth_write_leaves_the_first_credit_and_sequence_available() -> Result<(), Fault> {
+    let mut script = boot();
+    script.error = Some(3);
+    let mut host = Host::default();
+    let mut buffer = [0; 2048];
+    let mut worker = Transport::start(
+        Device(&mut script),
+        &IMAGE,
+        &CALIBRATION,
+        &mut buffer,
+        &mut host,
+    )?;
+    assert_eq!(worker.bluetooth(&[2], &mut buffer), Err(Fault::Bus(42)));
+    assert!(worker.bluetooth(&[3], &mut buffer)?);
+    assert!(!worker.bluetooth(&[4], &mut buffer)?);
+    drop(worker);
+    assert_eq!(
+        script.sent[3],
+        (Bluetooth, vec![9, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0])
+    );
+    Ok(())
 }
