@@ -394,6 +394,22 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     let object = object::File::parse(program.as_slice()).map_err(|error| at(&executable, error))?;
     xtask::firmware::check_radio_image(variant, &fs::read(&output).map_err(|e| at(&output, e))?)
         .map_err(|e| at(&output, e))?;
+    let interrupt = object
+        .symbols()
+        .find(|symbol| symbol.name() == Ok("p4knob_repair_clock"))
+        .and_then(|symbol| {
+            object
+                .section_by_index(symbol.section_index()?)
+                .ok()?
+                .data_range(symbol.address(), symbol.size())
+                .ok()?
+        });
+    if !interrupt.is_some_and(xtask::firmware::leaf_interrupt) {
+        return Err(at(
+            &executable,
+            "clock repair interrupt must not call external routines",
+        ));
+    }
     let symbols: Vec<&str> = object
         .symbols()
         .filter_map(|symbol| symbol.name().ok())

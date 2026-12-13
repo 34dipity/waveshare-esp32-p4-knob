@@ -469,6 +469,32 @@ pub fn motor_interrupt<'a>(symbols: impl IntoIterator<Item = (&'a str, &'a str)>
         .any(|(name, section)| name == "p4knob_repair_clock" && section == ".iram0.text")
 }
 
-pub fn leaf_interrupt(code: &[u8]) -> bool {
-    !code.is_empty()
+pub fn leaf_interrupt(mut code: &[u8]) -> bool {
+    if code.is_empty() {
+        return false;
+    }
+    while let [a, b, rest @ ..] = code {
+        let half = u16::from_le_bytes([*a, *b]);
+        if half & 3 != 3 {
+            let compressed_call = half & 0xe003 == 0x2001;
+            let register_jump = half & 0xe07f == 0x8002;
+            if compressed_call || (register_jump && half != 0x8082) {
+                return false;
+            }
+            code = rest;
+        } else {
+            let [c, d, rest @ ..] = rest else {
+                return false;
+            };
+            let instruction = u32::from_le_bytes([*a, *b, *c, *d]);
+            let link = half & 0x0f80 != 0;
+            match half & 0x7f {
+                0x6f if link => return false,
+                0x67 if instruction != 0x8067 => return false,
+                _ => {}
+            }
+            code = rest;
+        }
+    }
+    code.is_empty()
 }
