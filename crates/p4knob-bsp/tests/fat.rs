@@ -402,3 +402,16 @@ fn the_last_cluster_can_start_or_continue_the_root_directory() -> Result<(), Fau
     }
     Ok(())
 }
+
+#[test]
+fn adjacent_twelve_bit_entries_have_distinct_halves_of_a_byte() -> Result<(), Fault> {
+    for (middle, next, used) in [(1, 0, 1), (0x10, 0, 1), (0, 0x10, 1), (0x11, 0, 2)] {
+        let mut disk = Card::volume(12, 0, 16);
+        disk.sector(1)[4..6].copy_from_slice(&[middle, next]);
+        assert_eq!(
+            Volume::mount(&mut disk)?.free(&mut disk)?,
+            (16u64 - used) * 1024
+        );
+    }
+    Ok(())
+}
