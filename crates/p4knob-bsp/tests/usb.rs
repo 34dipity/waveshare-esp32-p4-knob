@@ -500,3 +500,51 @@ fn a_suspended_device_stays_configured_until_reset() {
     bus.event(Reset);
     assert!(!bus.mounted());
 }
+
+#[test]
+fn unfinished_transfers_leave_the_device_buffer_before_the_link_is_reused() {
+    let mut bus = connected();
+    let mut endpoints = Vec::new();
+    assert!(bus.discard_pending(|_| unreachable!()));
+    bus.event(Line(true));
+    bus.event(Line(false));
+    bus.event(Line(true));
+    assert!(!bus.discard_pending(|endpoint| {
+        endpoints.push(endpoint);
+        false
+    }));
+    assert!(bus.discard_pending(|endpoint| {
+        endpoints.push(endpoint);
+        true
+    }));
+    assert_eq!(endpoints, [2, 2]);
+    assert!(bus.discard_pending(|_| unreachable!()));
+    assert!(bus.queue_report(2, &[1, 0], 1));
+    let Some(report) = bus.offer() else {
+        unreachable!()
+    };
+    bus.armed(report.token);
+    bus.abandon();
+    assert!(bus.discard_pending(|endpoint| {
+        endpoints.push(endpoint);
+        true
+    }));
+    assert_eq!(endpoints, [2, 2, 3]);
+    bus.complete(report.token, true);
+    assert_eq!(bus.counts().taken, 0);
+    bus.event(Suspend);
+    bus.event(Resume);
+    assert!(!bus.discard_pending(|endpoint| {
+        endpoints.push(endpoint);
+        endpoint != 3
+    }));
+    assert!(bus.discard_pending(|endpoint| {
+        endpoints.push(endpoint);
+        true
+    }));
+    assert_eq!(endpoints, [2, 2, 3, 2, 3, 4, 3]);
+    bus.event(Suspend);
+    bus.event(Reset);
+    bus.event(Configured);
+    assert!(bus.discard_pending(|_| unreachable!()));
+}

@@ -242,3 +242,9 @@ impl Usb {
         }
     }
 }
+
+impl Usb {
+    pub fn discard_pending(&mut self, _: impl FnMut(usize) -> bool) -> bool {
+        true
+    }
+}
