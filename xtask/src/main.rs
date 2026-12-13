@@ -933,7 +933,7 @@ fn page_style() -> Result<(), TaskError> {
     let mut files = Vec::new();
     rust_sources(Path::new(PAGE_ADAPTER), &mut files)?;
     for file in files {
-        refused.extend(page_style::refused_script(&read(text_path(&file)?)?));
+        refused.extend(page_style::refused_adapter(&read(text_path(&file)?)?));
     }
     if !refused.is_empty() {
         return Err(TaskError(format!(
@@ -1263,6 +1263,20 @@ fn check() -> Result<(), TaskError> {
             "--workspace",
             "--all-targets",
             "--all-features",
+            "--",
+            "-D",
+            "warnings",
+        ],
+    )?;
+    run(
+        "cargo",
+        &[
+            "clippy",
+            "--locked",
+            "-p",
+            "preview-page",
+            "--target",
+            "wasm32-unknown-unknown",
             "--",
             "-D",
             "warnings",

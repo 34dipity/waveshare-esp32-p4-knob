@@ -1,4 +1,4 @@
-use xtask::page_style::{refused_markup, refused_script, refused_sheet};
+use xtask::page_style::{refused_adapter, refused_markup, refused_sheet};
 
 const VALID: &str = "
 /* The page keeps black on white. */
@@ -56,7 +56,7 @@ fn each_refused_style_names_its_declaration() {
 }
 
 #[test]
-fn markup_and_script_keep_their_style_in_the_sheet() {
+fn markup_keeps_its_style_in_the_sheet() {
     let valid = "<button><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path fill=\"none\" stroke=\"currentColor\" d=\"M2 2h20\"/></svg>Turn</button>";
     assert_eq!(refused_markup(valid), Vec::<String>::new());
     assert_eq!(
@@ -66,11 +66,6 @@ fn markup_and_script_keep_their_style_in_the_sheet() {
     assert_eq!(
         refused_markup("<path fill=\"#888\" d=\"M0 0\"/>"),
         ["fill=\"#888\""]
-    );
-    assert_eq!(refused_script("panel.focus();"), Vec::<String>::new());
-    assert_eq!(
-        refused_script("panel.style.opacity = '0.5';"),
-        ["panel.style.opacity = '0.5';"]
     );
 }
 
@@ -139,12 +134,12 @@ fn the_adapter_can_move_elements_and_use_the_sheet_colors() {
         r#"element.style().set_property("background", "blue")"#,
     ] {
         let code = format!("fn change() {{\n{source};\n}}");
-        assert!(!refused_script(&code).is_empty(), "{source}");
+        assert!(!refused_adapter(&code).is_empty(), "{source}");
     }
     let code = r#"fn update() {
         tick.set_attribute("stroke", "currentColor");
         tick.set_attribute("y1", &y.to_string());
         log.set_text_content(Some(line));
     }"#;
-    assert!(refused_script(code).is_empty());
+    assert!(refused_adapter(code).is_empty());
 }

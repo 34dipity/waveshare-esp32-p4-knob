@@ -125,23 +125,73 @@ pub fn refused_markup(markup: &str) -> Vec<String> {
     refused
 }
 
+fn literal(expr: Option<&syn::Expr>) -> Option<String> {
+    let syn::Expr::Lit(syn::ExprLit {
+        lit: syn::Lit::Str(text),
+        ..
+    }) = expr?
+    else {
+        return None;
+    };
+    Some(text.value())
+}
+
+fn permitted_attribute(call: &syn::ExprMethodCall) -> bool {
+    match literal(call.args.first()).as_deref() {
+        Some("stroke" | "fill") => matches!(
+            literal(call.args.get(1)).as_deref(),
+            Some("none" | "currentColor")
+        ),
+        Some(
+            "src" | "aria-pressed" | "transform" | "x1" | "x2" | "y1" | "y2" | "cx" | "cy"
+            | "stroke-width" | "visibility",
+        ) => true,
+        _ => false,
+    }
+}
+
+#[derive(Default)]
+struct Adapter(Vec<String>);
+
+impl<'ast> syn::visit::Visit<'ast> for Adapter {
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let method = call.method.to_string();
+        if matches!(
+            method.as_str(),
+            "style"
+                | "set_inner_html"
+                | "set_outer_html"
+                | "insert_adjacent_html"
+                | "set_attribute_ns"
+                | "set_css_text"
+        ) || (method == "set_attribute" && !permitted_attribute(call))
+        {
+            self.0.push(format!(
+                "line {}: {method}",
+                call.method.span().start().line
+            ));
+        }
+        syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
 #[must_use]
-pub fn refused_script(script: &str) -> Vec<String> {
-    script
-        .lines()
-        .map(str::trim)
-        .filter(|line| {
-            line.contains(".style") || line.contains("cssText") || line.contains("'style'")
-        })
-        .map(str::to_owned)
-        .collect()
+pub fn refused_adapter(source: &str) -> Vec<String> {
+    use syn::visit::Visit;
+    let parsed = match syn::parse_file(source) {
+        Ok(file) => file,
+        Err(fault) => return Vec::from([fault.to_string()]),
+    };
+    let mut checks = Adapter::default();
+    checks.visit_file(&parsed);
+    checks.0
 }
 
 #[must_use]
 pub fn refused_code(markup: &str) -> Vec<String> {
     const GENERATED: &str = r#"<script type="module" src="/page.js"></script>"#;
     if !markup.contains(GENERATED) {
-        return vec!["missing generated module".to_owned()];
+        return Vec::from(["missing generated module".to_owned()]);
     }
     let rest = markup.replacen(GENERATED, "", 1).to_ascii_lowercase();
     let mut refused = Vec::new();

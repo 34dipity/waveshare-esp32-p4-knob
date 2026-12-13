@@ -175,14 +175,10 @@ fn ticks() -> Result<(), JsValue> {
         let angle = (f64::from(index) * DETENT).to_radians();
         let (sin, cos) = angle.sin_cos();
         let inner = if index == 0 { 242.0 } else { 252.0 };
-        for (name, offset) in [
-            ("x1", inner * sin),
-            ("y1", -inner * cos),
-            ("x2", 270.0 * sin),
-            ("y2", -270.0 * cos),
-        ] {
-            tick.set_attribute(name, &(CENTER + offset).to_string())?;
-        }
+        tick.set_attribute("x1", &(CENTER + inner * sin).to_string())?;
+        tick.set_attribute("y1", &(CENTER - inner * cos).to_string())?;
+        tick.set_attribute("x2", &(CENTER + 270.0 * sin).to_string())?;
+        tick.set_attribute("y2", &(CENTER - 270.0 * cos).to_string())?;
         tick.set_attribute("stroke", "currentColor")?;
         tick.set_attribute("stroke-width", if index == 0 { "6" } else { "2" })?;
         dial.append_child(&tick)?;
