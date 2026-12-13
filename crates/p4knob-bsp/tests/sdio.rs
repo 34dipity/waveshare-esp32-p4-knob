@@ -1,3 +1,4 @@
+use p4knob_bsp::sdio::Interrupts;
 use p4knob_bsp::sdio::{Bus, Fault, Function, Link};
 use std::cell::Cell;
 
@@ -199,5 +200,78 @@ fn a_short_buffer_or_failed_write_spends_no_credit() -> Result<(), Fault> {
         Err(Fault::Bus(9))
     );
     assert_eq!(link.credits()?, 5);
+    Ok(())
+}
+
+#[test]
+fn interrupts_acknowledge_wifi_and_refresh_bluetooth_credit_separately() -> Result<(), Fault> {
+    let mut trace = Trace {
+        registers: vec![(0x50, 0x0080_0030), (0x54, 0x0200_0001), (0x70, 3)],
+        ..Default::default()
+    };
+    let mut link = Link::open(Slot(&mut trace))?;
+    assert_eq!(
+        link.interrupts()?,
+        Interrupts {
+            wifi: true,
+            bluetooth: true,
+            credit: true
+        }
+    );
+    drop(link);
+    use Function::Wifi;
+    assert_eq!(
+        &trace.steps[21..],
+        &[
+            Step::Read(Wifi, 0x50, 4, false),
+            Step::Read(Wifi, 0x54, 4, false),
+            Step::Write(Wifi, 0xd4, vec![0x30, 0, 0x80, 0], false),
+            Step::Write(Wifi, 0xd8, vec![1, 0, 0, 0], false),
+            Step::Read(Wifi, 0x70, 4, false),
+        ]
+    );
+    for (status, expected) in [(0, false), (2, false), (1, true)] {
+        let mut trace = Trace {
+            registers: vec![(0x50, 0), (0x54, 1), (0x70, status)],
+            ..Default::default()
+        };
+        assert_eq!(
+            Link::open(Slot(&mut trace))?.interrupts()?,
+            Interrupts {
+                wifi: false,
+                bluetooth: false,
+                credit: expected
+            }
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn radio_reads_use_independent_lengths_and_aligned_tails() -> Result<(), Fault> {
+    use Function::{Bluetooth, Wifi};
+    let mut trace = Trace {
+        registers: vec![(0x60, 0xaaa0_0201), (0x4c, 0x0b00_00ff)],
+        ..Default::default()
+    };
+    let mut link = Link::open(Slot(&mut trace))?;
+    let mut buffer = [0; 516];
+    assert_eq!(link.receive(Wifi, &mut buffer[..513]), Err(Fault::Size));
+    assert_eq!(link.receive(Wifi, &mut buffer), Ok(513));
+    assert_eq!(link.receive(Bluetooth, &mut buffer), Ok(11));
+    assert_eq!(link.receive(Wifi, &mut buffer), Ok(0));
+    drop(link);
+    assert_eq!(
+        &trace.steps[21..],
+        &[
+            Step::Read(Wifi, 0x60, 4, false),
+            Step::Read(Wifi, 0x60, 4, false),
+            Step::Read(Wifi, 0x1f5ff, 512, true),
+            Step::Read(Wifi, 0x1f7ff, 4, false),
+            Step::Read(Wifi, 0x4c, 4, false),
+            Step::Read(Bluetooth, 0, 12, false),
+            Step::Read(Wifi, 0x60, 4, false),
+        ]
+    );
     Ok(())
 }

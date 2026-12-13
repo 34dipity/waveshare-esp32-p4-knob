@@ -143,3 +143,19 @@ impl<B: Bus> Link<B> {
         Ok(())
     }
 }
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Interrupts {
+    pub wifi: bool,
+    pub bluetooth: bool,
+    pub credit: bool,
+}
+
+impl<B: Bus> Link<B> {
+    pub fn interrupts(&mut self) -> Result<Interrupts, Fault> {
+        Ok(Interrupts::default())
+    }
+    pub fn receive(&mut self, _function: Function, _buffer: &mut [u8]) -> Result<usize, Fault> {
+        Ok(0)
+    }
+}
