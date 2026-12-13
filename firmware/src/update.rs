@@ -200,7 +200,13 @@ fn session(
     outcomes: &SyncSender<Outcome>,
     usb: Option<UsbDevice>,
 ) -> Option<Order> {
-    let departure = usb.map(|d| d.serial_departures());
+    let Some(departure) = usb.and_then(|device| device.serial_epoch()) else {
+        answer(
+            outcomes,
+            Err(EspError::from_infallible::<ESP_ERR_INVALID_STATE>()),
+        );
+        return orders.recv().ok();
+    };
     let confirmed = confirm(ota);
     if let Err(error) = confirmed {
         log::warn!("running image stays unconfirmed before an update: {error}");
@@ -230,9 +236,8 @@ fn session(
                     match orders.recv().ok()? {
                         Order::Confirm(reply) => reply_to(&reply, confirmed),
                         Order::Activate => {
-                            let current = usb.is_some_and(|d| {
-                                d.serial_open() && Some(d.serial_departures()) == departure
-                            });
+                            let current =
+                                usb.and_then(|device| device.serial_epoch()) == Some(departure);
                             let result = if current {
                                 verified.activate()
                             } else {

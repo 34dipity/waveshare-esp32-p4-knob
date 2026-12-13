@@ -31,8 +31,7 @@ impl SerialLink {
 
 impl ByteLink for SerialLink {
     fn current(&self) -> bool {
-        self.device
-            .is_some_and(|d| d.serial_open() && d.serial_departures() == self.seen)
+        self.device.and_then(|device| device.serial_epoch()) == Some(self.seen)
     }
     async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, LinkLost> {
         let Some(device) = self.device else {

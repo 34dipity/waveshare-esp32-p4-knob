@@ -307,8 +307,8 @@ impl UsbDevice {
         PORT.lock(|port| !port.blocked && port.usb.queue_midi(packets, downs))
     }
 
-    pub fn serial_open(&self) -> bool {
-        PORT.lock(|port| port.ready() && port.usb.serial_open())
+    pub fn serial_epoch(&self) -> Option<u32> {
+        PORT.lock(|port| port.usb.serial_epoch(port.blocked))
     }
 
     pub fn serial_departures(&self) -> u32 {
