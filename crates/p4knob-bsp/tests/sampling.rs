@@ -208,3 +208,14 @@ fn the_clock_names_the_timer_reading_of_an_instant() {
         "an instant before the start of the timer names its start"
     );
 }
+
+#[test]
+fn a_partial_repair_preserves_the_unrecovered_offset_above_the_jump_threshold() {
+    assert_eq!(Forward::REPAIR_JUMP_US, 100_000);
+    assert_eq!(
+        given(&[1_000_000, 100_000, 100_000, 200_000, 300_001, 300_002]),
+        [
+            1_000_000, 1_000_000, 1_000_000, 1_100_000, 1_100_000, 1_100_001
+        ]
+    );
+}
