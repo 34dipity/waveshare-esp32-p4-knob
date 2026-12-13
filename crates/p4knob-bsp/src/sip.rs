@@ -236,11 +236,32 @@ pub enum Queue {
 }
 
 impl Station {
-    pub fn before_auth(&self, _frame: &[u8], _missing: bool) -> Option<[u8; 13]> {
-        None
+    pub fn before_auth(&self, frame: &[u8], missing: bool) -> Option<[u8; 13]> {
+        if !missing
+            || frame.len() < 24
+            || frame[0] != 0xb0
+            || frame[4..10] != frame[16..22]
+            || frame[16..22] == self.0
+        {
+            return None;
+        }
+        let mut info = [0; 13];
+        info[..6].copy_from_slice(&frame[16..22]);
+        info[6] = 1;
+        Some(info)
     }
-    pub fn command(&mut self, _code: u32, _data: &[u8]) -> Queue {
-        Queue::Tail
+    pub fn command(&mut self, code: u32, data: &[u8]) -> Queue {
+        match code {
+            11 => {
+                if let Some(address) = data.first_chunk() {
+                    self.0 = *address;
+                }
+                Queue::Tail
+            }
+            23 if data.get(2) == Some(&0) => Queue::Disconnect,
+            29 => Queue::Head,
+            _ => Queue::Tail,
+        }
     }
 }
 
@@ -252,6 +273,14 @@ pub enum Traffic {
 
 impl Traffic {
     pub fn expires(self) -> bool {
-        false
+        matches!(
+            self,
+            Self::Command(10)
+                | Self::Data { kind: 1, .. }
+                | Self::Data {
+                    kind: 2 | 3,
+                    callbacks: 2
+                }
+        )
     }
 }
