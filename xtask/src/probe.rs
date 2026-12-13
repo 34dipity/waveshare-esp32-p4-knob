@@ -15,12 +15,9 @@ const STARTED: &str = "started";
 const FINISHED: &str = "finished";
 const REJECTED_MAP: &str = "report map rejected";
 const DISPLAY_CLOCK: &str = "display clock accepted";
-/// The start of each statement about the start of the coprocessor.
 const RADIO: &str = "radio ";
 const RADIO_AGAIN: &str = "radio again ";
-/// The start of the statement that the device program prints once after the outcome of its radio.
 const LATER: &str = "later ";
-/// The start of each statement about a check of the card slot.
 const CARD: &str = "card answered ";
 const CARD_AGAIN: &str = "card again answered ";
 const REPORT_PROTOCOL: u64 = 1;
@@ -45,7 +42,6 @@ fn direction(report_type: u64) -> Option<Direction> {
     }
 }
 
-/// One report that the framework's parser serves in report protocol.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Report {
     pub identifier: u8,
@@ -53,7 +49,6 @@ pub struct Report {
     pub bytes: u16,
 }
 
-/// Every report that the core's descriptor declares, as the framework's parser has to find it.
 pub fn required_reports() -> [Report; LAYOUTS.len()] {
     LAYOUTS.map(|layout| Report {
         identifier: layout.id as u8,
@@ -62,17 +57,13 @@ pub fn required_reports() -> [Report; LAYOUTS.len()] {
     })
 }
 
-/// What the start of the coprocessor did on the emulated chip, which holds no coprocessor.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RadioStart {
     Started,
-    /// The start returned the error with these words.
     Failed(String),
-    /// The start still waited when the probe stopped waiting for it.
     Waiting,
 }
 
-/// What a check of the card slot answered on the emulated chip, which holds no card.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CardCheck {
     Ready,
@@ -87,11 +78,8 @@ pub struct Observation {
     pub elapsed_ms: u64,
     pub reports: Vec<Report>,
     pub radio: RadioStart,
-    /// The outcome of a second start after the first, which a retry of the radio meets.
     pub radio_again: RadioStart,
-    /// The answer of a check of the card slot between the two starts.
     pub card: CardCheck,
-    /// The answer of a second check of the card slot after the second start.
     pub card_again: CardCheck,
 }
 
@@ -114,14 +102,12 @@ pub enum ProbeFault {
     MissingReport(Report),
     NoRadioOutcome,
     NoSecondRadioOutcome,
-    /// A retry after a failed start met another outcome, so the failed start or the card check between kept what it took.
     Retry {
         first: RadioStart,
         again: RadioStart,
     },
     NoCardOutcome,
     NoSecondCardOutcome,
-    /// A card check after a failed start of the coprocessor met another answer, so the failed start took the card host from the card slot.
     CardRetry {
         first: CardCheck,
         again: CardCheck,
@@ -194,7 +180,6 @@ fn statements(transcript: &str) -> impl Iterator<Item = &str> {
         .filter_map(|line| line.trim_end().strip_prefix(PREFIX))
 }
 
-/// The first outcome of a start of the coprocessor under a prefix of the probe statements.
 fn radio_outcome(transcript: &str, prefix: &str) -> Option<RadioStart> {
     statements(transcript)
         .filter_map(|statement| statement.strip_prefix(prefix))
@@ -207,7 +192,6 @@ fn radio_outcome(transcript: &str, prefix: &str) -> Option<RadioStart> {
         })
 }
 
-/// The first answer of a check of the card slot under a prefix of the probe statements.
 fn card_outcome(transcript: &str, prefix: &str) -> Option<CardCheck> {
     statements(transcript)
         .filter_map(|statement| statement.strip_prefix(prefix))
@@ -239,16 +223,10 @@ fn report(statement: &str) -> Option<Report> {
     })
 }
 
-/// Reports whether the transcript holds the finish statement or a crash, so the emulator can stop.
 pub fn settled(transcript: &str) -> bool {
     transcript.lines().any(crash) || statements(transcript).any(|statement| statement == FINISHED)
 }
 
-/// Judges one emulator transcript of the probe program.
-///
-/// # Errors
-///
-/// Returns the first missing or wrong observation.
 pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, ProbeFault> {
     if let Some(line) = transcript.lines().find(|line| crash(line)) {
         return Err(ProbeFault::Crashed(line.trim_end().to_owned()));
@@ -327,28 +305,18 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     })
 }
 
-/// What the device program printed on the emulated chip.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceObservation {
-    /// The size of the future of the device tasks.
     pub future_bytes: u32,
-    /// The sampler reads that the last status statement counts.
     pub reads: u32,
-    /// The waits of the tasks that the last status statement counts.
     pub waits: u32,
-    /// The fewest free bytes of the main stack since the start, as the last status statement reports them.
     pub main_stack_free: u32,
     pub boot_key_high: bool,
     pub power_key_high: bool,
-    /// Whether the USB port started, which the emulated chip lacks.
     pub usb_started: bool,
-    /// Whether the guard of the system timer started, which a spin of the motor needs.
     pub guard_started: bool,
-    /// Whether the settings store opened its partition.
     pub store_opened: bool,
-    /// What the start of the radio did, which a status statement after it shows the program survive.
     pub radio: RadioStart,
-    /// The slot state of the running image before the program confirmed it.
     pub image: String,
 }
 
@@ -356,33 +324,16 @@ pub struct DeviceObservation {
 pub enum DeviceFault {
     Crashed(String),
     NeverStarted,
-    /// The stream didn't start both channels, so its driver refused the format or the wires of the board.
     NoStream,
     NoFuture,
-    Future {
-        bytes: u32,
-        bound: u32,
-    },
-    FewStatuses {
-        seen: usize,
-    },
-    ReadsStandStill {
-        earlier: u32,
-        later: u32,
-    },
-    WaitsStandStill {
-        first: u32,
-        last: u32,
-    },
-    /// The console gave no reply that starts with these words.
+    Future { bytes: u32, bound: u32 },
+    FewStatuses { seen: usize },
+    ReadsStandStill { earlier: u32, later: u32 },
+    WaitsStandStill { first: u32, last: u32 },
     NoConsoleReply(&'static str),
-    /// A line of the transcript shows the passphrase that the probe typed.
     ConsoleEcho,
-    /// The program stated no outcome of the start of the radio.
     NoRadioOutcome,
-    /// No status statement after the outcome of the radio shows a wait count that grew, so the tasks stopped.
     NoStatusAfterRadio,
-    /// The program stated no slot state of its image and no outcome of its confirmation.
     NoImageState,
 }
 
@@ -432,12 +383,9 @@ impl fmt::Display for DeviceFault {
 
 impl std::error::Error for DeviceFault {}
 
-/// The status statements that the device program prints after its start.
 pub const DEVICE_STATUSES: usize = 3;
 
-/// The passphrase that the probe types on the console, which no line of the transcript may show.
 pub const CONSOLE_PASSPHRASE: &str = "correct horse battery";
-/// The lines that the probe types on the console of the device program, each after the statement that starts with its marker.
 pub const CONSOLE_TYPING: [(&str, &str); 3] = [
     (
         "knob status ",
@@ -446,14 +394,12 @@ pub const CONSOLE_TYPING: [(&str, &str); 3] = [
     ("console wifi kept ", "wifi status"),
     ("console wifi state=", "wifi forget"),
 ];
-/// The starts of the replies that the console of the device program has to give.
 pub const CONSOLE_REPLIES: [&str; 3] = [
     "console wifi kept name=12 passphrase=21",
     "console wifi state=",
     "console wifi forgot",
 ];
 
-/// The next line to type on the console, once the transcript holds the marker of that line.
 #[must_use]
 pub fn console_typing_due(transcript: &str, typed: usize) -> Option<&'static str> {
     let (marker, line) = CONSOLE_TYPING.get(typed)?;
@@ -463,7 +409,6 @@ pub fn console_typing_due(transcript: &str, typed: usize) -> Option<&'static str
         .then_some(*line)
 }
 
-/// Reports whether the transcript holds every status statement or a crash, so the emulator can stop.
 pub fn device_settled(transcript: &str) -> bool {
     let replied = CONSOLE_REPLIES
         .last()
@@ -474,7 +419,6 @@ pub fn device_settled(transcript: &str) -> bool {
             && later_waits(transcript).is_some())
 }
 
-/// Whether a line of the transcript starts with a reply of the console.
 fn replied(transcript: &str, reply: &str) -> bool {
     transcript
         .lines()
@@ -487,16 +431,13 @@ fn device_statements(transcript: &str) -> impl Iterator<Item = &str> {
         .filter_map(|line| line.trim_end().strip_prefix(DEVICE_PREFIX))
 }
 
-/// One status statement of the device program.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Status {
     reads: u32,
     waits: u32,
-    /// The fewest free bytes of the main stack since the start.
     main_stack_free: u32,
 }
 
-/// Each status statement that names every field.
 fn statuses(transcript: &str) -> impl Iterator<Item = Status> {
     device_statements(transcript)
         .filter_map(|statement| statement.strip_prefix("status "))
@@ -509,7 +450,6 @@ fn statuses(transcript: &str) -> impl Iterator<Item = Status> {
         })
 }
 
-/// The outcome of the start of the radio of the device program, with the statements that follow it.
 fn device_radio(transcript: &str) -> Option<(RadioStart, impl Iterator<Item = &str>)> {
     let mut statements = device_statements(transcript);
     let outcome =
@@ -524,17 +464,11 @@ fn device_radio(transcript: &str) -> Option<(RadioStart, impl Iterator<Item = &s
     Some((outcome, statements))
 }
 
-/// The wait count of the first statement after the outcome of the radio, which the status thread prints once.
 fn later_waits(transcript: &str) -> Option<u32> {
     let (_, mut after) = device_radio(transcript)?;
     after.find_map(|statement| field(statement.strip_prefix(LATER)?, "waits"))
 }
 
-/// Judges one emulator transcript of the device program.
-///
-/// # Errors
-///
-/// Returns the first missing or wrong observation.
 pub fn device_verdict(
     transcript: &str,
     future_bound: u32,
@@ -626,12 +560,8 @@ pub fn device_verdict(
     })
 }
 
-/// The last lines of the error stream of an emulator that a failed verdict names.
 const ENDING_LINES: usize = 5;
 
-/// Names how an emulator run ended, with the status of an emulator that ended on its own and the last lines of its error stream.
-///
-/// A verdict that fails names it, because an emulator that stops before the program prints names its cause there alone.
 #[must_use]
 pub fn emulator_ending(exit: Option<&str>, errors: &str) -> String {
     let how = exit.map_or_else(
@@ -656,9 +586,6 @@ pub fn emulator_ending(exit: Option<&str>, errors: &str) -> String {
     }
 }
 
-/// The fuse contents of a chip of revision 3.1 whose block version marks the converter as calibrated.
-///
-/// Without that block version, startup calibrates the analog converter itself, which the emulator doesn't model.
 pub fn emulated_fuses() -> Vec<u8> {
     let word = FUSE_WAFER_MINOR
         | ((FUSE_WAFER_MAJOR & 0x3) << 4)
@@ -671,8 +598,6 @@ pub fn emulated_fuses() -> Vec<u8> {
     fuses
 }
 
-/// Arguments that run the merged flash image on the emulated chip without a window.
-/// The arguments of a run whose serial port reads the standard input of the emulator and writes its standard output.
 #[must_use]
 pub fn console_emulator_arguments(image: &str, fuses: &str) -> Vec<String> {
     emulator_arguments(image, fuses, "")

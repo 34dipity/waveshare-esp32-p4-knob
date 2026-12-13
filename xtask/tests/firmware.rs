@@ -560,7 +560,6 @@ fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<()
     Ok(())
 }
 
-/// A message of Cargo about a build script of a package, as `--message-format=json` writes one line of it.
 fn script_message(reason: &str, package: &str, out_dir: &str) -> String {
     format!(
         r#"{{"reason":"{reason}","package_id":"registry+https://github.com/rust-lang/crates.io-index#{package}","linked_libs":[],"linked_paths":[],"cfgs":["esp_idf_version_major=\"5\""],"env":[],"out_dir":"{out_dir}"}}"#

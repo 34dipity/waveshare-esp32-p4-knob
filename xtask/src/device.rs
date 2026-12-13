@@ -24,7 +24,6 @@ use xtask::{
     },
 };
 
-/// One flash part that a merged image has to fill.
 struct Flash {
     size: &'static str,
     bytes: usize,
@@ -34,11 +33,8 @@ struct Flash {
 const WORKSPACE: &str = "firmware";
 const TARGET: &str = "riscv32imafc-esp-espidf";
 const BINARY: &str = "bringup";
-/// The program that runs the device tasks.
 const PROGRAM: &str = "knob";
-/// The variable that hands each firmware build the mark of its source.
 const SOURCE_VARIABLE: &str = "KNOB_SOURCE_MARK";
-/// The setting of the generated configuration that has to carry the main stack of the board crate.
 const MAIN_STACK_SETTING: &str = "CONFIG_ESP_MAIN_TASK_STACK_SIZE";
 const IMAGES: &str = "target/firmware";
 const VENDORED_RADIO: &str = "vendor/esp-extconn";
@@ -86,29 +82,18 @@ const REQUIRED_SYMBOLS: [&str; 20] = [
     "esp_ota_get_running_partition",
     "esp_mqtt_client_init",
 ];
-/// The link wraps that let the card slot and the coprocessor link share one claim of their supply and refuse a second start of the coprocessor.
-///
-/// Each program that starts the coprocessor or checks the card slot has to link all four.
 const WRAPPED_SYMBOLS: [&str; 4] = [
     "__wrap_sd_pwr_ctrl_new_on_chip_ldo",
     "__wrap_sd_pwr_ctrl_del_on_chip_ldo",
     "__wrap_esp_extconn_boot",
     "__wrap_esp_extconn_fw_init",
 ];
-/// The entry points that the `knob` program has to link beside the wrapped ones.
-///
-/// The init of the pixel panel starts the transfer, the video mode, and the pixel output of the display link, which the publisher driver runs after its commands.
 const PROGRAM_SYMBOLS: [&str; 1] = ["esp_lcd_panel_init"];
-/// The settings that the generated configuration has to carry, beside the pins that the board crate owns.
 const REQUIRED_SETTINGS: [(&str, &str); 24] = [
-    // The program runs from PSRAM, so a write of the flash keeps the cache that the pixel stream reads through.
     ("CONFIG_SPIRAM_XIP_FROM_PSRAM", "y"),
-    // The board defaults ask the C code for speed over the level that the bindings derive from the release profile.
     ("CONFIG_COMPILER_OPTIMIZATION_PERF", "y"),
-    // The status statements read the run time of the idle task of each core in microseconds of the timer.
     ("CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS", "y"),
     ("CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64", "y"),
-    // The descriptor names the program alone, and the mark of each program names its source.
     ("CONFIG_APP_PROJECT_VER_FROM_CONFIG", "y"),
     ("CONFIG_APP_PROJECT_VER", "\"knob\""),
     ("CONFIG_BT_BLE_SMP_ENABLE", "y"),
@@ -161,7 +146,6 @@ fn text(path: &Path) -> Result<&str, TaskError> {
     path.to_str().ok_or_else(|| at(path, "path is not UTF-8"))
 }
 
-/// The bootloader that the present build of the framework made in its output directory.
 fn bootloader(framework: &Path) -> Result<PathBuf, TaskError> {
     let path = framework
         .join("build")
@@ -174,16 +158,13 @@ fn bootloader(framework: &Path) -> Result<PathBuf, TaskError> {
     }
 }
 
-/// The settings that the present build of the framework generated in its output directory.
 fn generated_settings(framework: &Path) -> Result<String, TaskError> {
     let path = framework.join("sdkconfig");
     fs::read_to_string(&path).map_err(|error| at(&path, error))
 }
 
-/// What one firmware build of Cargo leaves: its target directory and the output directory of the framework build that it used.
 struct Built {
     target_directory: PathBuf,
-    /// The output directory of the build script of the Rust bindings, which Cargo names in its messages.
     framework: PathBuf,
 }
 
@@ -231,7 +212,6 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
     let (subcommand, rest) = operation
         .split_first()
         .ok_or_else(|| TaskError("firmware operation names no Cargo subcommand".to_owned()))?;
-    // The messages go to the pipe, and Cargo still renders each diagnostic on the error stream.
     let mut child = Command::new("cargo")
         .arg(format!("+{toolchain}"))
         .arg(subcommand)
@@ -287,9 +267,6 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
     })
 }
 
-/// The source of a build: the commit of the checkout, with `-dirty` while a file outside the ignore rules differs from it or stands untracked.
-///
-/// The framework names a source in the app descriptor only from its first configuration, so each program carries this mark instead.
 fn source() -> Result<String, TaskError> {
     let commit = git(&["rev-parse", "--short=12", "HEAD"])?;
     let changed = git(&["status", "--porcelain"])?;
@@ -300,7 +277,6 @@ fn source() -> Result<String, TaskError> {
     })
 }
 
-/// The trimmed output of one `git` command in the checkout.
 fn git(arguments: &[&str]) -> Result<String, TaskError> {
     let output = Command::new("git")
         .args(arguments)
@@ -318,7 +294,6 @@ fn git(arguments: &[&str]) -> Result<String, TaskError> {
         .map_err(|error| TaskError(format!("git output: {error}")))
 }
 
-/// What the images of a variant on a flash part have to show, with the source that each mark has to name.
 fn expectation<'a>(variant: Variant, flash: &Flash, source: Option<&'a str>) -> Expectation<'a> {
     Expectation {
         flash_bytes: flash.bytes,
@@ -329,7 +304,6 @@ fn expectation<'a>(variant: Variant, flash: &Flash, source: Option<&'a str>) -> 
     }
 }
 
-/// Writes the image of a program with the header fields of a flash part, merged with the bootloader and the partition table or as the app alone.
 fn save_image(
     release: &Path,
     binary: &str,
@@ -372,7 +346,6 @@ fn save_image(
     run("espflash", &arguments)
 }
 
-/// Merges one program into a flash image for the given flash part and checks the result.
 fn merged(
     variant: Variant,
     built: &Built,
@@ -388,7 +361,6 @@ fn merged(
         .map_err(|fault| at(output, fault))
 }
 
-/// Writes the app image of the device program that `knobctl update` sends and compares it with the merged image.
 fn update_image(
     variant: Variant,
     release: &Path,
@@ -461,7 +433,6 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     device_program(variant, toolchain)
 }
 
-/// Builds the device program of one variant into its image and rejects a forbidden symbol.
 fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     let built = cargo(variant, toolchain, &["build", "--bin", PROGRAM])?;
     let release = built.target_directory.join(TARGET).join("release");
@@ -535,31 +506,25 @@ fn emulator() -> Result<PathBuf, TaskError> {
     }
 }
 
-/// What an emulator run printed on its serial port, and how the emulator ended.
 struct Run {
     transcript: String,
-    /// The words of [`emulator_ending`], which a failed verdict names.
     ending: String,
 }
 
 impl Run {
-    /// Names the fault of a verdict with the ending of the emulator.
     fn fault(&self, transcript: &Path, fault: impl fmt::Display) -> TaskError {
         at(transcript, format!("{fault}; {}", self.ending))
     }
 }
 
-/// Reads the error stream of the emulator on a thread of its own, so a full pipe never stops the emulator.
 fn collected(mut stream: impl Read + Send + 'static) -> thread::JoinHandle<Vec<u8>> {
     thread::spawn(move || {
         let mut bytes = Vec::new();
-        // A read fault ends the stream with the bytes so far, which the ending shows.
         let _ = stream.read_to_end(&mut bytes);
         bytes
     })
 }
 
-/// Stops an emulator that still runs, and names how it ended with the end of its error stream.
 fn ended(
     emulator: &Path,
     child: &mut Child,
@@ -632,9 +597,6 @@ fn emulate(
     })
 }
 
-/// Runs an image whose serial port the run reads and types into, and writes what the port printed to the transcript.
-///
-/// The run types each line of the console plan once the transcript holds the statement before it.
 fn emulate_console(
     emulator: &Path,
     image: &Path,
@@ -702,7 +664,6 @@ fn emulate_console(
     })
 }
 
-/// Runs the probe program on the emulated chip and judges what it printed.
 pub fn probe() -> Result<(), TaskError> {
     let emulator = emulator()?;
     let toolchain = toolchain()?;
@@ -774,9 +735,6 @@ pub fn probe() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Writes the merged image of the knob program of a variant to the device on a serial port.
-///
-/// The image passes the header and size checks of the firmware gate again before the flasher starts.
 pub fn flash(port: &str, variant: &str) -> Result<(), TaskError> {
     let arguments = flash_arguments(port, variant).map_err(|fault| TaskError(fault.to_string()))?;
     let variant = Variant::parse(variant)

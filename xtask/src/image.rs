@@ -13,9 +13,6 @@ const PARTITION_ADDRESS_OFFSET: usize = 4;
 const PARTITION_SIZE_OFFSET: usize = 8;
 const PARTITION_KIND_APP: u8 = 0;
 const PARTITION_CAPACITY: usize = 95;
-/// The flash that the cache maps through 24-bit addresses, which bounds where an app can run and where the update check of the framework reads it.
-///
-/// The framework release `v5.5.6` maps flash past 16 MiB only through `CONFIG_BOOTLOADER_CACHE_32BIT_ADDR_QUAD_FLASH`, an experimental option.
 pub const CACHE_WINDOW: usize = 16 * 1024 * 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,11 +30,8 @@ impl fmt::Display for Part {
     }
 }
 
-/// The bytes before the source of a build in the mark that the firmware build hands each program.
 pub const SOURCE_PREFIX: &str = "knob-source=";
-/// The byte after the source in the mark.
 pub const SOURCE_END: char = ';';
-/// The most bytes of a source in a mark.
 const SOURCE_MOST: usize = 64;
 
 #[derive(Debug, Clone, Copy)]
@@ -46,22 +40,18 @@ pub struct Expectation<'a> {
     pub partition_table_offset: usize,
     pub lowest_revision: u16,
     pub framework: &'a str,
-    /// The source that each mark in the app has to name, or none when any one source passes.
     pub source: Option<&'a str>,
 }
 
-/// The mark of a source that the firmware build hands each program through `KNOB_SOURCE_MARK`.
 #[must_use]
 pub fn source_mark(source: &str) -> String {
     format!("{SOURCE_PREFIX}{source}{SOURCE_END}")
 }
 
-/// Whether a byte belongs to a source, as `git` names a commit and a changed tree.
 const fn is_source_byte(byte: u8) -> bool {
     byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
 }
 
-/// The sources that the marks of an image name, in their order, or none when a mark lacks its end.
 fn marks(image: &[u8]) -> Option<Vec<&str>> {
     let prefix = SOURCE_PREFIX.as_bytes();
     let mut found = Vec::new();
@@ -84,7 +74,6 @@ fn marks(image: &[u8]) -> Option<Vec<&str>> {
     Some(found)
 }
 
-/// The source that the first mark of an image names, when its marks are whole.
 #[must_use]
 pub fn source(image: &[u8]) -> Option<String> {
     marks(image)?.first().map(|source| (*source).to_owned())
@@ -92,53 +81,22 @@ pub fn source(image: &[u8]) -> Option<String> {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum ImageFault {
-    Size {
-        actual: usize,
-        expected: usize,
-    },
-    Truncated {
-        part: Part,
-    },
-    Magic {
-        part: Part,
-    },
-    Chip {
-        part: Part,
-        actual: u16,
-    },
-    BootloaderOverlapsTable {
-        end: usize,
-    },
+    Size { actual: usize, expected: usize },
+    Truncated { part: Part },
+    Magic { part: Part },
+    Chip { part: Part, actual: u16 },
+    BootloaderOverlapsTable { end: usize },
     NoPartitionTable,
     NoAppPartition,
-    Revision {
-        actual: u16,
-    },
+    Revision { actual: u16 },
     NoAppDescriptor,
-    Framework {
-        actual: String,
-    },
+    Framework { actual: String },
     Update(update::ImageFault),
-    /// The app image that an update sends differs from the app of the merged image at a byte.
-    UpdateDiffers {
-        at: usize,
-    },
-    /// The app image that an update sends exceeds the smallest app slot of the partition table.
-    UpdateExceedsSlot {
-        length: usize,
-        slot: usize,
-    },
-    /// An app slot of the partition table ends past the window of the flash cache, where no image can run or pass the update check.
-    SlotPastCacheWindow {
-        offset: usize,
-        end: usize,
-    },
-    /// The app holds no mark of its source, or a mark without its end.
+    UpdateDiffers { at: usize },
+    UpdateExceedsSlot { length: usize, slot: usize },
+    SlotPastCacheWindow { offset: usize, end: usize },
     NoSource,
-    /// A mark of the app names another source than the build.
-    Source {
-        actual: String,
-    },
+    Source { actual: String },
 }
 
 impl fmt::Display for ImageFault {
@@ -260,7 +218,6 @@ impl<'a> Firmware<'a> {
     }
 }
 
-/// The offset and the size of each app partition of the table, in the order of the table.
 fn app_partitions(image: &[u8], table: usize) -> Result<Vec<(usize, usize)>, ImageFault> {
     let mut apps = Vec::new();
     for index in 0..PARTITION_CAPACITY {
@@ -350,7 +307,6 @@ pub fn check(image: &[u8], expectation: &Expectation<'_>) -> Result<(), ImageFau
     Ok(())
 }
 
-/// Names a refusal of the app check of the core with the fault of the merged image that states it.
 fn app_fault(fault: update::ImageFault) -> ImageFault {
     match fault {
         update::ImageFault::Truncated(_) => ImageFault::Truncated { part: Part::App },
@@ -372,11 +328,6 @@ fn app_fault(fault: update::ImageFault) -> ImageFault {
     }
 }
 
-/// Compares the app image that `knobctl update` sends with the merged image of the same program.
-///
-/// # Errors
-///
-/// Returns the fault of the merged image, of the update check of the core, of a differing byte, or of a slot that the image exceeds.
 pub fn check_update(
     image: &[u8],
     merged: &[u8],

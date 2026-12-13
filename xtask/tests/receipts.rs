@@ -28,12 +28,9 @@ mutation_base = "0000000000000000000000000000000000000000"
 fuzz_targets = ["settings_record", "host_frames"]
 miri_tests = ["midi"]
 "#;
-/// The base commit that the test inventory names before a campaign.
 const UNSET_BASE: &str = "0000000000000000000000000000000000000000";
-/// The commit that the campaign of a test covers.
 const CAMPAIGN: &str = "1111111111111111111111111111111111111111";
 
-/// A small checkout with the inventory, the core, the host link, the fuzz package, and files that no suite builds.
 const FILES: &[(&str, &str)] = &[
     (INVENTORY_PATH, INVENTORY),
     ("verification/Dockerfile", "FROM scratch\n"),
@@ -86,7 +83,6 @@ const FILES: &[(&str, &str)] = &[
     ("target/debug/build/out.rs", "pub fn generated() {}\n"),
 ];
 
-/// The files of the core that each suite of the core covers, in byte order.
 const CORE_FILES: [&str; 6] = [
     "crates/device-core/Cargo.toml",
     "crates/device-core/src/input.rs",
@@ -106,7 +102,6 @@ fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// The digest of files that come in the byte order of their paths, written apart from the one under test.
 fn framed(files: &[(&str, &[u8])]) -> String {
     let mut hasher = Sha256::new();
     for (path, bytes) in files {
@@ -118,7 +113,6 @@ fn framed(files: &[(&str, &[u8])]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// A command without the variables that a Git hook sets, so that Git inside a test checkout never reaches the repository of the project.
 fn isolated(mut command: Command) -> Command {
     for (name, _) in env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -145,7 +139,6 @@ fn owned(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_owned()).collect()
 }
 
-/// A checkout in a directory of its own under the temporary directory, which it removes when it drops.
 struct Checkout(PathBuf);
 
 impl Checkout {
@@ -181,7 +174,6 @@ impl Checkout {
         fs::read_to_string(self.0.join(path)).ok()
     }
 
-    /// Runs every suite with commands that pass, so that each suite holds the receipt of a pass.
     fn passed(&self) -> Checked {
         let image = image()?;
         for suite in Suite::ALL {
@@ -197,9 +189,6 @@ impl Checkout {
         Ok(())
     }
 
-    /// Runs a campaign that passes over the present inventory as the given commit, and names that commit as the base.
-    ///
-    /// The returned history holds the commit with the inventory of the campaign.
     fn campaigned(&self, commit: &str) -> Result<(Receipt, Recorded), String> {
         let receipt = run(
             self.root(),
@@ -219,10 +208,8 @@ impl Checkout {
     }
 }
 
-/// A history that holds each commit with the bytes of its inventory.
 struct Recorded {
     commits: Vec<(String, Vec<u8>)>,
-    /// Whether each question fails, as a history without its tool would.
     broken: bool,
 }
 

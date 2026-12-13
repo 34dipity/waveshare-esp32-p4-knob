@@ -1,47 +1,32 @@
 use std::fmt;
 
-/// The facets of a peripheral that later issues fill beside its port.
-///
-/// A simulator facet can list script commands and log outputs, and a settings facet can list settings of the core.
 pub const FACETS: [&str; 3] = ["simulator", "diagnostics", "settings"];
 
-/// The names that the board crate gives its bus devices and its wires.
 #[derive(Debug, Clone, Copy)]
 pub struct Board<'a> {
     pub bus_devices: &'a [&'a str],
     pub wires: &'a [&'a str],
 }
 
-/// The Rust sources that the registry names items of.
 #[derive(Debug, Clone, Copy)]
 pub struct Sources<'a> {
-    /// The source that declares the port traits.
     pub ports: &'a str,
-    /// The source that implements the fakes.
     pub fakes: &'a str,
-    /// The source that holds the end-to-end cases.
     pub cases: &'a str,
     pub simulator: Simulator<'a>,
-    /// The names of the settings that the core offers.
     pub settings: &'a [&'a str],
-    /// The names of the diagnostics pages that the core offers.
     pub pages: &'a [&'a str],
-    /// The firmware sources that hold the adapters of the ports, without the placeholder module.
     pub adapters: &'a str,
-    /// The firmware module whose types stand for adapters that later work adds.
     pub placeholders: &'a str,
 }
 
-/// The script commands, the log outputs, and the options that the simulator knows.
 #[derive(Debug, Clone, Copy)]
 pub struct Simulator<'a> {
     pub commands: &'a [&'a str],
     pub outputs: &'a [&'a str],
-    /// The options of the simulator, which a record may name and no record has to cover.
     pub options: &'a [&'a str],
 }
 
-/// Why the registry doesn't describe the peripherals of the board.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RegistryFault {
     Syntax(String),
@@ -51,14 +36,11 @@ pub enum RegistryFault {
         field: &'static str,
     },
     RepeatedPeripheral(String),
-    /// A record defers to work that the registry doesn't list.
     UnknownDeferral {
         peripheral: String,
         deferral: String,
     },
-    /// The registry lists deferred work that no record names.
     UnusedDeferral(String),
-    /// A facet states neither deferred work nor a reason for its absence.
     Facet {
         peripheral: String,
         facet: &'static str,
@@ -71,7 +53,6 @@ pub enum RegistryFault {
         peripheral: String,
         fake: String,
     },
-    /// The fake exists without an implementation of the port that its record names.
     FakeWithoutPort {
         fake: String,
         port: String,
@@ -81,67 +62,48 @@ pub enum RegistryFault {
         peripheral: String,
         case: String,
     },
-    /// A port trait exists without a record.
     UnlistedPort(String),
-    /// A type implements a port without a record that names it as the fake.
     UnlistedFake(String),
-    /// An end-to-end case exists without a record.
     UnlistedCase(String),
-    /// A record names a script command that the simulator lacks.
     UnknownCommand {
         peripheral: String,
         command: String,
     },
-    /// A record names a log output that the simulator lacks.
     UnknownOutput {
         peripheral: String,
         output: String,
     },
-    /// A record names an option that the simulator lacks.
     UnknownOption {
         peripheral: String,
         option: String,
     },
-    /// A script command of the simulator has no record.
     UnlistedCommand(String),
-    /// A log output of the simulator has no record.
     UnlistedOutput(String),
-    /// A record names a setting that the core lacks.
     UnknownSetting {
         peripheral: String,
         setting: String,
     },
-    /// A setting of the core has no record.
     UnlistedSetting(String),
-    /// A record names a diagnostics page that the core lacks.
     UnknownPage {
         peripheral: String,
         page: String,
     },
-    /// A diagnostics page of the core has no record.
     UnlistedPage(String),
-    /// A record names a bus device that the board crate lacks.
     UnknownBusDevice {
         peripheral: String,
         device: String,
     },
-    /// A bus device of the board crate has no record.
     UnlistedBusDevice(String),
-    /// A record names a wire that the board crate lacks.
     UnknownWire {
         peripheral: String,
         wire: String,
     },
-    /// Two records name one wire.
     RepeatedWire(String),
-    /// A wire of the board crate belongs to no record.
     UnlistedWire(String),
-    /// A record names a firmware type that fills no port of the record in its place.
     UnknownAdapter {
         peripheral: String,
         adapter: String,
     },
-    /// A firmware type fills a port and no record names it.
     UnlistedAdapter(String),
 }
 
@@ -272,31 +234,18 @@ impl fmt::Display for RegistryFault {
 
 impl std::error::Error for RegistryFault {}
 
-/// What a passing registry covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Coverage {
-    /// The records with a port, a fake, and cases.
     pub implemented: usize,
-    /// The records that defer the whole peripheral.
     pub deferred: usize,
-    /// The records of wires that the firmware adapters own without a port.
     pub portless: usize,
     pub cases: usize,
-    /// The script commands and log outputs that the records name.
     pub simulated: usize,
-    /// The settings that the records name.
     pub settings: usize,
-    /// The ports that a firmware adapter fills.
     pub firmware: usize,
-    /// The ports that a placeholder of the firmware fills until later work.
     pub placeholders: usize,
 }
 
-/// Checks the registry and the sources in both directions.
-///
-/// # Errors
-///
-/// Returns the first record that names a missing item and the first item that lacks a record.
 pub fn check(
     registry: &str,
     sources: &Sources<'_>,
@@ -325,7 +274,6 @@ pub fn check(
     let simulator = sources.simulator;
     let mut named_commands: Vec<&str> = Vec::new();
     let mut named_outputs: Vec<&str> = Vec::new();
-    // The options that the records name, which need no record each.
     let mut named_options: Vec<&str> = Vec::new();
     let mut named_settings: Vec<&str> = Vec::new();
     let mut named_pages: Vec<&str> = Vec::new();
@@ -644,7 +592,6 @@ fn text<'a>(record: &'a toml::Value, field: &str) -> Option<&'a str> {
         .filter(|text| !text.is_empty())
 }
 
-/// Reads the names of the deferred work that the registry lists with a reason.
 fn deferrals(table: &toml::Table) -> Result<Vec<&str>, RegistryFault> {
     let Some(entries) = table.get("deferral").and_then(toml::Value::as_array) else {
         return Ok(Vec::new());
@@ -670,7 +617,6 @@ fn is_name(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-/// Reads the leading name of a text.
 fn leading_name(text: &str) -> &str {
     let end = text
         .find(|character| !is_name(character))
@@ -678,7 +624,6 @@ fn leading_name(text: &str) -> &str {
     &text[..end]
 }
 
-/// Finds the names that lines with the given start declare.
 fn declared<'a>(source: &'a str, start: &str) -> Vec<&'a str> {
     source
         .lines()
@@ -688,7 +633,6 @@ fn declared<'a>(source: &'a str, start: &str) -> Vec<&'a str> {
         .collect()
 }
 
-/// Finds each pair of a trait and the type that implements it.
 fn implementations(source: &str) -> Vec<(&str, &str)> {
     source
         .lines()
@@ -715,7 +659,6 @@ fn implementations(source: &str) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// Finds the functions that carry the test attribute.
 fn cases(source: &str) -> Vec<&str> {
     let mut cases = Vec::new();
     let mut marked = false;

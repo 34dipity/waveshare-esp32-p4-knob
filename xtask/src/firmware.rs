@@ -18,7 +18,6 @@ pub enum RadioComponent {
     Registry { version: &'static str },
 }
 
-/// A component that a framework release takes from the component registry.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegistryComponent {
     pub name: &'static str,
@@ -64,9 +63,6 @@ pub fn components_manifest(
     )
 }
 
-/// Names the manifest file after the digest of every component input.
-///
-/// The framework build reruns when the manifest path changes, and it tracks no component source by itself.
 pub fn manifest_file_name(inputs: &[(&str, &[u8])]) -> String {
     let mut ordered = inputs.to_vec();
     ordered.sort_unstable();
@@ -87,12 +83,10 @@ pub enum Variant {
     RadioA,
     RadioB,
     Idf61,
-    /// The first device variant with the settings that the emulated chip needs.
     Emulator,
 }
 
 impl Variant {
-    /// The variants that produce device images.
     pub const ALL: [Self; 3] = [Self::RadioA, Self::RadioB, Self::Idf61];
 
     pub fn parse(name: &str) -> Option<Self> {
@@ -124,7 +118,6 @@ impl Variant {
         }
     }
 
-    /// Components that left the framework tree before the variant's release.
     pub fn registry_components(self) -> &'static [RegistryComponent] {
         match self {
             Self::RadioA | Self::RadioB | Self::Emulator => &[],
@@ -164,7 +157,6 @@ impl Selection {
     }
 }
 
-/// The settings of the generated configuration that have to carry a pin of the board, with that pin.
 #[must_use]
 pub fn pin_settings() -> [(&'static str, u8); 8] {
     let [data0, data1, data2, data3] = RADIO_DATA;
@@ -181,10 +173,6 @@ pub fn pin_settings() -> [(&'static str, u8); 8] {
     .map(|(setting, wire)| (setting, wire.pin.number()))
 }
 
-/// Finds the lines where firmware source names a pin without binding it to a wire of the board.
-///
-/// A pin name is `gpio` with a number.
-/// It has to be the field that the board crate's `wire!` takes as its first argument, so the scan reports a pattern that takes pins apart too.
 #[must_use]
 pub fn unbound_pins(source: &str) -> Vec<usize> {
     const FIELD: &str = "gpio";
@@ -210,7 +198,6 @@ fn is_name(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-/// Reports whether the text ends with a path in the place of the first argument of `wire!`.
 fn opens_wire(text: &str) -> bool {
     const MACRO: &str = "wire!";
     text.trim_end_matches(|character: char| {
@@ -222,7 +209,6 @@ fn opens_wire(text: &str) -> bool {
     .is_some_and(|before| !before.ends_with(is_name))
 }
 
-/// Finds the lines where firmware source builds an output pin without the helper that gives it its first level.
 #[must_use]
 pub fn unhelped_outputs(source: &str) -> Vec<usize> {
     const BUILDERS: [&str; 3] = [
@@ -241,7 +227,6 @@ pub fn unhelped_outputs(source: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Finds the lines where firmware source builds a bus driver without the data wire first and the clock wire second.
 #[must_use]
 pub fn swapped_buses(source: &str) -> Vec<usize> {
     const CALL: &str = "I2cDriver::new(";
@@ -262,7 +247,6 @@ pub fn swapped_buses(source: &str) -> Vec<usize> {
     lines
 }
 
-/// One wire argument of a stream builder, either bound bare or bound inside `Some`.
 #[derive(Debug, Clone, Copy)]
 enum StreamWire {
     Bare(&'static str),
@@ -270,7 +254,6 @@ enum StreamWire {
 }
 
 impl StreamWire {
-    /// Whether an argument binds this wire in this form.
     fn binds(self, argument: &str) -> bool {
         match self {
             Self::Bare(wire) => bound_wire(argument) == Some(wire),
@@ -285,10 +268,6 @@ impl StreamWire {
     }
 }
 
-/// The builders of the stream driver that the firmware may call, each with its wire arguments after the port and the format.
-///
-/// The output builder takes the bit clock, the data out, the master clock in `Some`, and the word select.
-/// The pair builder takes the wire of the data in after the bit clock and ahead of the data out.
 const STREAM_BUILDERS: [(&str, &[StreamWire]); 2] = [
     (
         "_std_tx(",
@@ -311,13 +290,9 @@ const STREAM_BUILDERS: [(&str, &[StreamWire]); 2] = [
     ),
 ];
 
-/// Finds the lines where firmware source builds a stream driver without the wires of the board in the order of its builder.
-///
-/// The scan reports every other builder of the driver, so a driver with another set of wires needs its own order here.
 #[must_use]
 pub fn swapped_streams(source: &str) -> Vec<usize> {
     const BUILDER: &str = "I2sDriver::new";
-    /// The port and the format come ahead of the wires.
     const LEADING: usize = 2;
     let code = uncommented(source);
     let mut lines = Vec::new();
@@ -328,7 +303,6 @@ pub fn swapped_streams(source: &str) -> Vec<usize> {
         let ordered = STREAM_BUILDERS.iter().any(|(suffix, wires)| {
             code[searched..].strip_prefix(suffix).is_some_and(|rest| {
                 let mut arguments = top_level_arguments(enclosed(rest));
-                // A trailing comma leaves an empty last argument.
                 if arguments.last() == Some(&"") {
                     arguments.pop();
                 }
@@ -346,7 +320,6 @@ pub fn swapped_streams(source: &str) -> Vec<usize> {
     lines
 }
 
-/// The source without its line comments, so a call in a comment builds nothing.
 fn uncommented(source: &str) -> String {
     source
         .lines()
@@ -355,13 +328,11 @@ fn uncommented(source: &str) -> String {
         .join("\n")
 }
 
-/// The wire that an argument of the form `wire!(pins.field, WIRE)` names.
 fn bound_wire(argument: &str) -> Option<&str> {
     let inner = enclosed(argument.strip_prefix("wire!(")?);
     inner.rsplit_once(',').map(|(_, wire)| wire.trim())
 }
 
-/// The text up to the parenthesis that closes the one before it.
 fn enclosed(text: &str) -> &str {
     let mut depth = 1_usize;
     for (at, character) in text.char_indices() {
@@ -379,7 +350,6 @@ fn enclosed(text: &str) -> &str {
     text
 }
 
-/// The arguments of a call split at its top-level commas.
 fn top_level_arguments(arguments: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut depth = 0_usize;
@@ -399,14 +369,10 @@ fn top_level_arguments(arguments: &str) -> Vec<&str> {
     parts
 }
 
-/// Why the flash recipe refuses its arguments.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum FlashFault {
-    /// The port is empty or reads as an option of the flasher.
     NoPort,
-    /// The port names a variant, so a recipe dropped an empty port.
     VariantAsPort(String),
-    /// The variant names no image that the firmware gate builds for a device.
     UnknownVariant(String),
 }
 
@@ -428,11 +394,6 @@ impl std::fmt::Display for FlashFault {
 
 impl std::error::Error for FlashFault {}
 
-/// The flasher arguments that write the merged image of the knob program of a variant to a serial port.
-///
-/// # Errors
-///
-/// Returns a fault for an empty port, a port that reads as an option or a variant, and a variant without a device image.
 pub fn flash_arguments(port: &str, variant: &str) -> Result<Vec<String>, FlashFault> {
     let port = port.trim();
     if port.is_empty() || port.starts_with('-') {
@@ -473,14 +434,8 @@ pub fn unmet_setting<'a>(
     })
 }
 
-/// The mark of the Rust bindings of the framework in the package identifiers of Cargo.
 const FRAMEWORK_PACKAGE: &str = "#esp-idf-sys@";
 
-/// The output directory of the build script of the Rust bindings of the framework, from one line that Cargo writes with `--message-format=json`.
-///
-/// Cargo names the directory of each build script that the build used, also when the script stayed fresh.
-/// The directory holds the bootloader and the generated settings of that build alone, while an earlier profile can leave another one beside it.
-/// The fields that the rule reads hold plain strings, so a search of the line reads them.
 #[must_use]
 pub fn framework_output(line: &str) -> Option<String> {
     let field = |name: &str| {

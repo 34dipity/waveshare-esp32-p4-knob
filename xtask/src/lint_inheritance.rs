@@ -1,16 +1,9 @@
-//! The lint rules of the root configuration that the lint configuration of the firmware has to keep.
-//!
-//! Clippy reads the nearest configuration of a crate alone, so the firmware workspace copies every rule of the root configuration.
-
 use std::fmt;
 
-/// The tables whose rules the firmware configuration keeps.
 const TABLES: [&str; 2] = ["disallowed-types", "disallowed-methods"];
 
-/// Why the gate can't compare the configurations.
 #[derive(Debug, PartialEq, Eq)]
 pub enum LintFault {
-    /// A configuration isn't valid TOML, with the name of the configuration.
     Syntax(&'static str),
 }
 
@@ -22,13 +15,6 @@ impl fmt::Display for LintFault {
     }
 }
 
-/// The rules of the root configuration that the firmware configuration lacks.
-///
-/// Each rule names its table and its path.
-///
-/// # Errors
-///
-/// Returns [`LintFault::Syntax`] when a configuration isn't TOML.
 pub fn missing(root: &str, firmware: &str) -> Result<Vec<String>, LintFault> {
     let root = root
         .parse::<toml::Table>()
@@ -48,9 +34,6 @@ pub fn missing(root: &str, firmware: &str) -> Result<Vec<String>, LintFault> {
     Ok(absent)
 }
 
-/// The paths of the rules of one table, in the order of the configuration.
-///
-/// Clippy takes a rule as a bare path or as a table with a `path` key.
 fn paths<'a>(configuration: &'a toml::Table, table: &str) -> Vec<&'a str> {
     configuration
         .get(table)

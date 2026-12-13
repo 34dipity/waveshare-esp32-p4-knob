@@ -1,31 +1,21 @@
-//! The pinned release of the emulator that runs the probe images, with the digest of each platform asset.
-
 use std::{
     ffi::OsString,
     path::{Path, PathBuf},
 };
 
-/// The directory under which the install command unpacks each release.
 pub const ROOT: &str = "target/emulator";
-/// The Espressif release that first holds the `esp32p4` machine.
 pub const RELEASE: &str = "esp-develop-9.2.2-20261109";
-/// The repository of the publisher, whose releases hold the archives.
 const REPOSITORY: &str = "https://github.com/espressif/qemu";
-/// The emulator inside an unpacked archive.
 const PROGRAM: [&str; 3] = ["qemu", "bin", "qemu-system-riscv32"];
 
-/// One archive of the release for one host platform.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asset {
-    /// The operating system and the architecture of the host, as the standard library names them.
     pub os: &'static str,
     pub arch: &'static str,
     pub name: &'static str,
-    /// The SHA-256 of the archive, which the release lists in its checksum file and in the digest of the asset.
     pub sha256: &'static str,
 }
 
-/// The archives of the release for each supported host.
 pub const ASSETS: [Asset; 4] = [
     Asset {
         os: "macos",
@@ -53,7 +43,6 @@ pub const ASSETS: [Asset; 4] = [
     },
 ];
 
-/// The archive for a host, or none for a host that the release doesn't serve.
 #[must_use]
 pub fn asset(os: &str, arch: &str) -> Option<&'static Asset> {
     ASSETS
@@ -61,13 +50,11 @@ pub fn asset(os: &str, arch: &str) -> Option<&'static Asset> {
         .find(|candidate| candidate.os == os && candidate.arch == arch)
 }
 
-/// The address of an archive in the release of the publisher.
 #[must_use]
 pub fn url(asset: &Asset) -> String {
     format!("{REPOSITORY}/releases/download/{RELEASE}/{}", asset.name)
 }
 
-/// The emulator that the probe starts: the one that the environment names, then an installed copy, then the name on the search path.
 #[must_use]
 pub fn chosen(named: Option<OsString>, copy: &Path, copy_exists: bool) -> PathBuf {
     match named {
@@ -77,7 +64,6 @@ pub fn chosen(named: Option<OsString>, copy: &Path, copy_exists: bool) -> PathBu
     }
 }
 
-/// The emulator that the install command unpacks under a root directory.
 #[must_use]
 pub fn installed(root: &Path) -> PathBuf {
     PROGRAM

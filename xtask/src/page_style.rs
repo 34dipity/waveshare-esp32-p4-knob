@@ -1,9 +1,5 @@
-//! The black and white rule of the simulator page, checked on its sheet, its markup, and its script.
-
-/// The colors that the page may name, black and white in their hexadecimal forms.
 const COLORS: [&str; 4] = ["#000", "#000000", "#fff", "#ffffff"];
 
-/// The words that a declaration of a color-bearing property may hold beside lengths and the two colors.
 const WORDS: [&str; 19] = [
     "black",
     "white",
@@ -26,7 +22,6 @@ const WORDS: [&str; 19] = [
     "from-font",
 ];
 
-/// The properties whose value names a shadow, a filter, or blending, with the value that turns each off.
 const EFFECTS: [(&str, &str); 6] = [
     ("box-shadow", "none"),
     ("text-shadow", "none"),
@@ -36,7 +31,6 @@ const EFFECTS: [(&str, &str); 6] = [
     ("background-blend-mode", "normal"),
 ];
 
-/// The declarations of a style sheet that use a color other than black and white, a gradient, a shadow, partial opacity, a filter, or blending.
 #[must_use]
 pub fn refused_sheet(sheet: &str) -> Vec<String> {
     uncommented(sheet)
@@ -50,7 +44,6 @@ pub fn refused_sheet(sheet: &str) -> Vec<String> {
         .collect()
 }
 
-/// The sheet without its comments.
 fn uncommented(sheet: &str) -> String {
     let mut kept = String::new();
     let mut rest = sheet;
@@ -62,7 +55,6 @@ fn uncommented(sheet: &str) -> String {
     kept
 }
 
-/// Whether one declaration breaks the rule, from its property and value in lower case.
 fn refused(property: &str, value: &str) -> bool {
     let value = value.trim_end_matches("!important").trim();
     if let Some((_, off)) = EFFECTS.iter().find(|(name, _)| *name == property) {
@@ -77,7 +69,6 @@ fn refused(property: &str, value: &str) -> bool {
     colored(property) && value.split([' ', ',']).any(foreign)
 }
 
-/// Whether a property paints a color.
 fn colored(property: &str) -> bool {
     ["color", "fill", "stroke"].contains(&property)
         || [
@@ -94,7 +85,6 @@ fn colored(property: &str) -> bool {
         .any(|prefix| property.starts_with(prefix))
 }
 
-/// Whether one token of a color-bearing value names anything but a length, black, white, or a plain keyword.
 fn foreign(token: &str) -> bool {
     let token = token.trim();
     if token.is_empty() || token.starts_with(|first: char| first.is_ascii_digit() || first == '.') {
@@ -109,7 +99,6 @@ fn foreign(token: &str) -> bool {
     !WORDS.contains(&token)
 }
 
-/// The attributes of the markup that style an element inline or paint an icon with a color other than the text color.
 #[must_use]
 pub fn refused_markup(markup: &str) -> Vec<String> {
     let mut refused = Vec::new();
@@ -136,7 +125,6 @@ pub fn refused_markup(markup: &str) -> Vec<String> {
     refused
 }
 
-/// The statements of the script that set a style, which belongs to the sheet.
 #[must_use]
 pub fn refused_script(script: &str) -> Vec<String> {
     script

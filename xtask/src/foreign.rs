@@ -1,9 +1,7 @@
 use std::fmt;
 
-/// The directory of the firmware that holds every foreign call.
 pub const FOREIGN_DIRECTORY: &str = "firmware/src/ffi/";
 
-/// What a passing record covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Coverage {
     pub modules: usize,
@@ -13,32 +11,13 @@ pub struct Coverage {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ForeignFault {
     Syntax(String),
-    /// A record lacks a field or holds an empty one.
-    MissingField {
-        module: String,
-        field: &'static str,
-    },
-    /// A source outside the foreign directory uses `unsafe`.
-    Outside {
-        file: String,
-        line: usize,
-    },
-    /// A foreign module lacks the lint expectation with its reason.
+    MissingField { module: String, field: &'static str },
+    Outside { file: String, line: usize },
     NoExpectation(String),
-    /// A foreign module uses `unsafe` without a record.
     UnrecordedModule(String),
-    /// A record names a module that holds no `unsafe`.
     StaleModule(String),
-    /// A foreign module calls a function that its record lacks.
-    UnrecordedCall {
-        module: String,
-        function: String,
-    },
-    /// A record names a function that its module no longer calls.
-    StaleCall {
-        module: String,
-        function: String,
-    },
+    UnrecordedCall { module: String, function: String },
+    StaleCall { module: String, function: String },
 }
 
 impl fmt::Display for ForeignFault {
@@ -79,13 +58,6 @@ impl fmt::Display for ForeignFault {
 
 impl std::error::Error for ForeignFault {}
 
-/// Checks the firmware sources against the record of the foreign modules.
-///
-/// Each source is a path relative to the repository with its text.
-///
-/// # Errors
-///
-/// Returns the first record or source that breaks a rule.
 pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, ForeignFault> {
     let table = record
         .parse::<toml::Table>()
@@ -176,12 +148,10 @@ fn is_name(character: char) -> bool {
     character.is_alphanumeric() || character == '_'
 }
 
-/// The code of a line without its line comment.
 fn code(line: &str) -> &str {
     line.find("//").map_or(line, |comment| &line[..comment])
 }
 
-/// The numbers of the lines whose code holds the keyword `unsafe` outside a string.
 fn unsafe_lines(source: &str) -> Vec<usize> {
     const KEYWORD: &str = "unsafe";
     source
@@ -206,7 +176,6 @@ fn unsafe_lines(source: &str) -> Vec<usize> {
         .collect()
 }
 
-/// Reports whether the module opens with the lint expectation of `unsafe_code` and its reason.
 fn expects_unsafe_code(source: &str) -> bool {
     source
         .trim_start()
@@ -217,7 +186,6 @@ fn expects_unsafe_code(source: &str) -> bool {
         })
 }
 
-/// The foreign functions that the module calls through the framework bindings, in source order and once each.
 fn calls(source: &str) -> Vec<&str> {
     const PREFIX: &str = "sys::";
     let mut called = Vec::new();

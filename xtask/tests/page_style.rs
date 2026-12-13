@@ -1,6 +1,5 @@
 use xtask::page_style::{refused_markup, refused_script, refused_sheet};
 
-/// A sheet of black and white alone, with the states that the page styles.
 const VALID: &str = "
 /* The page keeps black on white. */
 html { color: #000; background: #fff; font-size: 1.125rem; line-height: 1.75; }

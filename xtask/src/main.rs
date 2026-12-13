@@ -38,14 +38,12 @@ mod verify;
 
 const COMMANDS: &str = "check, docs, dependencies, sources fetch, assets [check], traces [check], peripherals, screens, sim [arguments], sim-arguments, firmware [all|radio-a|radio-b|idf61], firmware-clippy [all|radio-a|radio-b|idf61], firmware-probe, emulator, assistant-session, flash <port> [radio-a|radio-b|idf61], verification-image, proofs, mutations, fuzz, miri, campaign, check-assurance, fresh-check [revision], verify-container <proofs|mutations|fuzz|miri|campaign> <index>";
 const REFERENCES: &str = ".agents/skills/waveshare-esp32-p4-knob/references";
-/// The manifest of the copies that one machine keeps because their terms keep the bytes out of the repository.
 const PRIVATE_COPIES: &str = "private-copies.toml";
 const ASSETS: &str = "crates/device-ui/assets";
 const FONT: &str = "upstream/roboto/Roboto.ttf";
 const ICONS: &str = "upstream/material-symbols";
 const GENERATED: &str = "generated";
 const SCREENS: &str = "target/screens";
-/// Each directory that holds a `sources.toml` beside its preserved files.
 const INVENTORIES: [(&str, Records); 2] =
     [(REFERENCES, Records::Hardware), (ASSETS, Records::Assets)];
 
@@ -56,38 +54,25 @@ enum Records {
 }
 
 const FIRMWARE_SOURCES: &str = "firmware/src";
-/// The manifest of the firmware workspace, whose sources the fast gate formats with the host toolchain.
 const FIRMWARE_MANIFEST: &str = "firmware/Cargo.toml";
-/// The firmware module that builds every output pin with the first level of its wire.
 const OUTPUT_HELPER: &str = "firmware/src/output.rs";
-/// The record of the foreign modules of the firmware with the functions that each one calls.
 const FOREIGN_RECORD: &str = "verification/unsafe.toml";
-/// The lint configuration of the root workspace, whose rules the firmware configuration keeps.
 const ROOT_LINTS: &str = "clippy.toml";
-/// The lint configuration that the firmware workspace reads instead of the root one.
 const FIRMWARE_LINTS: &str = "firmware/clippy.toml";
-/// The firmware module whose types stand for the adapters that later work adds.
 const PLACEHOLDERS: &str = "firmware/src/absent.rs";
 const PERIPHERALS: &str = "verification/peripherals.toml";
 const PORTS: &str = "crates/device-runtime/src/ports.rs";
 const FAKES: &str = "crates/preview/src/board.rs";
 const CASES: &str = "crates/device-runtime/tests/suite/e2e.rs";
-/// The directory of the files that the simulator argument check writes, whose name holds a space.
 const SIMULATOR_SCRATCH: &str = "target/sim arguments";
-/// A script that raises the link, shows two layers, and turns the knob.
 const SIMULATOR_SCRIPT: &str = "link up\nwait 600\nturn cw\npress boot\nwait 100\n";
-/// The sheet, the markup, and the script of the simulator page, which the black and white gate reads.
 const PAGE_SHEET: &str = "crates/preview/web/page.css";
 const PAGE_MARKUP: &str = "crates/preview/web/index.html";
 const PAGE_SCRIPT: &str = "crates/preview/web/page.js";
 const TRACES: &str = "verification/vendor-trace";
 const TRACE_PROGRAMS: &str = "target/vendor-trace";
-/// The directory that receives the sources that the catalog names by digest and never saves.
 const UNSAVED: &str = "target/unsaved-sources";
 const COMPILER: &str = "cc";
-/// The three promoted warnings stop a stub that no longer fits a preserved source.
-///
-/// The sanitizers stop a run whose output would depend on undefined behavior.
 const COMPILER_OPTIONS: [&str; 7] = [
     "-std=gnu11",
     "-O0",
@@ -97,16 +82,12 @@ const COMPILER_OPTIONS: [&str; 7] = [
     "-fsanitize=undefined,address",
     "-fno-sanitize-recover=all",
 ];
-/// The directories of the preserved framework headers, below the references.
 const FRAMEWORK_INCLUDES: [&str; 3] = [
     "upstream/esp-idf/components/esp_lcd/include",
     "upstream/esp-idf/components/esp_lcd/interface",
     "upstream/esp-idf/components/esp_common/include",
 ];
 
-/// One driver with the files that its trace program needs.
-///
-/// The preserved files lie below the references, and the unsaved ones lie below the directory of unsaved sources.
 struct Harness {
     name: &'static str,
     sections: &'static [&'static str],
@@ -114,9 +95,7 @@ struct Harness {
     sources: &'static [&'static str],
     unsaved_includes: &'static [&'static str],
     unsaved_sources: &'static [&'static str],
-    /// The compiler options that stand in for the build of the driver's component.
     options: &'static [&'static str],
-    /// The libraries that the driver links, which follow the sources on the command line.
     libraries: &'static [&'static str],
 }
 
@@ -240,30 +219,21 @@ enum Task {
     Traces(Generated),
     Peripherals,
     Screens,
-    /// Runs the simulator with the arguments that follow the command.
     Simulate(Vec<String>),
     SimulatorArguments,
     Firmware(Selection),
     FirmwareClippy(Selection),
     FirmwareProbe,
-    /// Downloads and unpacks the pinned emulator for this host.
     Emulator,
     AssistantSession,
     VerificationImage,
     Bounded(Suite),
-    /// Compares the receipt of each bounded suite with the checkout.
     CheckAssurance,
-    /// Runs the fast gate in a new detached worktree of a revision.
     FreshCheck(String),
     VerifyContainer(Suite, usize),
-    /// Writes the device image of a variant to the device on a serial port.
-    Flash {
-        port: String,
-        variant: String,
-    },
+    Flash { port: String, variant: String },
 }
 
-/// What to do with newly generated coverage tables and driver traces.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Generated {
     Write,
@@ -493,9 +463,6 @@ fn docs() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Reads the manifest of private copies, requires that the hardware inventory describes none of its sources, and returns the count of copies.
-///
-/// The gate reads no copy, because a checkout on another machine holds none.
 fn private_copies() -> Result<usize, TaskError> {
     let references = Path::new(REFERENCES);
     let path = references.join(PRIVATE_COPIES);
@@ -588,7 +555,6 @@ fn fetch_sources() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Retrieves the absent and altered files of one inventory and returns their count.
 fn fetch_into(directory: &Path, records: Records) -> Result<usize, TaskError> {
     let inventory = inventory(directory, records)?;
     let observed = preserved(directory)?;
@@ -607,7 +573,6 @@ fn fetch_into(directory: &Path, records: Records) -> Result<usize, TaskError> {
     Ok(retrieved)
 }
 
-/// Retrieves one file beside its destination and moves it there when its digest equals the recorded one.
 fn retrieve(url: &str, destination: &Path, sha256: &str) -> Result<(), TaskError> {
     let parent = destination
         .parent()
@@ -638,7 +603,6 @@ fn retrieve(url: &str, destination: &Path, sha256: &str) -> Result<(), TaskError
     retrieval::settle(&partial, destination, sha256).map_err(|fault| at(destination, fault))
 }
 
-/// The files of the directory that receives unsaved sources.
 fn unsaved() -> Result<Vec<ObservedFile>, TaskError> {
     let directory = Path::new(UNSAVED);
     let mut files = Vec::new();
@@ -648,9 +612,6 @@ fn unsaved() -> Result<Vec<ObservedFile>, TaskError> {
     Ok(files)
 }
 
-/// Retrieves the absent and altered unsaved files, then requires that the directory holds the recorded bytes and nothing else.
-///
-/// The directory lies below the build directory, which any build may change, so every caller hashes every file again.
 fn require_unsaved(inventory: &Inventory) -> Result<usize, TaskError> {
     let directory = Path::new(UNSAVED);
     let observed = unsaved()?;
@@ -668,7 +629,6 @@ fn require_unsaved(inventory: &Inventory) -> Result<usize, TaskError> {
     Ok(retrieved)
 }
 
-/// Renders the coverage tables from the pinned files, then writes them or compares them with the committed ones.
 fn tables(mode: Generated) -> Result<(), TaskError> {
     let directory = Path::new(ASSETS);
     inventory(directory, Records::Assets)?
@@ -745,7 +705,6 @@ fn tables(mode: Generated) -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Runs a program and returns what it wrote to its standard output.
 fn capture(program: &str, arguments: &[&str]) -> Result<Vec<u8>, TaskError> {
     println!("phase=command program={program} args={arguments:?}");
     let output = Command::new(program)
@@ -763,10 +722,6 @@ fn capture(program: &str, arguments: &[&str]) -> Result<Vec<u8>, TaskError> {
     }
 }
 
-/// Compiles the drivers with the recording stubs, runs them, and writes or compares their traces.
-///
-/// The preserved drivers have to equal their records.
-/// The task retrieves each absent unsaved file and hashes every unsaved file before any compiler runs.
 fn traces(mode: Generated) -> Result<(), TaskError> {
     let references = Path::new(REFERENCES);
     let inventory = inventory(references, Records::Hardware)?;
@@ -846,7 +801,6 @@ fn traces(mode: Generated) -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Collects the Rust source files below a directory in a stable order.
 fn rust_sources(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), TaskError> {
     let mut entries = fs::read_dir(directory)
         .map_err(|error| at(directory, error))?
@@ -864,7 +818,6 @@ fn rust_sources(directory: &Path, files: &mut Vec<PathBuf>) -> Result<(), TaskEr
     Ok(())
 }
 
-/// Compares the peripheral registry with the runtime ports, the fakes, the end-to-end cases, and the board crate.
 fn peripherals() -> Result<(), TaskError> {
     let read = |path: &str| {
         let path = Path::new(path);
@@ -922,7 +875,6 @@ fn peripherals() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Rejects `unsafe` outside the foreign directory and a foreign call that the record of its module lacks.
 fn foreign_calls() -> Result<(), TaskError> {
     let mut files = Vec::new();
     rust_sources(Path::new(FIRMWARE_SOURCES), &mut files)?;
@@ -948,7 +900,6 @@ fn foreign_calls() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Refuses a firmware lint configuration that lacks a rule of the root configuration.
 fn lint_rules() -> Result<(), TaskError> {
     let root = Path::new(ROOT_LINTS);
     let firmware = Path::new(FIRMWARE_LINTS);
@@ -970,7 +921,6 @@ fn lint_rules() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Refuses a style of the simulator page other than black and white, in its sheet, its markup, or its script.
 fn page_style() -> Result<(), TaskError> {
     let read = |path: &str| fs::read_to_string(path).map_err(|error| at(Path::new(path), error));
     let refused: Vec<String> = [
@@ -989,13 +939,11 @@ fn page_style() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// The path as text, which the gates compare with recorded paths.
 fn text_path(path: &Path) -> Result<&str, TaskError> {
     path.to_str()
         .ok_or_else(|| at(path, "the path isn't UTF-8 text"))
 }
 
-/// Rejects firmware source that takes a pin without binding it to a wire of the board crate.
 fn bindings() -> Result<(), TaskError> {
     let mut files = Vec::new();
     rust_sources(Path::new(FIRMWARE_SOURCES), &mut files)?;
@@ -1062,7 +1010,6 @@ fn bindings() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Writes one image per sample frame and prints the digest that the frame tests record.
 fn export_screens() -> Result<(), TaskError> {
     let directory = Path::new(SCREENS);
     fs::create_dir_all(directory).map_err(|error| at(directory, error))?;
@@ -1081,7 +1028,6 @@ fn export_screens() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Runs the simulator program with the arguments of the caller.
 fn simulate(arguments: &[String]) -> Result<(), TaskError> {
     let status = Command::new("cargo")
         .args(["run", "--locked", "--quiet", "-p", "native-preview", "--"])
@@ -1095,9 +1041,6 @@ fn simulate(arguments: &[String]) -> Result<(), TaskError> {
     }
 }
 
-/// Runs the simulator through the command runner, as a person does.
-///
-/// A run that fails gives what it wrote to its error stream.
 fn through_the_runner(arguments: &[&OsStr]) -> Result<Result<(), String>, TaskError> {
     let output = Command::new("just")
         .arg("sim")
@@ -1111,13 +1054,6 @@ fn through_the_runner(arguments: &[&OsStr]) -> Result<Result<(), String>, TaskEr
     })
 }
 
-/// Runs the fast gate in a new detached worktree of a revision, which holds the tracked files of that revision and no ignored file of this checkout.
-///
-/// A pass removes the worktree, and a failed gate leaves it in place and names its path.
-/// Removal without force refuses a worktree that the gate changed, so such a change fails the check too.
-/// Downloads the pinned emulator for this host, checks its digest, and unpacks it under the target directory.
-///
-/// An installed copy of the pinned release stays, and an archive whose digest differs stays out of the target directory.
 fn install_emulator() -> Result<(), TaskError> {
     let root = Path::new(emulator::ROOT);
     let program = emulator::installed(root);
@@ -1198,9 +1134,6 @@ fn fresh_check(revision: &str) -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Checks that the flash recipe hands an empty port to the task runner, which refuses it before the flasher starts.
-///
-/// A recipe that dropped the empty argument would hand the variant over as the port and start the flasher.
 fn flash_recipe_arguments() -> Result<(), TaskError> {
     let output = Command::new("just")
         .args(["flash", ""])
@@ -1222,7 +1155,6 @@ fn flash_recipe_arguments() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Checks that the simulator refuses a list of arguments and names the reason.
 fn refused(arguments: &[&OsStr], reason: &str) -> Result<(), TaskError> {
     match through_the_runner(arguments)? {
         Ok(()) => Err(TaskError(format!("the simulator accepted {arguments:?}"))),
@@ -1233,9 +1165,6 @@ fn refused(arguments: &[&OsStr], reason: &str) -> Result<(), TaskError> {
     }
 }
 
-/// Checks that the arguments of `just sim` reach the simulator whole and that it refuses a faulty run.
-///
-/// Every path holds a space, so a recipe that splits its arguments fails the check.
 fn simulator_arguments() -> Result<(), TaskError> {
     let fault = |fault: &dyn fmt::Display| TaskError(format!("simulator argument check: {fault}"));
     let scratch = Path::new(SIMULATOR_SCRATCH);

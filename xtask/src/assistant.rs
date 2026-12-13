@@ -1,8 +1,3 @@
-//! A session of the simulated knob with a real broker and a real Home Assistant in local containers.
-//!
-//! The production tasks run on the bench of the simulator, and a relay hands the steps of the fake client to the broker over TCP.
-//! Home Assistant then lists the dial, an automation counts its clockwise detents, and the retained `offline` from the broker marks the dial unavailable.
-
 use device_core::{
     binding::{Action, Layer, Name, Profile, Trigger},
     mqtt::{EventType, Status, UNAVAILABLE},
@@ -24,33 +19,24 @@ use xtask::{
     http,
 };
 
-/// The broker image, Eclipse Mosquitto 2.1.4.
 const BROKER_IMAGE: &str =
     "eclipse-mosquitto@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4";
-/// The Home Assistant image, release 2026.11.2.
 const ASSISTANT_IMAGE: &str = "ghcr.io/home-assistant/home-assistant@sha256:493a07e8f6530fc640223f4a0a5248f20a61ca2f718bb1d31efbf08a2c5ea28f";
 const NETWORK: &str = "knob-session";
 const BROKER_NAME: &str = "knob-session-broker";
 const ASSISTANT_NAME: &str = "knob-session-assistant";
-/// The loopback address where the session reaches the broker.
 const BROKER_ADDRESS: &str = "127.0.0.1:18830";
-/// The loopback address where the session reaches Home Assistant.
 const ASSISTANT_ADDRESS: &str = "127.0.0.1:18123";
 const CLIENT_ID: &str = "http://127.0.0.1:18123/";
 const DIRECTORY: &str = "target/assistant-session";
-/// The synthetic user and password of the knob at the broker, which exist in this session alone.
 const KNOB_USER: &str = "knob";
 const KNOB_PASSWORD: &str = "synthetic-knob-pass";
-/// The synthetic user and password of Home Assistant at the broker.
 const ASSISTANT_USER: &str = "assistant";
 const ASSISTANT_PASSWORD: &str = "synthetic-assistant-pass";
-/// The synthetic first user that the onboarding of the session makes.
 const FIRST_USER: &str = "session";
 const FIRST_PASSWORD: &str = "synthetic-session-pass";
-/// The clockwise detents that the session turns, which the automation counts.
 const CLOCKWISE_DETENTS: usize = 3;
 
-/// The configuration of Home Assistant, with the counter that the automation of the session increments.
 const CONFIGURATION: &str = "\
 homeassistant:
   name: Knob session
@@ -67,14 +53,12 @@ counter:
 automation: !include automations.yaml
 ";
 
-/// The broker takes users with passwords alone.
 const BROKER_CONFIGURATION: &str = "\
 listener 1883
 allow_anonymous false
 password_file /mosquitto/config/passwd
 ";
 
-/// The layer of the session, whose detents and tap publish their events.
 fn lights() -> io::Result<Profile> {
     let name = |text| Name::new(text).ok_or_else(|| io::Error::other("a valid name"));
     let layer = Layer::new(name("Lights")?)
@@ -88,7 +72,6 @@ fn lights() -> io::Result<Profile> {
         .map_err(|fault| io::Error::other(format!("the session profile: {fault:?}")))
 }
 
-/// Runs a container command and fails with its error stream.
 fn docker(arguments: &[&str]) -> io::Result<String> {
     let output = Command::new("docker").args(arguments).output()?;
     if output.status.success() {
@@ -102,20 +85,17 @@ fn docker(arguments: &[&str]) -> io::Result<String> {
     }
 }
 
-/// Removes the containers and the network of the session, also after a failure.
 struct Containers;
 
 impl Drop for Containers {
     fn drop(&mut self) {
         for name in [ASSISTANT_NAME, BROKER_NAME] {
-            // A container that never started leaves nothing to remove.
             let _ = docker(&["rm", "-f", name]);
         }
         let _ = docker(&["network", "rm", NETWORK]);
     }
 }
 
-/// Writes the configuration of both containers and the password file of the broker.
 fn prepare(root: &Path) -> io::Result<()> {
     let broker = root.join("broker");
     let assistant = root.join("assistant");
@@ -150,7 +130,6 @@ fn prepare(root: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Starts the broker and Home Assistant on a network of their own, each on a loopback port.
 fn start(root: &Path) -> io::Result<Containers> {
     let containers = Containers;
     docker(&["network", "create", NETWORK])?;
@@ -191,7 +170,6 @@ fn start(root: &Path) -> io::Result<Containers> {
     Ok(containers)
 }
 
-/// Sends one request to Home Assistant and reads its whole answer.
 fn call(
     method: &str,
     path: &str,
@@ -212,7 +190,6 @@ fn call(
     http::answer(&bytes).ok_or_else(|| io::Error::other(format!("no whole answer to {path}")))
 }
 
-/// Sends a JSON body and reads a JSON answer with a status of success.
 fn json_call(path: &str, token: Option<&str>, body: &Value) -> io::Result<Value> {
     let text = body.to_string();
     let answer = call(
@@ -231,7 +208,6 @@ fn json_call(path: &str, token: Option<&str>, body: &Value) -> io::Result<Value>
     serde_json::from_slice(&answer.body).map_err(io::Error::other)
 }
 
-/// Reads a JSON answer of a GET.
 fn read_json(path: &str, token: &str) -> io::Result<Option<Value>> {
     let answer = call("GET", path, Some(token), None)?;
     match answer.status {
@@ -243,7 +219,6 @@ fn read_json(path: &str, token: &str) -> io::Result<Option<Value>> {
     }
 }
 
-/// Waits for the onboarding of a fresh Home Assistant, makes its first user, and returns an access token.
 fn onboard() -> io::Result<String> {
     let deadline = Instant::now() + Duration::from_secs(240);
     loop {
@@ -291,7 +266,6 @@ fn onboard() -> io::Result<String> {
     Ok(token)
 }
 
-/// Adds the broker integration of Home Assistant through its configuration flow.
 fn add_broker(token: &str) -> io::Result<()> {
     let flow = json_call(
         "/api/config/config_entries/flow",
@@ -323,7 +297,6 @@ fn add_broker(token: &str) -> io::Result<()> {
     }
 }
 
-/// The relay between the fake client of the bench and the broker of the session.
 struct Relay {
     stream: Option<TcpStream>,
     pending: Vec<u8>,
@@ -352,7 +325,6 @@ impl Relay {
         }
     }
 
-    /// Hands each new step of the fake client to the broker.
     fn forward(&mut self, bench: &Bench<'_>, rig: &Rig) -> io::Result<()> {
         let steps: Vec<MqttStep> = bench.mqtt.get(self.seen..).unwrap_or_default().to_vec();
         self.seen = bench.mqtt.len();
@@ -407,7 +379,6 @@ impl Relay {
         Ok(())
     }
 
-    /// Reads what the broker sent and hands the answers to the broker of the rig.
     fn hear(&mut self, rig: &Rig) -> io::Result<()> {
         let mut closed = false;
         if let Some(stream) = self.stream.as_mut() {
@@ -465,16 +436,13 @@ impl Relay {
         Ok(())
     }
 
-    /// Ends the connection without a word, so the broker publishes the retained `offline` of the knob.
     fn drop_connection(&mut self) {
         if let Some(stream) = self.stream.take() {
-            // A socket that closed already needs no shutdown.
             let _ = stream.shutdown(Shutdown::Both);
         }
     }
 }
 
-/// Runs the bench and the relay for a time.
 fn pump(relay: &mut Relay, bench: &mut Bench<'_>, rig: &Rig, length: Duration) -> io::Result<()> {
     let until = Instant::now() + length;
     while Instant::now() < until {
@@ -486,7 +454,6 @@ fn pump(relay: &mut Relay, bench: &mut Bench<'_>, rig: &Rig, length: Duration) -
     Ok(())
 }
 
-/// Waits for a state of Home Assistant that meets a check, while the bench and the relay run.
 fn await_state(
     relay: &mut Relay,
     bench: &mut Bench<'_>,
@@ -513,7 +480,6 @@ fn await_state(
     }
 }
 
-/// The session from the start of the containers to the unavailable dial.
 fn play(token: &str) -> io::Result<Vec<String>> {
     let profile = lights()?;
     device_preview::bench!(rig, bench, profile, |rig| rig.broker.set_reachable(false));
@@ -608,7 +574,6 @@ fn play(token: &str) -> io::Result<Vec<String>> {
         "the dial holds the last event type {}",
         last["attributes"]["event_type"]
     ));
-    // The queued runs of the automation end before the session reads the count, so a count of the counterclockwise event shows as a wrong count.
     pump(&mut relay, &mut bench, &rig, Duration::from_secs(2))?;
     let counted = await_state(
         &mut relay,
@@ -644,18 +609,12 @@ fn play(token: &str) -> io::Result<Vec<String>> {
     Ok(seen)
 }
 
-/// Runs the whole session and prints what each step showed.
-///
-/// # Errors
-///
-/// Returns the first step that failed, after the containers left.
 pub fn session() -> io::Result<()> {
     let root = Path::new(DIRECTORY);
     prepare(root)?;
     let containers = start(root)?;
     let outcome = onboard().and_then(|token| play(&token));
     if outcome.is_err() {
-        // The logs of a failed session stay beside its configuration.
         for name in [ASSISTANT_NAME, BROKER_NAME] {
             let output = Command::new("docker")
                 .args(["logs", "--tail", "300", name])

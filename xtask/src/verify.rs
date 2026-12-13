@@ -1,5 +1,3 @@
-//! The bounded verification: the static check of its inventory, its image, its runs inside that image, and the gate over their receipts.
-
 use crate::{TaskError, at, run};
 use std::{
     env, fs,
@@ -18,17 +16,13 @@ const DOCKERFILE: &str = "verification/Dockerfile";
 const IMAGE_IDENTITY: &str = "target/verification-image.id";
 const PROOFS: &str = "crates/device-core/src/proofs.rs";
 const CORE_SOURCES: &str = "crates/device-core/src";
-/// The paths that a campaign takes from its commit: the core package, the lockfile of its workspace, and the inventory.
 const CAMPAIGN_PATHS: [&str; 3] = ["crates/device-core", "Cargo.lock", INVENTORY];
 const FUZZ_TARGETS: &str = "fuzz/fuzz_targets";
 const CORE_TESTS: &str = "crates/device-core/tests";
-/// The variable that hands a container the digest of the covered files that the host computed.
 const COVERED_DIGEST: &str = "P4KNOB_COVERED_SHA256";
-/// The limits of a run without the policy file of the dotfiles, which match the memory limit of that file.
 const MEMORY: &str = "2048m";
 const PROCESSORS: &str = "2";
 const PROCESSES: &str = "256";
-/// The seconds after which a run stops as inconclusive.
 const RUN_SECONDS: &str = "7200";
 
 fn inventory() -> Result<Inventory, TaskError> {
@@ -36,7 +30,6 @@ fn inventory() -> Result<Inventory, TaskError> {
     assurance::inventory(&text).map_err(|fault| TaskError(format!("{INVENTORY}: {fault:?}")))
 }
 
-/// The stems of the Rust files of a directory, in name order.
 fn stems(directory: &str) -> Result<Vec<String>, TaskError> {
     let path = Path::new(directory);
     let mut names = Vec::new();
@@ -56,7 +49,6 @@ fn names(names: &[String]) -> Vec<&str> {
     names.iter().map(String::as_str).collect()
 }
 
-/// The Rust files under a directory and its subdirectories, as paths from the root of the checkout, in path order.
 fn rust_files(directory: &Path) -> Result<Vec<String>, TaskError> {
     let mut files = Vec::new();
     for entry in fs::read_dir(directory).map_err(|error| at(directory, error))? {
@@ -73,7 +65,6 @@ fn rust_files(directory: &Path) -> Result<Vec<String>, TaskError> {
     Ok(files)
 }
 
-/// Compares the inventory with the harnesses, the fuzz targets, the files, and the tests of the checkout.
 pub fn check() -> Result<(), TaskError> {
     let inventory = inventory()?;
     let proofs = fs::read_to_string(PROOFS).map_err(|error| at(Path::new(PROOFS), error))?;
@@ -101,7 +92,6 @@ pub fn check() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Builds the verification image and records its identity.
 pub fn image() -> Result<(), TaskError> {
     let arguments = build_arguments(&inventory()?);
     fs::create_dir_all("target").map_err(|error| at(Path::new("target"), error))?;
@@ -115,9 +105,6 @@ pub fn image() -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Runs each command of one suite in a container of its own, inside the verification image under the resource limits, and writes the receipt of the run.
-///
-/// Each container takes the time limit of the policy for one command, so a long suite never meets that limit as a whole.
 pub fn bounded(suite: Suite) -> Result<(), TaskError> {
     let image = image_identity()?;
     for directory in assurance::output_directories(suite) {
@@ -153,7 +140,6 @@ pub fn bounded(suite: Suite) -> Result<(), TaskError> {
     Ok(())
 }
 
-/// Compares the receipt of each suite with the inventory and the covered files of the checkout, without the container engine.
 pub fn check_assurance() -> Result<(), TaskError> {
     let mut refusals = Vec::new();
     for suite in Suite::ALL {
@@ -183,7 +169,6 @@ pub fn check_assurance() -> Result<(), TaskError> {
     }
 }
 
-/// The standard output of a Git command in the checkout.
 fn git(arguments: &[&str]) -> Result<Vec<u8>, String> {
     let output = Command::new("git")
         .args(arguments)
@@ -205,7 +190,6 @@ fn git_text(arguments: &[&str]) -> Result<String, TaskError> {
     String::from_utf8(bytes).map_err(|error| TaskError(format!("git {}: {error}", arguments[0])))
 }
 
-/// Writes the diff of the core sources since the base commit, after refusing the untracked core sources that the diff would leave out.
 fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
     let untracked = git_text(&[
         "ls-files",
@@ -234,7 +218,6 @@ fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
     Ok(())
 }
 
-/// The commit of the clean tree that a campaign covers.
 fn campaign_commit() -> Result<String, TaskError> {
     let mut words = Vec::from(["status", "--porcelain", "--untracked-files=all", "--"]);
     words.extend(CAMPAIGN_PATHS);
@@ -252,7 +235,6 @@ fn campaign_commit() -> Result<String, TaskError> {
         .ok_or_else(|| TaskError(format!("HEAD names no full commit: {head}")))
 }
 
-/// The history of the checkout, which Git answers.
 struct Git;
 
 impl History for Git {
@@ -276,7 +258,6 @@ impl History for Git {
     }
 }
 
-/// The identity of the built image, read once for a suite so that each of its containers runs the same image.
 fn image_identity() -> Result<Image, TaskError> {
     let identity = fs::read_to_string(IMAGE_IDENTITY).map_err(|_| {
         TaskError("no verification image; run `mise x -- just verification-image`".to_owned())
@@ -289,9 +270,6 @@ fn image_identity() -> Result<Image, TaskError> {
     })
 }
 
-/// Runs one command of a suite inside the verification image under the resource limits.
-///
-/// The container receives the digest of the covered files that the host computed, and it compares that digest with the files that it reads.
 fn contained(suite: Suite, index: usize, image: &str, sources: &str) -> Result<(), TaskError> {
     let index = index.to_string();
     let expected = format!("{COVERED_DIGEST}={sources}");
@@ -344,7 +322,6 @@ fn contained(suite: Suite, index: usize, image: &str, sources: &str) -> Result<(
     run("docker", &words)
 }
 
-/// Runs one tool command of a suite in the image.
 pub fn inside(suite: Suite, index: usize) -> Result<(), TaskError> {
     match env::var(COVERED_DIGEST) {
         Ok(host) => {

@@ -1,24 +1,16 @@
-//! The plan of the bounded verification: the inventory that pins its selections and the tool commands that the pinned image runs.
-
-/// The inventory of the bounded verification, relative to the root of the checkout.
 pub const INVENTORY: &str = "verification/inventory.toml";
 
-/// One suite of the bounded verification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Suite {
     Proofs,
-    /// The mutants on the lines of the core that changed since the base commit of the inventory.
     Mutations,
     Fuzz,
     Miri,
-    /// Every mutant of the mutation files, whose receipt names the commit that it covered.
     Campaign,
 }
 
 impl Suite {
-    /// The suites whose receipts hold for the present checkout.
     pub const ALL: [Self; 4] = [Self::Proofs, Self::Mutations, Self::Fuzz, Self::Miri];
-    /// Every suite that a command runs.
     pub const RUNNABLE: [Self; 5] = [
         Self::Proofs,
         Self::Mutations,
@@ -46,12 +38,9 @@ impl Suite {
     }
 }
 
-/// What the inventory pins and selects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
-    /// The dated nightly toolchain of the fuzzer and of the interpreter.
     pub nightly: String,
-    /// The version of `kani-verifier` that the image installs.
     pub kani: String,
     pub cargo_mutants: String,
     pub cargo_fuzz: String,
@@ -59,41 +48,23 @@ pub struct Inventory {
     pub fuzz_seed: u32,
     pub core_harnesses: Vec<String>,
     pub mutation_files: Vec<String>,
-    /// The parts of the campaign, each of which one container runs within its time limit.
     pub mutation_shards: u32,
-    /// The commit whose tree the last campaign covered, from which the mutation suite takes its diff.
     pub mutation_base: String,
     pub fuzz_targets: Vec<String>,
-    /// The test targets of the core that the interpreter runs.
     pub miri_tests: Vec<String>,
 }
 
-/// Why an inventory or its sources fail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InventoryFault {
     Syntax(String),
     Version(i64),
     Missing(&'static str),
     Empty(&'static str),
-    /// A field holds a value of another type or range.
     Value(&'static str),
-    /// The inventory names something that the sources lack.
-    Unknown {
-        kind: &'static str,
-        name: String,
-    },
-    /// The sources hold something that the inventory doesn't name.
-    Unlisted {
-        kind: &'static str,
-        name: String,
-    },
+    Unknown { kind: &'static str, name: String },
+    Unlisted { kind: &'static str, name: String },
 }
 
-/// Reads an inventory.
-///
-/// # Errors
-///
-/// Returns the first fault of the syntax, the version, and the fields in order.
 pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
     let table: toml::Table =
         toml::from_str(text).map_err(|error| InventoryFault::Syntax(error.message().to_owned()))?;
@@ -164,10 +135,8 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
     })
 }
 
-/// The hexadecimal digits of a full commit name of Git.
 const COMMIT_HEX_DIGITS: usize = 40;
 
-/// Whether a text is the full name of a commit: 40 lowercase hexadecimal digits.
 #[must_use]
 pub fn is_commit(text: &str) -> bool {
     text.len() == COMMIT_HEX_DIGITS
@@ -176,7 +145,6 @@ pub fn is_commit(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The build arguments that give the image the nightly toolchain and the version of each tool.
 #[must_use]
 pub fn build_arguments(inventory: &Inventory) -> Vec<String> {
     [
@@ -190,31 +158,19 @@ pub fn build_arguments(inventory: &Inventory) -> Vec<String> {
     .collect()
 }
 
-/// The layout of the inventory that this code reads.
 const INVENTORY_VERSION: i64 = 1;
-/// The crate whose proofs, mutants, and tests the suites run.
 const CORE: &str = "device-core";
-/// The module of the core that holds the harnesses, whose path an exact harness name takes.
 const PROOF_MODULE: &str = "proofs";
-/// The directory in the container that holds the corpus of each fuzz run.
-///
-/// A container starts with an empty directory, so the run count and the seed alone bound each run.
 const CORPUS_ROOT: &str = "/tmp/p4knob-corpus";
-/// The ignored directory of the checkout that keeps the outcomes of each mutation run after its container ends.
 const MUTANTS_ROOT: &str = "target/mutants";
-/// The lower bound of the test timeout of each mutant, in seconds.
-///
-/// Some mutants of the core slow their tests to 20 or 30 s before a test fails, and the default bound of 20 s reports them as timeouts.
 const MUTANT_TEST_SECONDS: &str = "60";
 
-/// The diff of the core sources since the base commit, which the runner writes before the container of the mutation suite.
 pub const MUTATION_DIFF: &str = "target/mutants/base.diff";
 
 fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|&word| word.to_owned()).collect()
 }
 
-/// A run of cargo-mutants over the mutation files with a selection of their mutants and an output directory.
 fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<String> {
     let mut words = command(&[
         "cargo",
@@ -238,9 +194,6 @@ fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<Strin
     words
 }
 
-/// The directories of the checkout that the runner makes before the first container of a suite.
-///
-/// cargo-mutants 27.1.0 makes the last component of its output path alone, so the parent of each output path has to exist first.
 #[must_use]
 pub const fn output_directories(suite: Suite) -> &'static [&'static str] {
     match suite {
@@ -249,7 +202,6 @@ pub const fn output_directories(suite: Suite) -> &'static [&'static str] {
     }
 }
 
-/// The tool commands that one suite runs inside the image, in order.
 #[must_use]
 pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
     let nightly = format!("+{}", inventory.nightly);
@@ -326,7 +278,6 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
     }
 }
 
-/// The names of the Kani harnesses of a proof file: each function that follows a `#[kani::proof]` attribute.
 #[must_use]
 pub fn harnesses(text: &str) -> Vec<String> {
     let mut names = Vec::new();
@@ -347,22 +298,15 @@ pub fn harnesses(text: &str) -> Vec<String> {
     names
 }
 
-/// The proof harnesses, fuzz targets, source files, and core tests that the checkout holds.
 #[derive(Debug, Clone, Copy)]
 pub struct Sources<'a> {
     pub harnesses: &'a [&'a str],
     pub targets: &'a [&'a str],
-    /// The source files of the core outside its proof module, whose harnesses Kani checks and no test builds.
     pub files: &'a [&'a str],
     pub tests: &'a [&'a str],
 }
 
 impl Sources<'_> {
-    /// Checks that the inventory names every harness, target, and mutable source file of the checkout and nothing that the checkout lacks.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first harness, target, file, or test that one side names and the other lacks.
     pub fn check(&self, inventory: &Inventory) -> Result<(), InventoryFault> {
         let missing = |kind: &'static str, listed: &[String], present: &[&str]| {
             listed

@@ -8,12 +8,9 @@ pub const REQUIRED_FIELDS: [&str; 6] = [
     "license",
     "unverified",
 ];
-/// The fields of a record in the inventory of fonts and icons.
 pub const ASSET_FIELDS: [&str; 5] = ["url", "retrieved", "revision", "license", "role"];
 pub const PRESERVED_DIRECTORY: &str = "upstream";
-/// The start of the address of an Internet Archive capture, which a timestamp and the captured address follow.
 pub const SNAPSHOT_PREFIX: &str = "https://web.archive.org/web/";
-/// The digits of a capture time, from the year down to the second.
 const SNAPSHOT_TIMESTAMP_DIGITS: usize = 14;
 const SHA256_HEX_DIGITS: usize = 64;
 
@@ -33,7 +30,6 @@ impl Preserved {
     }
 }
 
-/// A file that a build directory receives by its digest and that the repository never keeps.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unsaved {
     file: String,
@@ -41,7 +37,6 @@ pub struct Unsaved {
 }
 
 impl Unsaved {
-    /// The path below the directory of unsaved files.
     pub fn file(&self) -> &str {
         &self.file
     }
@@ -51,10 +46,8 @@ impl Unsaved {
     }
 }
 
-/// Where the bytes of a source live.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Bytes {
-    /// The record cites the source and keeps no bytes.
     Cited,
     Preserved(Preserved),
     Unsaved(Unsaved),
@@ -163,7 +156,6 @@ impl fmt::Display for InventoryFault {
 
 impl std::error::Error for InventoryFault {}
 
-/// Why the directory of unsaved files differs from the records.
 #[derive(Debug, PartialEq, Eq)]
 pub enum UnsavedFault {
     Absent { file: String },
@@ -223,17 +215,14 @@ pub struct Inventory {
 }
 
 impl Inventory {
-    /// Reads the inventory of fonts and icons.
     pub fn parse_assets(text: &str) -> Result<Self, InventoryFault> {
         Self::parse_records(text, &ASSET_FIELDS, false)
     }
 
-    /// Reads the inventory of hardware sources.
     pub fn parse(text: &str) -> Result<Self, InventoryFault> {
         Self::parse_records(text, &REQUIRED_FIELDS, true)
     }
 
-    /// Reads the records, and takes an unsaved file where a command retrieves the unsaved files of the inventory.
     fn parse_records(
         text: &str,
         required: &[&'static str],
@@ -364,11 +353,6 @@ impl Inventory {
         })
     }
 
-    /// Compares the directory of unsaved files with the records.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first recorded file that the directory lacks or holds with other bytes, and otherwise the first file without a record.
     pub fn check_unsaved(&self, observed: &[ObservedFile]) -> Result<(), UnsavedFault> {
         for expected in self.sources.iter().filter_map(Source::unsaved) {
             let found = observed
@@ -398,7 +382,6 @@ impl Inventory {
         }
     }
 
-    /// The records whose unsaved file is absent or altered.
     pub fn unsaved_retrievals<'a>(
         &'a self,
         observed: &'a [ObservedFile],
@@ -434,7 +417,6 @@ pub(crate) fn is_sha256(digest: &str) -> bool {
             .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
 }
 
-/// Reports whether an address names an Internet Archive capture by its time and the captured address.
 pub(crate) fn is_snapshot(address: &str) -> bool {
     address
         .strip_prefix(SNAPSHOT_PREFIX)
@@ -446,7 +428,6 @@ pub(crate) fn is_snapshot(address: &str) -> bool {
         })
 }
 
-/// Reports whether a path names a file by steps that each go one directory down.
 pub(crate) fn is_descending_path(path: &str) -> bool {
     !path.contains('\\')
         && path

@@ -1,14 +1,8 @@
-//! The manifest of sources whose terms keep their bytes out of the repository.
-//!
-//! Each record names the digest of a copy that one machine keeps below a directory of the home directory.
-//! The gate reads the manifest alone, because a checkout on another machine holds no such copy.
-
 use crate::sources::{
     Inventory, SNAPSHOT_PREFIX, is_descending_path, is_sha256, is_snapshot, text_field,
 };
 use std::{collections::BTreeSet, fmt};
 
-/// The fields of a record in the manifest of private copies.
 pub const COPY_FIELDS: [&str; 10] = [
     "url",
     "title",
@@ -21,7 +15,6 @@ pub const COPY_FIELDS: [&str; 10] = [
     "private_path",
     "sha256",
 ];
-/// The start of the archive root, which keeps the name of the account out of the manifest.
 pub const HOME: &str = "~/";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -37,7 +30,6 @@ impl PrivateCopy {
         &self.url
     }
 
-    /// The place of the copy, below the archive root of the manifest.
     pub fn private_path(&self) -> &str {
         &self.private_path
     }
@@ -46,7 +38,6 @@ impl PrivateCopy {
         &self.sha256
     }
 
-    /// The newest Internet Archive capture of the address at the time of the lookup.
     pub fn snapshot(&self) -> Option<&str> {
         self.snapshot.as_deref()
     }
@@ -113,7 +104,6 @@ impl fmt::Display for CopyFault {
 
 impl std::error::Error for CopyFault {}
 
-/// A source that both the inventory and the manifest describe.
 #[derive(Debug, PartialEq, Eq)]
 pub struct SharedSource {
     pub url: String,
@@ -138,11 +128,6 @@ pub struct PrivateCopies {
 }
 
 impl PrivateCopies {
-    /// Reads the manifest and checks each record without reading the copies.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first fault of the archive root or of a record in manifest order.
     pub fn parse(text: &str) -> Result<Self, CopyFault> {
         let table = text
             .parse::<toml::Table>()
@@ -210,7 +195,6 @@ impl PrivateCopies {
         })
     }
 
-    /// The directory below the home directory that holds one directory per copy.
     pub fn root(&self) -> &str {
         &self.root
     }
@@ -219,11 +203,6 @@ impl PrivateCopies {
         &self.copies
     }
 
-    /// Requires that the inventory describes none of the sources of the manifest.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first address of the manifest that the inventory also lists.
     pub fn check_apart(&self, inventory: &Inventory) -> Result<(), SharedSource> {
         match self.copies.iter().find(|copy| {
             inventory
@@ -239,7 +218,6 @@ impl PrivateCopies {
     }
 }
 
-/// The directory of a path that names one file in one directory directly below the root.
 fn directory_below<'a>(root: &str, path: &'a str) -> Option<&'a str> {
     let (directory, file) = path
         .strip_prefix(root)?
