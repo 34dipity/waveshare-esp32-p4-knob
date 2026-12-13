@@ -39,6 +39,8 @@ impl Usb {
                 self.suspended = false;
             }
         }
+        self.active = None;
+        self.waiting = None;
         // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
@@ -68,8 +70,8 @@ impl Transfer {
 }
 
 impl Usb {
-    pub fn queue_report(&mut self, id: u8, data: &[u8], _downs: u32) -> bool {
-        if self.waiting.is_some() || data.len() > 8 {
+    pub fn queue_report(&mut self, id: u8, data: &[u8], downs: u32) -> bool {
+        if !self.ready() || downs != self.counts.downs || self.waiting.is_some() || data.len() > 8 {
             return false;
         }
         let mut bytes = [0; 9];
