@@ -284,3 +284,34 @@ impl Traffic {
         )
     }
 }
+
+pub struct Outbox<T, const N: usize>(core::marker::PhantomData<T>);
+pub struct Flight<T>(T);
+impl<T> Flight<T> {
+    pub fn packet(&self) -> &T {
+        &self.0
+    }
+}
+impl<T, const N: usize> Outbox<T, N> {
+    pub const fn new() -> Self {
+        Self(core::marker::PhantomData)
+    }
+    pub fn free(&self) -> usize {
+        N
+    }
+    pub fn push(
+        &mut self,
+        packet: T,
+        _traffic: Traffic,
+        _place: Queue,
+        _retire: impl FnMut(T),
+    ) -> Result<(), T> {
+        Err(packet)
+    }
+    pub fn take(&mut self) -> Option<Flight<T>> {
+        None
+    }
+    pub fn resolve(&mut self, held: Flight<T>, _sent: bool) -> Option<T> {
+        Some(held.0)
+    }
+}
