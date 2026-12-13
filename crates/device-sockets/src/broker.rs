@@ -189,3 +189,16 @@ impl<S: Read + Write> Session<S> {
         self.socket.write_all(&broker_wire::DISCONNECT)
     }
 }
+
+pub fn connect(
+    _: &str,
+    _: u16,
+    _: &Connect<'_>,
+    _: &str,
+    _: Duration,
+) -> io::Result<Session<std::net::TcpStream>> {
+    Err(io::ErrorKind::Unsupported.into())
+}
+pub fn diagnostic(_: &str) -> Option<device_core::broker::Broker> {
+    None
+}

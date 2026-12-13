@@ -228,3 +228,67 @@ fn the_session_bounds_pending_replies_and_publication_bytes() -> io::Result<()> 
     );
     Ok(())
 }
+
+#[test]
+fn a_local_broker_receives_the_same_bytes_as_the_codec() -> io::Result<()> {
+    use std::net::TcpListener;
+    let listener = TcpListener::bind(("127.0.0.1", 0))?;
+    let mut client = device_sockets::broker::connect(
+        "127.0.0.1",
+        listener.local_addr()?.port(),
+        &CONFIG,
+        "status",
+        NOW,
+    )?;
+    let (mut peer, _) = listener.accept()?;
+    peer.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let request = broker_wire::connect(&CONFIG);
+    let mut wire = vec![0; request.len()];
+    peer.read_exact(&mut wire)?;
+    assert_eq!(wire, request);
+    assert_eq!(client.poll(NOW)?, None);
+    peer.write_all(&[0x20, 2, 0, 0, 0x90, 3, 0, 1, 0])?;
+    assert_eq!(client.poll(NOW)?, None);
+    assert_eq!(client.poll(NOW)?, Some(Event::Connected));
+    peer.shutdown(std::net::Shutdown::Write)?;
+    assert_eq!(
+        client.poll(NOW).err().map(|e| e.kind()),
+        Some(io::ErrorKind::UnexpectedEof)
+    );
+    Ok(())
+}
+#[test]
+fn diagnostics_parse_plain_broker_urls_without_downgrading_secure_ones() -> io::Result<()> {
+    use device_sockets::broker::diagnostic;
+    for (url, user, password, port) in [
+        ("mqtt://desk", None, None, 1883),
+        ("mqtt://me@desk:1890/", Some("me"), None, 1890),
+        (
+            "mqtt://me:example%40a@desk:1884",
+            Some("me"),
+            Some("example@a"),
+            1884,
+        ),
+    ] {
+        let answer = diagnostic(url).ok_or(io::ErrorKind::InvalidInput)?;
+        let fields = answer.reveal();
+        assert_eq!(
+            (fields.host, fields.user, fields.password, fields.port),
+            ("desk", user, password, port)
+        );
+        assert!(!format!("{answer:?}").contains("example"));
+    }
+    for url in [
+        "mqtts://desk",
+        "//desk",
+        "mqtt://:1883",
+        "mqtt://desk:0",
+        "mqtt://desk/path",
+        "mqtt://@desk",
+        "mqtt://user:%x@desk",
+        "mqtt://a@b@desk",
+    ] {
+        assert!(diagnostic(url).is_none(), "{url}");
+    }
+    Ok(())
+}
