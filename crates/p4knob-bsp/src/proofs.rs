@@ -92,6 +92,10 @@ fn stale_input_cannot_cross_a_reconnect() {
     assert!((sorted == Chunk::Stale) == (arrived != live));
     let mut bus = Usb::default();
     bus.event(Event::Configured);
+    bus.line(true);
+    let serial = bus.departures();
+    assert!(bus.serial_epoch(false) == Some(serial));
+    assert!(bus.serial_epoch(true).is_none());
     let connection = bus.counts().downs;
     let byte: u8 = kani::any();
     assert!(bus.queue_report(1, &[byte], connection));
@@ -107,6 +111,10 @@ fn stale_input_cannot_cross_a_reconnect() {
         Event::Reset
     });
     bus.event(Event::Configured);
+    assert!(bus.serial_epoch(false).is_none());
+    bus.line(true);
+    let current = serial.wrapping_add(1);
+    assert!(bus.serial_epoch(false) == Some(current));
     assert!(bus.offer().is_none());
     assert!(!bus.queue_report(1, &[byte], connection));
     assert!(bus.queue_report(1, &[byte], bus.counts().downs));
@@ -121,4 +129,37 @@ fn stale_input_cannot_cross_a_reconnect() {
     kani::cover!(sorted == Chunk::Current && bus.counts().taken == 1);
     kani::cover!(sorted == Chunk::Stale && arrived == u32::MAX && live == 0);
     kani::cover!(sorted == Chunk::Later);
+    kani::cover!(bus.serial_epoch(false) == Some(current) && current != serial);
+}
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn serial_bytes_cannot_cross_a_reconnect() {
+    use crate::usb::{Event, Usb};
+    let mut bus = Usb::default();
+    bus.event(Event::Configured);
+    bus.line(true);
+    let byte: u8 = kani::any();
+    let serial = bus.departures();
+    assert!(bus.serial_epoch(false) == Some(serial));
+    assert!(bus.serial_epoch(true).is_none());
+    assert!(bus.receive(&[byte], serial));
+    let unplug: bool = kani::any();
+    bus.event(if unplug {
+        Event::Detached
+    } else {
+        Event::Line(false)
+    });
+    assert!(bus.serial_epoch(false).is_none());
+    if unplug {
+        bus.event(Event::Configured);
+    }
+    bus.line(true);
+    let current = serial.wrapping_add(1);
+    assert!(bus.serial_epoch(false) == Some(current));
+    assert!(bus.read().is_none());
+    assert!(!bus.receive(&[byte], serial));
+    assert!(!bus.write(&[byte], serial));
+    kani::cover!(unplug && current != serial);
+    kani::cover!(!unplug && current != serial);
 }

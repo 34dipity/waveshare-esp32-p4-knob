@@ -686,10 +686,21 @@ fn the_serial_queue_proof_runs_in_its_own_container() {
     let list = inventory(include_str!("../../verification/inventory.toml"))
         .unwrap_or_else(|_| unreachable!());
     let serial = "serial_bytes_cannot_cross_a_reconnect";
-    assert!(
-        list.core_harnesses
+    let command = [
+        "cargo",
+        "kani",
+        "--package",
+        "p4knob-bsp",
+        "--harness",
+        "proofs::serial_bytes_cannot_cross_a_reconnect",
+        "--exact",
+    ];
+    assert_eq!(
+        commands(Suite::Proofs, &list)
             .iter()
-            .any(|name| name == &format!("p4knob-bsp::{serial}"))
+            .filter(|args| words(args) == command)
+            .count(),
+        1
     );
     let found = harnesses(include_str!("../../crates/p4knob-bsp/src/proofs.rs"));
     assert!(found.iter().any(|name| name == serial));
