@@ -9,5 +9,24 @@ fn the_generated_module_starts_the_browser_adapter() -> io::Result<()> {
     assert!(page.script.contains("async function __wbg_init("));
     assert!(page.script.contains("wasm.__wbindgen_start()"));
     assert!(page.script.trim_end().ends_with("await __wbg_init();"));
+    state_requests(&page);
     Ok(())
+}
+
+fn state_requests(page: &device_preview::web::Page) {
+    for value in [
+        "/state?from=",
+        "/frame.png?frame=",
+        "Connected to the simulator.",
+    ] {
+        assert!(
+            page.wasm
+                .windows(value.len())
+                .any(|bytes| bytes == value.as_bytes()),
+            "the Rust module needs {value}"
+        );
+    }
+    assert!(page.script.contains("fetch("));
+    assert!(page.script.contains(".textContent"));
+    assert!(page.script.contains("setTimeout("));
 }
