@@ -989,6 +989,10 @@ It rejects a changed file that `modified_files` omits, a listed file that equals
 The project prohibits optional comments in authored files, including tests, configuration, and simulator fixtures.
 The gate recognizes legal notices, required directives, and safety arguments for the registered foreign functions.
 `.ocomment.toml` excludes vendored and preserved trees from comment rewriting.
+The documentation gate compares comments in local Rust patches with the source archives in order.
+It rejects local explanations, duplicate comments, and new documentation attributes.
+The project rule covers each `UPSTREAM.toml` record.
+The radio tree must match the original files by digest.
 
 ## Bounded verification
 
