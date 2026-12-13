@@ -173,6 +173,7 @@ pub struct Composite<'d, D: Driver<'d>> {
 }
 
 pub struct Interfaces<'d, D: Driver<'d>> {
+    end: Option<u32>,
     hid: hid::HidWriter<'d, D, 64>,
     midi: MidiClass<'d, D>,
     serial: Serial<'d, D>,
@@ -221,7 +222,12 @@ pub fn build<'d, D: Driver<'d>>(
     music.interface_name = Some("P4 knob controller");
     let midi = MidiClass::new_with_names(&mut builder, &mut buffers.midi, music);
     Composite {
-        interfaces: Interfaces { hid, midi, serial },
+        interfaces: Interfaces {
+            hid,
+            midi,
+            serial,
+            end: None,
+        },
         device: builder.build(),
     }
 }
@@ -240,10 +246,17 @@ impl<'d, D: Driver<'d>> Interfaces<'d, D> {
         {
             bus.receive(&packet[..n], epoch);
         }
-        if let Some(chunk) = bus.outgoing()
-            && let Poll::Ready(Ok(())) = poll_once(self.serial.output.write_transfer(chunk, false))
+        if let Some(chunk) = bus.outgoing() {
+            if let Poll::Ready(Ok(())) = poll_once(self.serial.output.write_transfer(chunk, false))
+            {
+                self.end = (chunk.len() == usize::from(self.serial.output.info().max_packet_size))
+                    .then_some(epoch);
+                bus.written(epoch);
+            }
+        } else if self.end == Some(epoch)
+            && let Poll::Ready(Ok(())) = poll_once(self.serial.output.write_transfer(&[], false))
         {
-            bus.written(epoch);
+            self.end = None;
         }
         let _ = poll_once(self.midi.read_packet(packet));
         let packets = bus.midi_packets();
