@@ -23,3 +23,13 @@ pub const fn carrier(usb: bool, radio: bool) -> Option<Transport> {
         None
     }
 }
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Generation(pub u32);
+
+impl Generation {
+    pub fn change(&mut self) {}
+    pub fn route(self, _queued: Self, link: Option<Transport>) -> Option<Transport> {
+        link
+    }
+}
