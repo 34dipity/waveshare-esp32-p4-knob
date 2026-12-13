@@ -369,7 +369,8 @@ The thread skips a report whose wait ran out, unless the input profile already h
 The link rule of the board crate then shows a down and an up while the thread holds the link.
 The port counts each fall of the level that the thread reports, so one rule decides the changes of both report links.
 The thread tries a failed start of the coprocessor again after 30 s and doubles the wait up to 600 s.
-The component takes the firmware of the coprocessor once in each run, so those tries can only help a run that never transferred it.
+A failed worker releases its transfer buffers and its slot before another start.
+The caller joins the worker before the link leaves the starting state.
 A failed first start in a run that power or the reset line began restarts the program once, as `p4knob_bsp::radio::restart_after_failed_start` decides.
 A device failed about a third of its first starts with a time-out of the card bus.
 Neither a bus of 20 MHz nor a longer reset of the coprocessor changed that share.
@@ -380,19 +381,22 @@ The firmware keeps the credentials record in the entry `credentials` of the name
 A store whose partition failed to open refuses each keep and forget, and its logs name the error of the framework and never a byte of the record.
 It refuses each load too, and the network task counts a refused load or a missing entry as no credentials.
 The firmware keeps the broker record in the entry `broker` of the same namespace, and its store refuses and logs as the credentials store does.
-The broker adapter starts a thread of its own, which creates the client of the framework for each start and carries out the calls of the port in their order.
-A start or a stop that the full queue of the thread refused waits in the port, and the port offers it again at each read of its changes.
-The thread subscribes to the status topic at each connection before it reports the connection, so the subscription waits on that thread and never on the tasks.
-The broker publishes a retained `offline` at least once for a client of the framework that leaves without a word, and the client connects again on its own.
-The thread publishes that retained `offline` itself before it drops a client that reported a connection, because the clean disconnect of a drop makes the broker discard the `will` message.
-The thread wipes its copy of the password once the framework holds its own, and the adapter logs the lengths of the broker fields alone.
-The program turns off the log tag `esp-tls`, whose error lines name a host that the framework can't resolve.
+The broker adapter runs the Rust client of `device-sockets` on a separate thread.
+The diagnostic and the program share the client and its packet codec.
+The diagnostic accepts `mqtt://` addresses and rejects `mqtts://` without opening a plain connection.
+A full queue defers a start or stop until the port polls for changes.
+The program subscribes to the status topic on each connection and announces the connection after the broker acknowledges the subscription.
+The client requests a keep-alive interval of 120 s and sends a ping every 60 s.
+It tracks up to eight outstanding publications that need a reply and retries a failed connection after 10 s.
+The broker publishes the retained `offline` message on connection loss.
+On a clean stop, the client publishes `offline` before disconnecting.
+The worker clears its copy of the password when it drops the connection settings.
 The adapter names the node from the base address of the chip in the fuses, and from zeros when the fuses hold none.
 The settings files turn on neither flash encryption nor storage encryption, so the partition holds the record as plain bytes.
 The Wi-Fi port takes `RadioWifi` of `wifi.rs`, which starts a thread of its own on the second core after the USB port started.
 The port states that the board holds the Wi-Fi part once that thread started with the radio parts.
 A missing system event loop or a failed spawn leaves the row `Wi-Fi` off the wireless list.
-The thread holds the enable line of the coprocessor, starts the coprocessor at the first join, and starts it again at each later join after a failed start.
+The thread requests the shared radio link at the first join and retries on a later join after a failed start.
 A failed start fails its join, so the waits of the station pace the starts and the program keeps running.
 The thread starts the `EspWifi` of the vendored `esp-idf-svc` and joins with the station settings of `ffi/station.rs`.
 A leave waits up to 5 s for the driver to report the left network, because the blocking driver of the vendored crate waits without a limit.
@@ -402,19 +406,23 @@ The thread checks a joined link every 500 ms, and the port reads the changes of 
 A leave that the full queue of the thread refused waits in the port as its number alone, and the port offers it again at each read of its changes.
 A later join that enters the queue replaces that leave, because the thread leaves the network before each join.
 A refused join still fails at once with its passphrase dropped, and the held leave stays.
-The network time port takes `SntpTime` of `network_time.rs`, which starts the time protocol client of the framework for each ask.
-It waits up to 30 s for the answer on the thread of the device tasks.
+The program and the diagnostic use the Rust time client of `device-sockets`.
+A worker sends a datagram to a connected peer and checks that the reply echoes the request timestamp.
+The task polls for a reply for up to 30 s and drops the receiver on a network change.
+Each request has its own reply channel.
 The `knob` program caps the log target `esp_idf_svc::wifi` at the information level and the tag `wifi` at the warning level, because their lower levels write the network name.
 The console port takes `StdioConsole` of `console.rs`, whose thread copies the standard input of the framework to the port and sleeps 10 ms on an empty input.
 The receive buffer of the serial port holds 128 bytes, so a pasted line of up to 128 bytes keeps every byte while the thread sleeps.
 The port reads the queue every 20 ms on the thread of the device tasks and writes each reply to the standard output.
-The update port takes `OtaSlots` of `update.rs`, which writes the free one of the two update slots through the update API of the vendored `esp-idf-svc`.
+The asynchronous `UpdateIo` port sends orders to a worker that owns the free update slot.
+The worker uses the update API of the vendored `esp-idf-svc` to write the image in order, verify it, and choose the boot slot.
+It checks the serial connection again before activation.
 Both slots of 7 MiB end inside the first 16 MiB of the flash, because the cache maps flash through 24-bit addresses.
 A device refused the end of an update into a slot at `0xd10000`, where `spi_flash_mmap` failed past 16 MiB.
 The image check of the gate refuses a slot that ends past that window.
 The update thread logs the error of the framework behind each failed order, because the host link names it with the one refusal `Store`.
-An update of the update API borrows its one instance, so a thread of the adapter keeps both in its frame.
-Each call of the port hands the thread one order and waits for its outcome, so the device tasks wait for each flash write.
+The worker holds the update session for the lifetime of the borrowed slot.
+The serial task waits asynchronously for the result of each order while the other tasks continue.
 The adapter opens each update for sequential writes, so the framework erases each sector of the slot when the writes reach it.
 The device image runs its code and read-only data from PSRAM, so a flash write keeps the cache of external memory on and the pixel stream keeps its frame.
 A device that ran the code from flash flashed the panel blue during each write, as [the decision](../../../../docs/adr/run-the-program-from-psram.md) records.
@@ -487,7 +495,7 @@ The [verification reference](verification.md) records the size of the future aft
 The `knob` program of the firmware takes the peripherals once and runs `run` with the built-in profile on the main task.
 Its board module binds each pin through `wire!` and builds the ports.
 The module keeps the enable line of the coprocessor at its inactive level until its adapter exists.
-The Wi-Fi adapter holds that line now, and the component drives it from the first start of the coprocessor on.
+The shared radio adapter drives the enable line during reset and startup.
 It builds the amplifier line off ahead of the stream and hands that line to the bus adapter.
 The frame of the screens lives on the heap, so the main stack holds the future of the tasks alone.
 The clock of the firmware reads the framework's timer through the clock rule of the board crate, so it never moves backward.
