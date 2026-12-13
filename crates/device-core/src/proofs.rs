@@ -1,9 +1,11 @@
 use crate::{
+    input::knob::{KnobDecoder, KnobSample, KnobStep, KnobTiming},
     midi::Encoding,
     settings::{
         Haptics, KeyboardLayout, Percent, RECORD_BYTES, RadioHost, Rotation, Settings, Sound,
         decode, encode,
     },
+    time::Micros,
     tools::{Alarm, MinuteOfDay},
 };
 
@@ -19,11 +21,14 @@ fn read(encoding: Encoding, value: u8) -> i16 {
 }
 
 #[kani::proof]
+#[kani::unwind(2)]
 fn every_count_of_every_encoding_reads_back_clamped() {
     let count: i16 = kani::any();
     let index: usize = kani::any();
     kani::assume(index < Encoding::ALL.len());
     let encoding = Encoding::ALL[index];
+    kani::cover!(count < -63);
+    kani::cover!(count > 63);
     match encoding.value(count) {
         None => assert!(count == 0),
         Some(value) => {
@@ -35,12 +40,14 @@ fn every_count_of_every_encoding_reads_back_clamped() {
 }
 
 #[kani::proof]
+#[kani::unwind(2)]
 fn a_moved_minute_stays_in_the_day_and_adds_modulo_the_day() {
     let start: u16 = kani::any();
     let minutes: i16 = kani::any();
     let Some(minute) = MinuteOfDay::new(start) else {
         return;
     };
+    kani::cover!(start == 0 && minutes < 0);
     let moved = minute.moved(minutes);
     assert!(moved.value() < MinuteOfDay::DAY);
     let gap = i32::from(moved.value()) - i32::from(start) - i32::from(minutes);
@@ -101,7 +108,47 @@ fn the_settings_record_round_trips_every_valid_settings() {
         })
         .with_sound(sound)
         .with_radio_host(radio_host);
+    kani::cover!(at.value() == 0);
     let mut record = [0; RECORD_BYTES];
     assert!(encode(&settings, &mut record) == Ok(RECORD_BYTES));
     assert!(decode(&record) == Ok(settings));
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn one_closure_survives_clock_rollback_without_a_duplicate() {
+    let timing = KnobTiming {
+        hold_us: kani::any(),
+        spacing_us: kani::any(),
+        longest_gap_us: kani::any(),
+    };
+    let clockwise: bool = kani::any();
+    let sample = |time, closed| KnobSample {
+        at: Micros(time),
+        clockwise_closed: closed && clockwise,
+        counterclockwise_closed: closed && !clockwise,
+    };
+    let before: u64 = kani::any();
+    let after: u64 = kani::any();
+    kani::assume(after < before);
+    let (mut decoder, initial) = KnobDecoder::new(timing).sample(sample(kani::any(), false));
+    assert!(initial.is_none());
+    let mut counted = false;
+    let mut before_rollback = false;
+    for (step, at) in [kani::any(), before, after, kani::any(), kani::any()]
+        .into_iter()
+        .enumerate()
+    {
+        let (next, accepted) = decoder.sample(sample(at, true));
+        decoder = next;
+        if let Some(direction) = accepted {
+            assert!(!counted);
+            assert!((direction == KnobStep::Clockwise) == clockwise);
+            assert!(step != 2);
+            counted = true;
+            before_rollback = step < 2;
+        }
+    }
+    kani::cover!(counted && clockwise && before_rollback && timing.hold_us > 0);
+    kani::cover!(counted && !clockwise && !before_rollback && timing.hold_us > 0);
 }
