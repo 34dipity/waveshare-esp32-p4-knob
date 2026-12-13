@@ -103,6 +103,7 @@ enum Phase {
 pub struct Session {
     phase: Phase,
     received: u32,
+    sent: u32,
 }
 
 impl Session {
@@ -125,6 +126,7 @@ impl Session {
                     return Err(Fault::Size);
                 }
                 self.phase = Phase::Ready(block);
+                self.sent = 1;
                 Event::Ready(payload[2..8].try_into().map_err(|_| Fault::Size)?)
             }
             (0, 0 | 1, _) => return Err(Fault::Size),
@@ -160,8 +162,33 @@ pub enum Wifi<'a> {
 }
 
 impl Session {
-    pub fn encode(&self, _wifi: Wifi<'_>, _buffer: &mut [u8]) -> Result<usize, Fault> {
-        Ok(0)
+    pub fn encode(&self, wifi: Wifi<'_>, buffer: &mut [u8]) -> Result<usize, Fault> {
+        let Phase::Ready(block) = self.phase else {
+            return Err(Fault::Size);
+        };
+        let (kind, detail, data) = match wifi {
+            Wifi::Command { code, data } => (0, code.to_le_bytes(), data),
+            Wifi::Data {
+                ampdu,
+                tid,
+                ac,
+                crypto,
+                key,
+                data,
+            } => (if ampdu { 2 } else { 1 }, [tid, ac, crypto << 1, key], data),
+        };
+        let len = HEADER + data.len();
+        let total = len.next_multiple_of(block);
+        if total > 2048 || total > buffer.len() {
+            return Err(Fault::Size);
+        }
+        header(&mut buffer[..len], kind, SYNC, detail, self.sent);
+        buffer[HEADER..len].copy_from_slice(data);
+        buffer[len..total].fill(0);
+        Ok(total)
     }
-    pub fn sent(&mut self) {}
+
+    pub fn sent(&mut self) {
+        self.sent = self.sent.wrapping_add(1);
+    }
 }
