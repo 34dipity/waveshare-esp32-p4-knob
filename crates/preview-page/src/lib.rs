@@ -13,24 +13,50 @@ pub enum Hit {
 const CENTER: f64 = 280.0;
 const RADIUS: f64 = 233.0;
 
+pub struct Location {
+    x: f64,
+    y: f64,
+}
+impl Location {
+    #[must_use]
+    pub fn point(&self) -> Option<Position> {
+        let screen = -RADIUS..RADIUS;
+        (screen.contains(&self.x) && screen.contains(&self.y)).then(|| Position {
+            x: (self.x + RADIUS) as u16,
+            y: (self.y + RADIUS) as u16,
+        })
+    }
+    #[must_use]
+    pub fn angle(&self) -> f64 {
+        self.y.atan2(self.x).to_degrees()
+    }
+    #[must_use]
+    pub fn hit(&self) -> Option<Hit> {
+        let distance = self.x.hypot(self.y);
+        if distance <= RADIUS
+            && let Some(point) = self.point()
+        {
+            return Some(Hit::Screen(point));
+        }
+        (RADIUS..=CENTER)
+            .contains(&distance)
+            .then(|| Hit::Ring(self.angle()))
+    }
+}
+
 #[must_use]
-pub fn hit(x: f64, y: f64, left: f64, top: f64, width: f64) -> Option<Hit> {
+pub fn project(x: f64, y: f64, left: f64, top: f64, width: f64) -> Option<Location> {
     if !width.is_finite() || width <= 0.0 {
         return None;
     }
     let scale = width / (CENTER * 2.0);
     let x = (x - left) / scale - CENTER;
     let y = (y - top) / scale - CENTER;
-    let distance = x.hypot(y);
-    if distance <= RADIUS && x < RADIUS && y < RADIUS {
-        return Some(Hit::Screen(Position {
-            x: (x + RADIUS) as u16,
-            y: (y + RADIUS) as u16,
-        }));
-    }
-    (RADIUS..=CENTER)
-        .contains(&distance)
-        .then(|| Hit::Ring(y.atan2(x).to_degrees()))
+    (x.is_finite() && y.is_finite()).then_some(Location { x, y })
+}
+#[must_use]
+pub fn hit(x: f64, y: f64, left: f64, top: f64, width: f64) -> Option<Hit> {
+    project(x, y, left, top, width)?.hit()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,17 +198,4 @@ impl Moves {
     pub fn cancel(&mut self) {
         self.0 = None;
     }
-}
-
-pub struct Location;
-impl Location {
-    pub fn point(&self) -> Option<Position> {
-        None
-    }
-    pub fn angle(&self) -> f64 {
-        0.0
-    }
-}
-pub fn project(_x: f64, _y: f64, _left: f64, _top: f64, _width: f64) -> Option<Location> {
-    None
 }
