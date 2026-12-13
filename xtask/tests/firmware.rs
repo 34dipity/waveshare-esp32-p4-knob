@@ -609,3 +609,13 @@ fn the_link_rejects_native_usb_classes_and_the_retired_device_task() {
         None
     );
 }
+
+#[test]
+fn bluetooth_input_symbols_remain_available_without_the_usb_stack() {
+    let radio = [
+        "hidd_conn_send_data",
+        "hidd_check_config_done",
+        "hidd_l2cif_data_ind",
+    ];
+    assert_eq!(forbidden_symbol(radio, &[]), None);
+}
