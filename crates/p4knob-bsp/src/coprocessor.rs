@@ -125,10 +125,12 @@ impl<B: Driver> Transport<B> {
         Ok(true)
     }
     pub fn bluetooth(&mut self, packet: &[u8], out: &mut [u8]) -> Result<bool, Fault> {
-        let Some(len) = self.hci.encode(packet, out)? else {
+        let mut staged = self.hci.clone();
+        let Some(len) = staged.encode(packet, out)? else {
             return Ok(false);
         };
         self.link.send(Bluetooth, out, len)?;
+        self.hci = staged;
         Ok(true)
     }
 }

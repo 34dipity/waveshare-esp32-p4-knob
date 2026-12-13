@@ -190,7 +190,7 @@ impl Session {
     }
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Hci {
     waiting: bool,
     sequence: u32,
