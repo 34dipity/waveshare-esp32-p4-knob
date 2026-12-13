@@ -101,12 +101,13 @@ pub const CARD_COMMAND: Wire = Wire::new("card command", 44);
 pub const AMPLIFIER_ENABLE: Wire = Wire::new("amplifier enable", 53);
 pub const RADIO_ENABLE: Wire = Wire::new("radio enable", 54);
 
-pub const FIRST_LEVELS: [(Wire, Level); 6] = [
+pub const FIRST_LEVELS: [(Wire, Level); 7] = [
     (MOTOR_INPUTS[0], Level::Low),
     (MOTOR_INPUTS[1], Level::Low),
     (CONTROLLER_RESET, CONTROLLER_IN_RESET),
     (PANEL_RESET, PANEL_IN_RESET),
     (AMPLIFIER_ENABLE, AMPLIFIER_ENABLED.when(false)),
+    (RADIO_BOOT_STRAP, Level::Low),
     (RADIO_ENABLE, RADIO_ENABLED.when(false)),
 ];
 
