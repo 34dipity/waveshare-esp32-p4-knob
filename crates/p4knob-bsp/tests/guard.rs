@@ -1,0 +1,56 @@
+use p4knob_bsp::guard::{Counter, Guard, PERIOD_US, TAIL_US};
+
+#[test]
+fn every_backward_counter_uses_the_processor_elapsed_time_even_across_a_wrap() {
+    assert_eq!(PERIOD_US, 500);
+    assert_eq!(Counter::new(0, [1, 2], 0), None);
+    let Some(mut timer) = Counter::new(u32::MAX - 199_999, [2_000_000, 500_000], 400) else {
+        unreachable!()
+    };
+    assert_eq!(timer.sample(0, [123, 508_000]), [Some(2_008_000), None]);
+    assert_eq!(
+        timer.sample(200_000, [2_008_000, 500_000]),
+        [None, Some(516_000)]
+    );
+    assert_eq!(
+        timer.sample(400_000, [0, 0]),
+        [Some(2_016_000), Some(524_000)]
+    );
+    assert_eq!(timer.sample(600_000, [3_000_000, 900_000]), [None, None]);
+    assert_eq!(
+        timer.sample(800_000, [1, 2]),
+        [Some(3_008_000), Some(908_000)]
+    );
+}
+
+#[test]
+fn the_motor_requires_a_running_timer_and_stale_stops_cannot_shorten_a_tail() {
+    assert_eq!(TAIL_US, 200_000);
+    let mut guard = Guard::default();
+    let mut calls = 0;
+    assert!(!guard.hold(|| {
+        calls += 1;
+        false
+    }));
+    assert!(!guard.release(5));
+    assert!(!guard.stop(300_000, || unreachable!()));
+    assert!(guard.hold(|| {
+        calls += 1;
+        true
+    }));
+    assert!(guard.release(30));
+    assert!(!guard.stop(200_029, || unreachable!()));
+    assert!(guard.hold(|| unreachable!()));
+    assert!(!guard.stop(200_030, || unreachable!()));
+    assert!(guard.release(220_000));
+    assert!(!guard.stop(220_000, || unreachable!()));
+    assert!(!guard.stop(419_999, || unreachable!()));
+    assert!(!guard.stop(420_000, || false));
+    assert!(guard.stop(420_001, || true));
+    assert!(!guard.stop(430_000, || unreachable!()));
+    assert!(guard.hold(|| {
+        calls += 1;
+        true
+    }));
+    assert_eq!(calls, 3);
+}

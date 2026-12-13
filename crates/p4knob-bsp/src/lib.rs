@@ -8,6 +8,7 @@ pub mod contact;
 pub mod coprocessor;
 pub mod display;
 pub mod fat;
+pub mod guard;
 pub mod haptics;
 pub mod link;
 pub mod load;
