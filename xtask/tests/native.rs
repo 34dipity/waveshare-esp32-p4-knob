@@ -124,3 +124,42 @@ fn the_preview_uses_the_same_rust_window_stack_on_desktop_targets() -> std::io::
     }
     Ok(())
 }
+
+use serde_json::{Value, json};
+use xtask::native::packages;
+
+fn edge(package: &str, kind: Value) -> Value {
+    json!({"pkg": package, "dep_kinds": [{"kind": kind}]})
+}
+
+fn graph() -> Value {
+    json!({
+        "workspace_members": ["app"],
+        "packages": [
+            {"id":"app", "name":"knobctl", "version":"0.1.0", "links":null, "targets":[{"kind":["bin"]}]},
+            {"id":"mid", "name":"transport", "version":"0.1.0", "links":null, "targets":[{"kind":["lib"]}]},
+            {"id":"leaf", "name":"driver", "version":"0.1.0", "links":null, "targets":[{"kind":["lib"]}]}
+        ],
+        "resolve": {"nodes":[
+            {"id":"app", "deps":[edge("mid", Value::Null)], "features":[]},
+            {"id":"mid", "deps":[edge("leaf", json!("build"))], "features":[]},
+            {"id":"leaf", "deps":[], "features":[]}
+        ]}
+    })
+}
+
+#[test]
+fn every_build_script_and_native_link_in_the_product_graph_needs_a_record() {
+    let mut metadata = graph();
+    let check_graph = |data: &Value| packages::check(data, &["knobctl"]);
+    assert!(check_graph(&metadata).is_ok());
+    metadata["packages"][2]["links"] = json!("network");
+    assert!(check_graph(&metadata).is_err());
+    metadata["packages"][2]["links"] = Value::Null;
+    metadata["packages"][2]["targets"][1] = json!({"kind":["custom-build"]});
+    assert!(check_graph(&metadata).is_err());
+    metadata["resolve"]["nodes"][1]["deps"][0] = edge("leaf", json!("dev"));
+    assert!(check_graph(&metadata).is_ok());
+    metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"][1] = json!({"kind":null});
+    assert!(check_graph(&metadata).is_err());
+}

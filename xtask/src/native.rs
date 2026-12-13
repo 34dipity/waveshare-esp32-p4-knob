@@ -1,3 +1,4 @@
+pub mod packages;
 use std::{
     collections::BTreeSet,
     path::{Component, Path},
