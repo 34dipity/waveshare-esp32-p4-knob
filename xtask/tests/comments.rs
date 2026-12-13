@@ -152,3 +152,28 @@ fn generated_files_and_configuration_follow_the_same_boundary() {
         None
     );
 }
+
+#[test]
+fn safety_arguments_and_operations_correspond_one_to_one() {
+    let adapter = "firmware/src/ffi/usb.rs";
+    for missing in [
+        "fn start() { unsafe { read() } }",
+        "unsafe impl Send for Transfer {}",
+        "let value = 1; // SAFETY: The device owns the handle.\nunsafe { call() }",
+        "// SAFETY: The handle stays valid.\nunsafe { call() }; unsafe { read() };",
+        "// SAFETY: The interrupt owns the buffer.\nunsafe { receive() }\nunsafe { start() }",
+    ] {
+        assert!(violation(adapter, missing).is_some(), "{missing}");
+    }
+    assert_eq!(
+        violation(adapter, "const NAME:&str = \"unsafe { read() }\";"),
+        None
+    );
+    assert_eq!(
+        violation(
+            adapter,
+            "    // SAFETY: The driver owns the slot.\n    esp!(unsafe { start() })"
+        ),
+        None
+    );
+}
