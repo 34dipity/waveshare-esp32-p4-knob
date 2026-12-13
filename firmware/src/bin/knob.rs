@@ -18,7 +18,10 @@ use esp_idf_svc::{
 };
 use host_link::{FRAME_CAPACITY, message::PAYLOAD_CAPACITY};
 use log::LevelFilter;
-use p4knob_bsp::load::{IdleReading, idle_permille};
+use p4knob_bsp::{
+    load::{IdleReading, idle_permille},
+    stack::TASKS_FUTURE_BYTES,
+};
 use p4knob_firmware::{
     board::{self, Started},
     ffi::chip,
@@ -151,6 +154,15 @@ fn load_slots(store: &mut NvsProfiles) -> Result<Vec<Option<Profile>>, EspError>
     Ok(profiles)
 }
 
+fn task_sizes<F>(_: &F) -> (usize, usize) {
+    const {
+        let future = size_of::<F>();
+        let shared = size_of::<System>();
+        assert!(future + shared <= TASKS_FUTURE_BYTES as usize);
+        (future, shared)
+    }
+}
+
 fn start(frame: &mut [u8; PIXELS]) -> Result<Restart, EspError> {
     let Started {
         mut board,
@@ -183,7 +195,8 @@ fn start(frame: &mut [u8; PIXELS]) -> Result<Restart, EspError> {
     let system = System::new();
     let confirmer = board.update.confirmer();
     let tasks = run(board, &system, slots, frame, memory);
-    println!("knob future bytes={}", size_of_val(&tasks));
+    let (bytes, shared) = task_sizes(&tasks);
+    println!("knob future bytes={bytes} shared={shared}");
     report_status(confirmer.clone());
     let restart = block_on(tasks);
     if let Some(confirmer) = &confirmer {
