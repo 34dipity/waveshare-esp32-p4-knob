@@ -1064,15 +1064,19 @@ They were also a drifted trace and a harness without a required section.
 ## Bounded verification
 
 The [development reference](development.md#bounded-verification) describes the image, the inventory, and the four suites.
-The project now checks eight proof harnesses, six fuzz targets, and twelve interpreter targets.
+The project now checks nine proof harnesses, six fuzz targets, and twelve interpreter targets.
 The mutation suite covers changes and complete transition files across five packages.
 
 ### Proof bounds
 
 The [board harnesses](../../../../crates/p4knob-bsp/src/proofs.rs) check reconnection and the shared supply.
 The reconnection harness compares three arbitrary 32-bit generations.
-It tests a queued or armed report across a reset or departure and a late completion.
-Its [unwinding bound](https://model-checking.github.io/kani/tutorial-loop-unwinding.html) is 3, with three reachability conditions.
+It checks a queued or armed report across a reset or departure and a late completion while the serial line changes connections.
+Its [unwinding bound](https://model-checking.github.io/kani/tutorial-loop-unwinding.html) is 3, with four reachability conditions.
+The serial queue harness starts with one arbitrary byte.
+It checks that a departure or line closure clears the byte and that the reopened line rejects incoming and outgoing bytes from the earlier connection.
+It uses a bound of 3 with two conditions.
+A combined run exceeded the 2 GiB memory limit, so the queue and report proofs run in separate containers.
 The supply harness tries five claims or releases on either slot with independent driver failures.
 Its bound is 6, with four conditions.
 
@@ -1088,8 +1092,12 @@ The encoder takes every signed 16-bit count in each encoding with two conditions
 The minute harness takes every valid start minute and every signed 16-bit change with one condition.
 The settings harness covers every valid combination of settings with a bound of 25 and one condition.
 
-The migration run reached all 19 conditions.
-Kani also reported 19 unreachable checks.
+The migration run reached all 22 conditions.
+Kani reported 31 unreachable checks.
+Of the 31 checks, 30 covered arithmetic in `core` and `heapless`.
+The remaining check concerns the endpoint mask for a pending report in `Usb::abandon`.
+The serial queue harness has no pending report.
+The reconnection harness exercises the mask with an armed report.
 The power proof models driver outcomes and leaves voltage measurements to the board.
 The reconnection proofs cover the stated transitions and leave longer sequences to the runtime tests.
 
