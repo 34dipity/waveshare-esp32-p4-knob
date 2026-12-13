@@ -43,15 +43,52 @@ pub enum Gesture {
 }
 
 #[derive(Debug, Default, Clone, Copy)]
-pub struct Drag;
+pub struct Drag {
+    active: Option<(i32, Hit)>,
+    rest: f64,
+}
+
+pub const DETENT: f64 = 18.0;
+
 impl Drag {
-    pub fn start(&mut self, _id: i32, _hit: Hit) -> Option<Gesture> {
-        None
+    pub fn start(&mut self, id: i32, hit: Hit) -> Option<Gesture> {
+        if self.active.is_some() {
+            return None;
+        }
+        self.active = Some((id, hit));
+        self.rest = 0.0;
+        Some(match hit {
+            Hit::Screen(point) => Gesture::Contact(point),
+            Hit::Ring(_) => Gesture::Capture,
+        })
     }
-    pub fn update(&mut self, _id: i32, _point: Option<Position>, _angle: f64) -> Option<Gesture> {
-        None
+
+    pub fn update(&mut self, id: i32, point: Option<Position>, angle: f64) -> Option<Gesture> {
+        let (held, hit) = self.active?;
+        if held != id {
+            return None;
+        }
+        let Hit::Ring(start) = hit else {
+            return point.map(Gesture::Move);
+        };
+        if !angle.is_finite() {
+            return None;
+        }
+        self.active = Some((id, Hit::Ring(angle)));
+        self.rest += (angle - start + 180.0).rem_euclid(360.0) - 180.0;
+        let count = ((self.rest.abs() + 0.001) / DETENT)
+            .floor()
+            .copysign(self.rest) as i8;
+        self.rest -= f64::from(count) * DETENT;
+        (count != 0).then_some(Gesture::Turn(count))
     }
-    pub fn release(&mut self, _id: i32) -> Option<Gesture> {
-        None
+
+    pub fn release(&mut self, id: i32) -> Option<Gesture> {
+        let (held, hit) = self.active?;
+        if held != id {
+            return None;
+        }
+        self.active = None;
+        matches!(hit, Hit::Screen(_)).then_some(Gesture::Lift)
     }
 }
