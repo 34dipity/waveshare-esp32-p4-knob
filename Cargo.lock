@@ -1596,6 +1596,7 @@ dependencies = [
  "ocomment-core",
  "p4knob-bsp",
  "png",
+ "proc-macro2",
  "serde_json",
  "sha2",
  "svgtypes",

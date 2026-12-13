@@ -13,7 +13,6 @@ wrap = "sentence"
 exclude = [
   ".agents/skills/waveshare-esp32-p4-knob/references/upstream/**",
   "vendor/**",
-  "verification/receipts/*.toml",
 ]
 
 [[overrides]]
@@ -23,5 +22,6 @@ paths = [
   "firmware/sdkconfig.defaults*",
   "firmware/partitions*.csv",
   "firmware/components/*/CMakeLists.txt",
+  "firmware/components/*/Kconfig",
 ]
 language = "shell"
