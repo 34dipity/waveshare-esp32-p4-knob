@@ -1,0 +1,115 @@
+use device_core::mqtt::Status;
+use device_sockets::{
+    broker::{Event, Session},
+    broker_wire::{self, Connect},
+};
+use std::{
+    collections::VecDeque,
+    io::{self, Read, Write},
+    time::Duration,
+};
+
+#[derive(Default)]
+struct Socket {
+    incoming: VecDeque<u8>,
+    sent: Vec<u8>,
+}
+impl Read for Socket {
+    fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
+        let first = self.incoming.pop_front().ok_or(io::ErrorKind::WouldBlock)?;
+        out[0] = first;
+        Ok(1)
+    }
+}
+impl Write for Socket {
+    fn write(&mut self, data: &[u8]) -> io::Result<usize> {
+        let written = data.len().min(3);
+        self.sent.extend(&data[..written]);
+        Ok(written)
+    }
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+const CONFIG: Connect<'static> = Connect {
+    client: "knob",
+    will_topic: "availability",
+    will_payload: b"offline",
+    user: Some("u"),
+    password: Some("p"),
+    keep_alive: 120,
+};
+const NOW: Duration = Duration::from_secs(10);
+
+#[test]
+fn connect_subscribe_and_acknowledge_with_a_single_byte_per_read() -> io::Result<()> {
+    let mut socket = Socket::default();
+    socket.incoming.extend([0x20, 2, 0, 0, 0x90, 3, 0, 1, 0]);
+    socket
+        .incoming
+        .extend(broker_wire::publish("other", b"online", Some(12), false));
+    socket
+        .incoming
+        .extend(broker_wire::publish("status", b"unknown", None, false));
+    socket
+        .incoming
+        .extend(broker_wire::publish("status", b"online", Some(13), true));
+    let count = socket.incoming.len();
+    let mut reports = Vec::new();
+    {
+        let mut session = Session::open(&mut socket, &CONFIG, "status", NOW)?;
+        for _ in 0..count {
+            if let Some(event) = session.poll(NOW)? {
+                reports.push(event);
+            }
+        }
+    }
+    assert_eq!(
+        reports,
+        [Event::Connected, Event::Assistant(Status::Online)]
+    );
+    assert_eq!(
+        socket.sent,
+        [
+            broker_wire::connect(&CONFIG),
+            broker_wire::subscribe(1, "status"),
+            broker_wire::acknowledge(12),
+            broker_wire::acknowledge(13)
+        ]
+        .concat()
+    );
+    Ok(())
+}
+
+#[test]
+fn the_subscription_and_connection_must_both_succeed() -> io::Result<()> {
+    for answer in [
+        &[0x20, 2, 0, 5][..],
+        &[0x20, 2, 0, 0, 0x90, 3, 0, 2, 0],
+        &[0x20, 2, 0, 0, 0x90, 3, 0, 1, 0x80],
+        &[0x20, 2, 0, 0, 0x90, 3, 0, 1, 1],
+        &[0x90, 3, 0, 1, 0],
+        &[0x20, 2, 0, 0, 0x20, 2, 0, 0],
+        &[0xf0, 0],
+    ] {
+        let socket = Socket {
+            incoming: answer.iter().copied().collect(),
+            ..Socket::default()
+        };
+        let mut client = Session::open(socket, &CONFIG, "status", NOW)?;
+        let mut rejected = false;
+        for _ in 0..answer.len() {
+            match client.poll(NOW) {
+                Ok(None) => {}
+                Ok(Some(report)) => unreachable!("{report:?}"),
+                Err(_) => {
+                    rejected = true;
+                    break;
+                }
+            }
+        }
+        assert!(rejected, "{answer:x?}");
+    }
+    Ok(())
+}
