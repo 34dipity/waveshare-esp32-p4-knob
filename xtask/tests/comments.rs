@@ -252,3 +252,23 @@ fn the_timer_guard_preserves_its_source_notice() {
         assert_eq!(violation(name, &changed), Some(1));
     }
 }
+
+#[test]
+fn the_project_writes_the_vendor_records_and_top_level_files() {
+    for name in [
+        "vendor/esp-idf-svc/UPSTREAM.toml",
+        "vendor/esp-extconn/UPSTREAM.toml",
+        "vendor/manifest.toml",
+    ] {
+        assert_eq!(
+            violation(name, "# migration note\nname = \"driver\""),
+            Some(1),
+            "{name}"
+        );
+        assert_eq!(violation(name, "change = \"# literal\""), None, "{name}");
+    }
+    assert_eq!(
+        violation("vendor/esp-idf-svc/src/lib.rs", "//! Upstream."),
+        None
+    );
+}
