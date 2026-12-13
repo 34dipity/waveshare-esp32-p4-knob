@@ -113,3 +113,59 @@ fn the_subscription_and_connection_must_both_succeed() -> io::Result<()> {
     }
     Ok(())
 }
+
+fn diagnostic(socket: &mut Socket) -> io::Result<Session<&mut Socket>> {
+    let config = Connect {
+        client: "probe",
+        will_topic: "",
+        will_payload: &[],
+        user: None,
+        password: None,
+        keep_alive: 120,
+    };
+    let mut client = Session::open(socket, &config, "", NOW)?;
+    for _ in 0..3 {
+        assert_eq!(client.poll(NOW)?, None);
+    }
+    assert_eq!(client.poll(NOW)?, Some(Event::Connected));
+    Ok(client)
+}
+
+#[test]
+fn a_missing_response_expires_the_session() -> io::Result<()> {
+    let mut socket = Socket::default();
+    let mut session = Session::open(&mut socket, &CONFIG, "status", NOW)?;
+    assert_eq!(session.poll(NOW + Duration::from_secs(9))?, None);
+    assert_eq!(
+        session
+            .poll(NOW + Duration::from_secs(10))
+            .err()
+            .map(|e| e.kind()),
+        Some(io::ErrorKind::TimedOut)
+    );
+    socket.incoming.extend([0x20, 2, 0, 0]);
+    let mut session = diagnostic(&mut socket)?;
+    assert_eq!(session.poll(NOW + Duration::from_secs(60))?, None);
+    assert_eq!(session.poll(NOW + Duration::from_secs(119))?, None);
+    assert_eq!(
+        session
+            .poll(NOW + Duration::from_secs(120))
+            .err()
+            .map(|e| e.kind()),
+        Some(io::ErrorKind::TimedOut)
+    );
+    assert!(socket.sent.ends_with(&broker_wire::PING));
+    Ok(())
+}
+
+#[test]
+fn a_ping_response_permits_the_next_ping() -> io::Result<()> {
+    let mut socket = Socket::default();
+    socket.incoming.extend([0x20, 2, 0, 0, 0xd0, 0]);
+    let mut session = diagnostic(&mut socket)?;
+    for seconds in [60, 61, 120] {
+        assert_eq!(session.poll(NOW + Duration::from_secs(seconds))?, None);
+    }
+    assert!(socket.sent.ends_with(&[0xc0, 0, 0xc0, 0]));
+    Ok(())
+}
