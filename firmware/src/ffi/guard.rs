@@ -88,6 +88,16 @@ fn access(change: impl FnOnce(&mut Option<Counter>)) -> bool {
     true
 }
 
+#[inline(always)]
+fn reload(load: usize, trigger: usize, ticks: Option<u64>) {
+    if let Some(ticks) = ticks {
+        write(load, (ticks >> 32) as u32 & 0x000f_ffff);
+        write(load + 4, ticks as u32);
+        write(trigger, 1);
+        REPAIRS.fetch_add(1, Ordering::Relaxed);
+    }
+}
+
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".iram1.p4knob_repair_clock")]
 extern "C" fn p4knob_repair_clock(
@@ -97,15 +107,9 @@ extern "C" fn p4knob_repair_clock(
 ) -> bool {
     access(|state| {
         if let Some(clock) = state {
-            for (unit, repair) in clock.sample(cycles(), snapshot()).into_iter().enumerate() {
-                if let Some(ticks) = repair {
-                    let load = 0x0c + unit * 8;
-                    write(load, (ticks >> 32) as u32 & 0x000f_ffff);
-                    write(load + 4, ticks as u32);
-                    write(0x5c + unit * 4, 1);
-                    REPAIRS.fetch_add(1, Ordering::Relaxed);
-                }
-            }
+            let [first, second] = clock.sample(cycles(), snapshot());
+            reload(0x0c, 0x5c, first);
+            reload(0x14, 0x60, second);
         }
     });
     false
