@@ -4,7 +4,8 @@
 
 Run `mise x -- just check` for formatting, strict Clippy, host tests, the documentation gate, and the coverage table comparison.
 The formatting check covers the root workspace and the firmware workspace.
-The same command runs the driver trace comparison, the component cases, the pin binding check, the peripheral registry gate, the simulator argument check, the flash recipe check, and workflow linting.
+The command compares driver traces and checks the Rust transports, pin assignments, and peripheral registry.
+It also checks simulator arguments, the flash recipe, and workflow syntax.
 The fast gate has to pass on a fresh checkout, as the hosted check workflow runs it.
 That workflow also runs the dependency gate and the receipt gate on each pull request, and it builds no firmware.
 The gate runs the tests before its trace comparison retrieves the unsaved sources, so the test of a missing compiler retrieves them first.
@@ -61,9 +62,18 @@ The input codec harness gives the driver the labels of the saved device definiti
 It gives both processing modules of the driver no operation, because no step of the life runs them.
 Its open sequence ends with a read whose value the start sequence writes back, and the two runs show the written value follow the read one.
 
-## Component cases
+## Transport tests
 
-`verification/component-cases` holds a case program for each C component of the firmware that a host can run.
+The Rust tests replace 45 host cases for the former C components.
+The board tests cover serial sessions, report delivery, partial writes, card mounts, slot release, and radio startup failures.
+The runtime tests use the composite USB device to check both bus speeds and the shared report descriptor.
+The firmware gate checks the location and instructions of the timer interrupt.
+Device tests still have to measure the bus, the clock, and the motor.
+
+### Earlier component cases
+
+The following observations describe the test programs before the Rust migration.
+At that point, `verification/component-cases` held a case program for each C component of the firmware that a host could run.
 The fast gate compiles each program with its stubs and the source of its component, runs it under the address and undefined behavior sanitizers, and counts its passed cases.
 A program without cases, with a case twice, or with any other line fails the gate.
 The program of the USB component includes the source of the component, so its cases reach the queue, the counters, and one round of the device task.
@@ -213,13 +223,14 @@ No host test opens the window.
 ## Firmware gate
 
 Run `mise x -- just firmware` to build the bring-up image and the image of the `knob` program for every variant.
-The checks of the next four sentences read the bring-up image, and the `knob` program has to pass the image checks and link no forbidden symbol.
+The gate checks both images and the two linked programs.
 The command checks each merged image for the flash size, the chip, the lowest accepted revision, and the framework release.
 It also requires the bootloader to end before the partition table.
-It checks the generated configuration for the host radio, both Bluetooth input transports, and the coprocessor pins of the board crate.
-It also requires the main stack of the board crate there, because the future of the device tasks lives on that stack.
-It lists every entry point that the program fails to link for the radio, both Bluetooth input transports, USB, the display link, the card, audio, updates, and the message client.
-It rejects a program that links a Bluetooth controller symbol or a symbol of the second I2C driver generation.
+It checks the configuration of the radio, both Bluetooth input transports, and the main stack of the bring-up program.
+It compares the compiler inputs with the registered framework components and the linked file symbols with the approved sources.
+Both programs must link the low-level transport functions and carry the expected radio image by SHA-256.
+The gate rejects retired transport symbols, the local Bluetooth controller, and the second generation of the I2C driver.
+The `knob` program must place the motor guard in internal instruction memory and make no external calls from its handler.
 The image check reads the app of each merged image through the update check of the core.
 The update check also requires 1 to 16 segments, a set highest revision of 300 or more, the descriptor magic, and texts of printable ASCII.
 The firmware gate passed with that check over the bring-up and `knob` images of the three variants on 2026-11-20.
@@ -838,7 +849,7 @@ The host text tests build the profile of a written text with all four instrument
 They refuse each field outside its range, an unknown encoding, and a relative change on a double tap.
 Five temporary changes failed them, among them a channel written or read as the first and two encodings in each other's place.
 The runtime cases send the packet of a relative step and the pair of a note, and they drop a pair that finds room for one packet.
-The component cases queue a pair whole, send the note-off of a half-written pair next, and drop a set without room or without a host.
+The board tests queue a pair whole, send the Note Off of a partial pair on the next write, and drop a set without room or without a host.
 They also discard a set of an earlier link and refuse a set of no packet, of three packets, and past a full queue.
 Five temporary changes of the component failed them, among them a dropped half-written pair and a held set across a down.
 A replay of the built-in profile logs every output but `midi`, because that profile binds no instrument action, and a replay of a mixer profile logs one packet.
@@ -989,7 +1000,7 @@ The violated contract was the delivery rule of the board crate, which takes the 
 The link tests drive that rule with counts alone, and no host check ran the component, so no check saw a report outlive its link.
 Each report carries the count of downs that its sender read since then, and the device task discards a report with another count before the next host arrives.
 A discard changes no counter, because its sender already reads the changed count of downs, and a count would fall on the delivery after it.
-The component cases reject a report of an earlier link that waits in the queue, reaches a host, or changes a counter.
+The board tests reject a report of an earlier link that waits in the queue, reaches a host, or changes a counter.
 They cover a departure, a suspend, and a return within one round of the device task.
 Four temporary changes failed the cases.
 They were a component without the comparison, a discard that counts a failure, the comparison at the send alone, and the discard alone.
@@ -1047,6 +1058,9 @@ They were also a drifted trace and a harness without a required section.
 ## Bounded verification
 
 The [development reference](development.md#bounded-verification) describes the image, the inventory, and the four suites.
+The project now checks eight proof harnesses, six fuzz targets, and twelve interpreter targets.
+The mutation suite covers changes and complete transition files across five packages.
+The following runs document earlier scopes.
 The recorded pass ran on 2026-11-17 in the image `sha256:f6956a73834e81b0561186d11a1bfaf937aa9a3bce610cd5f646d640f99db66d`.
 That image holds Kani 0.68.0, cargo-mutants 27.1.0, cargo-fuzz 0.13.2, and Miri on `nightly-2026-08-21`.
 The pass ran on the 64-bit Arm architecture of the development host, and no other architecture has run the suites.
