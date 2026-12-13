@@ -48,7 +48,10 @@ impl Bus for Host<'_> {
     async fn enable(&mut self) {}
     async fn disable(&mut self) {}
     async fn poll(&mut self) -> Event {
-        self.events.pop_front().unwrap_or(Event::Suspend)
+        match self.events.pop_front() {
+            Some(event) => event,
+            None => core::future::pending().await,
+        }
     }
     fn control_max_packet_size(&self) -> usize {
         64
@@ -95,6 +98,7 @@ fn requests(speed: Speed, commands: &[Event]) -> Vec<Vec<u8>> {
         events: [Event::PowerDetected, Event::Reset(speed)]
             .into_iter()
             .chain(commands.iter().copied())
+            .chain([Event::Suspend])
             .collect(),
         answers: &mut answers,
     };
@@ -410,5 +414,62 @@ fn only_class_requests_to_the_serial_control_interface_read_line_coding() {
         assert_eq!(responses.len(), 8);
         assert!(responses[..7].iter().all(Vec::is_empty), "{responses:?}");
         assert_eq!(responses[7], [0, 0xc2, 1, 0, 0, 0, 8]);
+    }
+}
+
+#[test]
+fn pending_serial_input_belongs_to_the_program_that_sent_it() {
+    use p4knob_bsp::usb::{Event as Change, Usb};
+    for speed in [Speed::Full, Speed::High] {
+        for reconnect in [true, false] {
+            let driver = TestDriver::new(Speed::High);
+            let io = driver.io();
+            let mut answers = Vec::new();
+            let line = |value| Event::Setup([0x21, 0x22, value, 0, 0, 0, 0, 0]);
+            let host = Host {
+                driver,
+                events: [
+                    Event::PowerDetected,
+                    Event::Reset(speed),
+                    Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]),
+                    Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
+                    line(1),
+                    line(if reconnect { 0 } else { 3 }),
+                    line(1),
+                ]
+                .into(),
+                answers: &mut answers,
+            };
+            let bus = std::cell::RefCell::new(Usb::default());
+            let mut change = |event| {
+                let mut bus = bus.borrow_mut();
+                if event == Change::Line(true) && !bus.serial_open() {
+                    io.push_read(
+                        2,
+                        if bus.departures() == 0 {
+                            b"first"
+                        } else {
+                            b"fresh"
+                        },
+                    );
+                }
+                bus.event(event);
+            };
+            let mut buffers = Buffers::new(&mut change);
+            let mut composite = build(host, &mut buffers);
+            let mut run = std::pin::pin!(composite.device.run());
+            assert!(embassy_futures::poll_once(run.as_mut()).is_pending());
+            let mut bus = bus.borrow_mut();
+            assert!(bus.serial_open());
+            composite.interfaces.service(&mut bus, true);
+            let expected = if reconnect { b"fresh" } else { b"first" };
+            assert_eq!(
+                bus.read().as_deref(),
+                Some(expected.as_slice()),
+                "{speed:?} reconnect={reconnect}"
+            );
+            composite.interfaces.service(&mut bus, true);
+            assert!(bus.read().is_none());
+        }
     }
 }
