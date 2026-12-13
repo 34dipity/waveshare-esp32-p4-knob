@@ -897,3 +897,53 @@ fn each_refusal_code_and_both_mute_states_round_trip() {
         assert_eq!(decode(&encoded(&message)), Ok(message));
     }
 }
+
+#[test]
+fn records_and_firmware_fit_exactly_and_reject_an_extra_byte() {
+    use host_link::{Room, message::FIRMWARE_LIMIT};
+    let record = [0x11; RECORD_LIMIT + 1];
+    let firmware = [0x22; FIRMWARE_LIMIT + 1];
+    for message in [
+        Message::Write {
+            slot: Slot::FIRST,
+            record: &record[..RECORD_LIMIT],
+        },
+        Message::Record {
+            slot: Slot::FIRST,
+            record: &record[..RECORD_LIMIT],
+        },
+        Message::Welcome {
+            active: Slot::FIRST,
+            filled: [true; 4],
+            firmware: &firmware[..FIRMWARE_LIMIT],
+        },
+    ] {
+        let mut data = encoded(&message);
+        let expected = if matches!(message, Message::Welcome { .. }) {
+            36
+        } else {
+            2051
+        };
+        assert_eq!(data.len(), expected);
+        assert_eq!(decode(&data), Ok(message));
+        data.push(0);
+        assert_eq!(decode(&data), Err(MessageFault::Length { kind: data[1] }));
+    }
+    for message in [
+        Message::Write {
+            slot: Slot::FIRST,
+            record: &record,
+        },
+        Message::Record {
+            slot: Slot::FIRST,
+            record: &record,
+        },
+        Message::Welcome {
+            active: Slot::FIRST,
+            filled: [true; 4],
+            firmware: &firmware,
+        },
+    ] {
+        assert_eq!(message.encode(&mut [0; PAYLOAD_CAPACITY + 1]), Err(Room));
+    }
+}
