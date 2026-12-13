@@ -243,3 +243,39 @@ fn packet_size_and_readiness_are_checked_before_writing_to_the_bus() -> Result<(
     assert_eq!(session.encode(command(&[0; 2036]), &mut buffer)?, 2048);
     Ok(())
 }
+
+use sip::Hci;
+
+#[test]
+fn bluetooth_consumes_one_credit_and_strips_the_sbp_header() -> Result<(), Fault> {
+    let mut hci = Hci::default();
+    let mut buffer = [0xff; 1040];
+    assert_eq!(hci.encode(&[4, 5, 6], &mut buffer)?, Some(11));
+    assert_eq!(&buffer[..11], &[11, 0, 0, 0, 0, 0, 0, 0, 4, 5, 6]);
+    assert_eq!(Hci::receive(&mut buffer[..11])?, [4, 5, 6]);
+    assert_eq!(hci.encode(&[1], &mut buffer)?, None);
+    hci.grant();
+    hci.grant();
+    assert_eq!(hci.encode(&[7], &mut buffer)?, Some(9));
+    assert_eq!(&buffer[..9], &[9, 0, 0, 0, 1, 0, 0, 0, 7]);
+    assert_eq!(hci.encode(&[2], &mut buffer)?, None);
+    Ok(())
+}
+
+#[test]
+fn invalid_hci_lengths_leave_the_credit_available() -> Result<(), Fault> {
+    let mut hci = Hci::default();
+    let mut buffer = [0xff; 1040];
+    for len in [0, 1027, 1034] {
+        assert_eq!(hci.encode(&vec![1; len], &mut buffer), Err(Fault::Size));
+    }
+    assert_eq!(hci.encode(&[1], &mut buffer[..8]), Err(Fault::Size));
+    assert_eq!(hci.encode(&[4; 1026], &mut buffer)?, Some(1034));
+    for len in [0, 1, 7, 8, 1033, 1035] {
+        assert_eq!(Hci::receive(&mut buffer[..len]), Err(Fault::Size));
+    }
+    assert_eq!(Hci::receive(&mut buffer[..1034])?, [4; 1026]);
+    buffer[3] = 1;
+    assert_eq!(Hci::receive(&mut buffer[..1034]), Err(Fault::Size));
+    Ok(())
+}

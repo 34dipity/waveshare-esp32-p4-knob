@@ -192,3 +192,15 @@ impl Session {
         self.sent = self.sent.wrapping_add(1);
     }
 }
+
+#[derive(Default)]
+pub struct Hci;
+impl Hci {
+    pub fn receive(_bytes: &mut [u8]) -> Result<&mut [u8], Fault> {
+        Err(Fault::Size)
+    }
+    pub fn encode(&mut self, _hci: &[u8], _buffer: &mut [u8]) -> Result<Option<usize>, Fault> {
+        Ok(None)
+    }
+    pub fn grant(&mut self) {}
+}
