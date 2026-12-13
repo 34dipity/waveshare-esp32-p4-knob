@@ -76,11 +76,12 @@ struct Worker {
 }
 impl Worker {
     fn start() -> Result<Self, EspError> {
+        reset()?;
+        let radio = Radio::open()?;
         let mut rx = Dma::new().map_err(status)?;
         let tx = Dma::new().map_err(status)?;
-        reset()?;
-        let link = Transport::start(Radio::open()?, IMAGE, CALIBRATION, rx.bytes(), &mut Host)
-            .map_err(status)?;
+        let link =
+            Transport::start(radio, IMAGE, CALIBRATION, rx.bytes(), &mut Host).map_err(status)?;
         thread::sleep(Duration::from_millis(
             100_000 / u64::from(sys::CONFIG_FREERTOS_HZ),
         ));
