@@ -91,10 +91,39 @@ impl<M: Media> Reader<M> {
     pub const fn new() -> Self {
         Self(None)
     }
-    pub fn check(&mut self, _open: impl FnOnce() -> Result<M, Fault>) -> CardAnswer {
-        CardAnswer::Unformatted
+    pub fn check(&mut self, open: impl FnOnce() -> Result<M, Fault>) -> CardAnswer {
+        if let Some((disk, _)) = &mut self.0
+            && !disk.ready()
+        {
+            self.0 = None;
+        }
+        match self.inspect(open) {
+            Ok(answer) => answer,
+            Err(fault) => {
+                self.0 = None;
+                match fault {
+                    Fault::Silent => CardAnswer::Silent,
+                    Fault::Unformatted => CardAnswer::Unformatted,
+                }
+            }
+        }
     }
+
+    fn inspect(&mut self, open: impl FnOnce() -> Result<M, Fault>) -> Result<CardAnswer, Fault> {
+        if self.0.is_none() {
+            let mut disk = open()?;
+            let volume = Volume::mount(&mut disk)?;
+            self.0 = Some((disk, volume));
+        }
+        let (disk, volume) = self.0.as_mut().ok_or(Fault::Silent)?;
+        Ok(CardAnswer::Ready {
+            size: u64::from(disk.sectors()) * 512,
+            free: volume.free(disk)?,
+        })
+    }
+
     pub fn root_entries(&mut self) -> Result<u64, Fault> {
-        Err(Fault::Unformatted)
+        let (disk, volume) = self.0.as_mut().ok_or(Fault::Silent)?;
+        volume.root_entries(disk)
     }
 }
