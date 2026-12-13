@@ -73,10 +73,11 @@ impl Forward {
     }
 
     pub const fn at(&mut self, reading: Micros) -> Micros {
-        if reading.0 < self.reading.0 {
-            self.ahead_us = self.ahead_us.saturating_add(self.reading.0 - reading.0);
-        } else if reading.0 - self.reading.0 > Self::REPAIR_JUMP_US {
-            self.ahead_us = self.ahead_us.saturating_sub(reading.0 - self.reading.0);
+        let elapsed = reading.0.saturating_sub(self.reading.0);
+        let rollback = self.reading.0.saturating_sub(reading.0);
+        self.ahead_us = self.ahead_us.saturating_add(rollback);
+        if elapsed > Self::REPAIR_JUMP_US {
+            self.ahead_us = self.ahead_us.saturating_sub(elapsed);
         }
         self.reading = reading;
         Micros(reading.0.saturating_add(self.ahead_us))
