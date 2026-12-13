@@ -433,3 +433,26 @@ fn indirect_foreign_functions_need_records_for_their_adapters() {
     let values = "fn handler(status: sys::esp_err_t) { let _error = sys::ESP_FAIL; let _mode = sys::gpio_mode_t_GPIO_MODE_OUTPUT; }";
     assert!(check(&sources(&[("firmware/src/io.rs", values)]), RECORD).is_ok());
 }
+
+#[test]
+fn imports_must_keep_raw_calls_visible_to_the_registry() {
+    let path = "firmware/src/ffi/usb.rs";
+    for code in [
+        "use esp_idf_svc::sys as raw; fn init() { raw::unlisted(); }",
+        "use esp_idf_sys as raw; fn init() { raw::unlisted(); }",
+        "use esp_idf_svc::{sys::{self as raw}}; fn init() { raw::unlisted(); }",
+        "use esp_idf_svc::sys::*; fn init() { unlisted(); }",
+        "use esp_idf_svc::sys::{esp, unlisted}; fn init() { unlisted(); }",
+        "fn init() { use esp_idf_sys::{unlisted as call}; call(); }",
+        "extern crate esp_idf_sys as raw; fn init() { raw::unlisted(); }",
+    ] {
+        let source = format!("{USB}\n{code}");
+        assert!(
+            check(&sources(&[(path, &source)]), RECORD).is_err(),
+            "{code}"
+        );
+    }
+    let valid =
+        format!("{USB}\nuse esp_idf_svc::sys::{{ESP_FAIL, EspError, ESP_ERR_INVALID_ARG}};");
+    assert!(check(&sources(&[(path, &valid)]), RECORD).is_ok());
+}
