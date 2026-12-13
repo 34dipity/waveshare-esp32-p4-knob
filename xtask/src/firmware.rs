@@ -402,6 +402,8 @@ pub fn forbidden_symbol<'a>(
         "knob_usb_",
         "dcd_",
         "knob_guard_",
+        "gdbstub",
+        "esp_gdbstub_",
         "esp_mqtt_",
         "mqtt_",
         "mqtt5_",
