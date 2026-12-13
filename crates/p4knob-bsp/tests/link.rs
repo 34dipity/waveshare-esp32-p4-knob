@@ -310,8 +310,8 @@ fn a_chunk_passes_for_its_program_and_drops_after_that_program_left() {
     assert_eq!(Chunk::sort(4, 4, 4), Chunk::Current);
     assert_eq!(
         Chunk::sort(4, 4, 5),
-        Chunk::Current,
-        "a chunk of the held program that arrived before its departure"
+        Chunk::Stale,
+        "a departure invalidates unread bytes even before the reader sees the loss"
     );
     assert_eq!(
         Chunk::sort(4, 5, 5),
@@ -333,6 +333,7 @@ fn a_chunk_passes_for_its_program_and_drops_after_that_program_left() {
         Chunk::Later,
         "the count may wrap"
     );
+    assert_eq!(Chunk::sort(u32::MAX, u32::MAX, 0), Chunk::Stale);
 }
 
 #[test]
