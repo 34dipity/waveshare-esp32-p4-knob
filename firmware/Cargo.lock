@@ -429,6 +429,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "device-sockets"
+version = "0.1.0"
+dependencies = [
+ "device-core",
+]
+
+[[package]]
 name = "device-ui"
 version = "0.1.0"
 dependencies = [
@@ -1235,6 +1242,7 @@ dependencies = [
  "critical-section",
  "device-core",
  "device-runtime",
+ "device-sockets",
  "device-ui",
  "embassy-futures",
  "embassy-sync 0.8.0",

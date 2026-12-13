@@ -207,7 +207,7 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
             }),
             radio,
             wifi,
-            network_time: SntpTime,
+            network_time: SntpTime::new(),
             console: StdioConsole::start(),
             broker: EspBroker::start(ble::chip_address().unwrap_or_else(|error| {
                 log::warn!(

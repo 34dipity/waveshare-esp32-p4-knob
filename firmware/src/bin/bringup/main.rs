@@ -202,7 +202,7 @@ impl<A: AudioStream> Bench<A> {
             Command::WifiJoin { network, password } => {
                 self.wireless.join(network, password.reveal())
             }
-            Command::SntpSync => Services::time(),
+            Command::SntpSync => self.services.time(),
             Command::Broker(address) => self.services.broker(address.reveal()),
             Command::BluetoothScan => self.wireless.bluetooth_scan(),
             Command::LowEnergyHid => self.wireless.low_energy_hid(),
