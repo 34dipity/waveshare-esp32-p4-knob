@@ -12,8 +12,25 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/card.rs"
-reason = "The card component reads the card slot through C alone."
-functions = ["knob_card_check"]
+reason = "The controller shares the supply and both slots through the low-level storage driver."
+functions = [
+  "sd_pwr_ctrl_new_on_chip_ldo",
+  "sdmmc_host_init",
+  "sdmmc_host_init_slot",
+  "sdmmc_host_deinit_slot",
+  "sdmmc_host_deinit",
+  "sd_pwr_ctrl_del_on_chip_ldo",
+  "sdmmc_card_init",
+  "sdmmc_get_status",
+  "sdmmc_read_sectors",
+  "heap_caps_calloc",
+  "heap_caps_free",
+  "sdmmc_io_wait_int",
+  "sdmmc_send_cmd_go_idle_state",
+  "sdmmc_io_write_byte",
+  "sdmmc_io_read_byte",
+  "sdmmc_io_rw_extended",
+]
 
 [[module]]
 path = "firmware/src/ffi/chip.rs"
