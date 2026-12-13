@@ -440,26 +440,27 @@ fn pending_serial_input_belongs_to_the_program_that_sent_it() {
                 .into(),
                 answers: &mut answers,
             };
-            let bus = std::cell::RefCell::new(Usb::default());
+            let bus = std::cell::Cell::new(Usb::default());
             let mut change = |event| {
-                let mut bus = bus.borrow_mut();
-                if event == Change::Line(true) && !bus.serial_open() {
+                let mut state = bus.take();
+                if event == Change::Line(true) && !state.serial_open() {
                     io.push_read(
                         2,
-                        if bus.departures() == 0 {
+                        if state.departures() == 0 {
                             b"first"
                         } else {
                             b"fresh"
                         },
                     );
                 }
-                bus.event(event);
+                state.event(event);
+                bus.set(state);
             };
             let mut buffers = Buffers::new(&mut change);
             let mut composite = build(host, &mut buffers);
             let mut run = std::pin::pin!(composite.device.run());
             assert!(embassy_futures::poll_once(run.as_mut()).is_pending());
-            let mut bus = bus.borrow_mut();
+            let mut bus = bus.take();
             assert!(bus.serial_open());
             composite.interfaces.service(&mut bus, true);
             let expected = if reconnect { b"fresh" } else { b"first" };
