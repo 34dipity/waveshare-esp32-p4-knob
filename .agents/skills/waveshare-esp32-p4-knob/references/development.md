@@ -993,11 +993,12 @@ A container started without that variable compares nothing and says so.
 A failed command writes the receipt of a failure, so an earlier pass over the same digests stops holding, and a run that stops early writes nothing.
 A suite covers each package that its commands build, with the path dependencies in every dependency table of each package.
 A package brings its manifest, its build script `build.rs`, and the Rust files under its `src` directory.
-The proofs, the mutations, and the interpreter build the core, and the fuzz suite builds the fuzz package with the core and the host link crate that its manifest names.
-The mutation suite and the campaign add every Rust file under `crates/device-core/tests`, because every test of the core judges each mutant.
-The interpreter adds the core test of each name in the inventory, and the fuzz suite adds the file of each target in the inventory.
-A suite adds the lockfile of its workspace once one of its packages takes a dependency without a path.
-The fuzz suite covers `fuzz/Cargo.lock` for that reason, and the core suites cover no lockfile.
+The proof and interpreter commands select packages by name, with `device-core` as the default.
+The mutation suite and the campaign cover the source and test trees of all five packages.
+The interpreter adds each selected test and its nested modules.
+The fuzz suite builds the fuzz package and adds the file of each target.
+Each suite covers workspace build settings, files embedded with literal paths, and the workspace lockfile for external dependencies.
+The fuzz workspace uses `fuzz/Cargo.lock`.
 The digest takes the paths in byte order.
 For each path it takes the length of the path, the path, the length of the file, and the bytes of the file.
 Each length takes eight little-endian bytes.
@@ -1007,17 +1008,20 @@ It refuses a missing receipt, a receipt without a pass, and a receipt whose inve
 It also refuses a receipt of another suite, other tool versions, and another count of containers than the inventory gives the suite.
 The fast gate doesn't run it, so an edit of a covered file leaves `mise x -- just check` green and the receipt stale.
 The hosted check workflow runs it after the fast gate, so a pull request with a stale receipt fails there.
-The mutation suite tests the mutants on the core lines that changed since `mutation_base`, which names the commit of the last campaign.
-Before its one container, the runner refuses untracked core sources and writes `git diff` from that commit to `target/mutants/base.diff`.
-cargo-mutants takes that file with `--in-diff`, so an empty diff tests nothing, and an edit of tests alone selects no mutant.
+The mutation suite tests changed lines since `mutation_base` in the core, board, runtime, socket, and host packages.
+It also tests each complete source file in `transition_files` for input, connection, and update transitions.
+The runner rejects untracked mutation sources.
+It writes the changed lines and the full transition files to `target/mutants/base.diff`.
+The 16 shards use `--in-diff`, so a change to a test still exercises the transitions.
+A timeout leaves the result open.
 `mise x -- just campaign` tests every mutant of the mutation files in the shards that the inventory names, and each shard keeps its outcomes under `target/mutants`.
-It refuses a tree whose core package, lockfile, or inventory differs from `HEAD`, and its receipt names that commit.
+The campaign checks that the inventory and covered files match `HEAD` and records the commit.
 `mise x -- just check-assurance` accepts a campaign receipt whose commit equals `mutation_base` and lies in the history of the checkout.
 It also compares the receipt with the SHA-256 of the inventory at that commit and with the tool versions of the present inventory.
 After a campaign passes, `mutation_base` takes its commit, and the other four suites run again over the new inventory.
 A campaign runs on `main` after a merge, because a squash merge leaves the commits of a branch outside the history of `main`.
 The [hosted check decision record](../../../../docs/adr/run-the-fast-gate-on-hosted-runners-and-the-heavy-suites-on-local-machines.md) states which checks run on hosted runners.
-The [mutation decision record](../../../../docs/adr/mutate-the-core-lines-that-changed-since-the-last-full-campaign.md) states why a diff selects the mutants of a change.
+The [mutation decision record](../../../../docs/adr/mutate-device-transitions-across-packages.md) explains the scope and the split by package.
 Each mutation run copies the checkout without its ignored files, because a copy with the build trees took nine minutes of each shard.
 An exact harness name takes the path of the proof module.
 Each fuzz run starts from an empty corpus under `/tmp` in its container, so its run count and seed bound it.
@@ -1026,11 +1030,12 @@ The profile target also applies its input as edits to the body of the built-in d
 Raw bytes reached no accepted profile within the run count, so its round trip check never ran without those edits.
 Under the interpreter, the rotation walk of the settings tests visits every seventh coordinate and the last one.
 The whole walk takes the interpreter more than twelve minutes, and the native test still visits every pixel.
-The proofs live in `crates/device-core/src/proofs.rs` under the `kani` configuration, so the normal build never compiles them.
+The proof modules in `device-core` and `p4knob-bsp` compile under the `kani` configuration.
+The harnesses exercise clock rollback, stale input, slot release, and image activation with explicit loop bounds.
 The fuzz targets live in the `fuzz` workspace, whose lockfile the dependency check covers.
-The fast gate rejects a harness, a fuzz target, or a mutation file that the inventory and the checkout don't both name, and a missing core test.
-The mutation files name every source file of the core except the proof module, so a new source file of the core enters the inventory before the gate passes.
-A new source file enters the next diff once Git tracks it.
+The fast gate compares the inventory with the proof harnesses, fuzz targets, mutation files, and selected interpreter tests.
+Each mutation package includes every Rust source file under `src` except its proof module.
+Git must track a source file before it enters the mutation diff.
 A temporary mutation outside cargo-mutants restores its file afterward.
 A comparison with the index or with a hash taken before the change confirms the restore.
 
