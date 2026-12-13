@@ -7,7 +7,7 @@ use device_core::{
     },
     hid::Report,
     host::{DialEvent, HostGauges},
-    link::Transport,
+    link::{Generation, Transport},
     mqtt::{ClientPhase, EventType},
     power::Battery,
     settings::{Haptics, RadioHost, Settings, Sound},
@@ -30,7 +30,7 @@ pub enum HostAsk {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Outgoing {
-    pub link_changes: u32,
+    pub link_changes: Generation,
     pub report: Report,
 }
 

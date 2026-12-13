@@ -25,7 +25,7 @@ use device_core::{
     },
     hid::RELEASES,
     host::HostGauges,
-    link::{Transport, carrier, handover},
+    link::{Generation, Transport, carrier, handover},
     mqtt::ClientPhase,
     power::Battery,
     profile,
@@ -233,7 +233,7 @@ async fn app_task(
     let mut sound = settings.sound();
     let mut app = App::new(TUNING, slots.first().home(), settings).with_radios(radios);
     let mut radio_host = settings.radio_host();
-    let mut link_changes = 0_u32;
+    let mut link_changes = Generation::default();
     let mut active = 0;
     let mut volume = None;
     let mut report = BusReport {
@@ -372,7 +372,7 @@ async fn app_task(
             }
         };
         if matches!(event, Event::LinkUp | Event::LinkDown) {
-            link_changes = link_changes.wrapping_add(1);
+            link_changes.change();
         }
         let profile = slots.get(active).unwrap_or(slots.first());
         let sent = {
@@ -496,7 +496,7 @@ async fn hid_task(
     mut radio: impl HidIo + BluetoothIo,
     mut host: RadioHost,
 ) -> Infallible {
-    let mut link_changes = 0_u32;
+    let mut link_changes = Generation::default();
     let mut usb_held = false;
     let mut radio_held = false;
     let mut carrying = None;
@@ -522,10 +522,7 @@ async fn hid_task(
                 None
             }
             Either::First(Either4::Third(outgoing)) => {
-                if outgoing.link_changes != link_changes {
-                    continue;
-                }
-                let sent = match carrying {
+                let sent = match link_changes.route(outgoing.link_changes, carrying) {
                     Some(Transport::Usb) => usb.send(outgoing.report).await,
                     Some(Transport::Radio) => radio.send(outgoing.report).await,
                     None => continue,
@@ -566,7 +563,7 @@ async fn hid_task(
         }
         system.carrier.set(next);
         if carrying.is_some() {
-            link_changes = link_changes.wrapping_add(1);
+            link_changes.change();
             system.events.send(Event::LinkDown).await;
         }
         let released = handover(carrying, usb_held, radio_held);
@@ -582,7 +579,7 @@ async fn hid_task(
         }
         carrying = next;
         if carrying.is_some() {
-            link_changes = link_changes.wrapping_add(1);
+            link_changes.change();
             system.events.send(Event::LinkUp).await;
         }
     }
