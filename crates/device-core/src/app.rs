@@ -1432,6 +1432,11 @@ impl App {
     }
 
     #[must_use]
+    pub fn holdings_event(self, observed: Holdings) -> Option<Event> {
+        Some(Event::Holdings(observed))
+    }
+
+    #[must_use]
     pub const fn holdings(self) -> Holdings {
         self.holdings
     }

@@ -1730,6 +1730,24 @@ const HELD: Holdings = Holdings {
 };
 
 #[test]
+fn holdings_changes_request_one_event_and_then_let_the_loop_wait() {
+    let states = [
+        Holdings { gauges: false, credentials: false },
+        Holdings { gauges: true, credentials: false },
+        Holdings { gauges: false, credentials: true },
+        HELD,
+    ];
+    let mut bench = Bench::new();
+    for current in states {
+        bench.dispatch(Event::Holdings(current));
+        assert_eq!(bench.app.holdings(), current);
+        for observed in states {
+            assert_eq!(bench.app.holdings_event(observed), (current != observed).then_some(Event::Holdings(observed)));
+        }
+    }
+}
+
+#[test]
 fn the_tool_list_ends_at_the_alarm_until_a_host_gives_gauges() {
     let mut bench = Bench::new();
     bench.open_tool(Tool::Alarm);
