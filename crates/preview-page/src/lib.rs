@@ -21,7 +21,7 @@ impl Location {
     #[must_use]
     pub fn point(&self) -> Option<Position> {
         let screen = -RADIUS..RADIUS;
-        (screen.contains(&self.x) && screen.contains(&self.y)).then(|| Position {
+        (screen.contains(&self.x) && screen.contains(&self.y)).then_some(Position {
             x: (self.x + RADIUS) as u16,
             y: (self.y + RADIUS) as u16,
         })
@@ -222,8 +222,7 @@ impl Outbox {
 }
 
 #[cfg(target_arch = "wasm32")]
-#[wasm_bindgen::prelude::wasm_bindgen(start)]
-pub fn start() {}
+mod dom;
 
 pub struct Update {
     pub lines: Vec<String>,
