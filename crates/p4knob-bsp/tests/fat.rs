@@ -415,3 +415,19 @@ fn adjacent_twelve_bit_entries_have_distinct_halves_of_a_byte() -> Result<(), Fa
     }
     Ok(())
 }
+
+#[test]
+fn a_fixed_root_stops_at_the_entry_limit_in_the_last_sector() -> Result<(), Fault> {
+    let mut disk = Card::volume(16, 0, 4094);
+    let boot = disk.sector(0);
+    boot[17] = 17;
+    boot[19..21].copy_from_slice(&8207u16.to_le_bytes());
+    for index in [17, 18] {
+        for record in disk.sector(index).as_chunks_mut::<32>().0 {
+            record[0] = 65;
+        }
+    }
+    assert_eq!(Volume::mount(&mut disk)?.root_entries(&mut disk)?, 17);
+    assert_eq!(disk.reads, [0, 17, 18]);
+    Ok(())
+}
