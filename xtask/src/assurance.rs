@@ -297,22 +297,49 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
     }
 }
 
+fn kani(path: &syn::Path, name: &str) -> bool {
+    path.segments
+        .iter()
+        .map(|part| part.ident.to_string())
+        .eq(["kani", name])
+}
+
+#[derive(Default)]
+struct Reachability(bool);
+
+impl<'ast> syn::visit::Visit<'ast> for Reachability {
+    fn visit_macro(&mut self, call: &'ast syn::Macro) {
+        self.0 |= kani(&call.path, "cover");
+    }
+}
+
 #[must_use]
 pub fn harnesses(text: &str) -> Vec<String> {
+    use syn::visit::Visit;
     let mut names = Vec::new();
-    let mut proof = false;
-    for line in text.lines().map(str::trim) {
-        if line == "#[kani::proof]" {
-            proof = true;
-        } else if proof && !line.starts_with("#[") {
-            if let Some(name) = line
-                .strip_prefix("fn ")
-                .and_then(|rest| rest.split('(').next())
-            {
-                names.push(name.to_owned());
-            }
-            proof = false;
+    let Ok(file) = syn::parse_file(text) else {
+        return names;
+    };
+    for item in file.items {
+        let syn::Item::Fn(function) = item else {
+            continue;
+        };
+        if !function.attrs.iter().any(|attr| kani(attr.path(), "proof")) {
+            continue;
         }
+        let bounded = function.attrs.iter().any(|attr| {
+            kani(attr.path(), "unwind")
+                && attr
+                    .parse_args::<syn::LitInt>()
+                    .and_then(|bound| bound.base10_parse::<u32>())
+                    .is_ok_and(|n| n > 0)
+        });
+        let mut coverage = Reachability::default();
+        coverage.visit_block(&function.block);
+        if !bounded || !coverage.0 {
+            return Vec::new();
+        }
+        names.push(function.sig.ident.to_string());
     }
     names
 }

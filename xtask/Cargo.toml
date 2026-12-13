@@ -32,6 +32,7 @@ flate2 = "=1.1.11"
 png = "=0.18.1"
 sha2 = "=0.10.9"
 svgtypes = "=0.16.2"
+syn = { version = "=3.0.10", features = ["full", "visit"] }
 tar = { version = "=0.4.46", default-features = false }
 serde_json = "=1.0.157"
 toml = "=0.9.12"
