@@ -895,6 +895,7 @@ fn a_receipt_reads_back_as_written_and_refuses_each_malformed_field() -> Checked
         commit: None,
     };
     let written = receipt.text();
+    assert!(written.starts_with("version = "));
     assert_eq!(parse(&written), Ok(receipt.clone()));
     let failed = Receipt {
         outcome: Outcome::Fail,
