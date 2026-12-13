@@ -706,6 +706,8 @@ They reject a stream that never started, ahead of a future over its bound.
 The haptics tests reject a drive with other input levels than the hardware reference states.
 The pin tests reject an output wire without a first level, a first level other than the inactive or reset level, and a first level for an input.
 The binding gate rejects an output pin that the firmware builds outside the output helper.
+A pin check once missed the direct call to `gpio_config` because it matched driver constructors by line.
+The gate now checks Rust tokens for direct pin setup and split calls to the output builders.
 It also rejects a bus driver whose first pin argument binds no data wire or whose second one binds no clock wire.
 It rejects an output builder of the stream driver with another order than the bit clock, the data out, the master clock, and the word select.
 It rejects a pair builder with another order than the bit clock, the data in, the data out, the master clock, and the word select.
