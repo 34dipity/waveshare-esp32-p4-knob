@@ -199,3 +199,14 @@ impl Moves {
         self.0 = None;
     }
 }
+
+#[derive(Default)]
+pub struct Outbox;
+impl Outbox {
+    pub fn submit(&mut self, line: String) -> Option<String> {
+        Some(line)
+    }
+    pub fn finish(&mut self) -> Option<String> {
+        None
+    }
+}

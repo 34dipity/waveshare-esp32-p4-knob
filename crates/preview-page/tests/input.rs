@@ -136,3 +136,21 @@ fn a_captured_pointer_can_cross_the_square_corners_and_leave_the_ring() {
     assert_eq!(at(280.0, -20.0).map(|p| p.angle()), Some(-90.0));
     assert!(at(f64::NAN, 0.0).is_none());
 }
+
+#[test]
+fn a_lift_and_a_second_contact_wait_for_the_first_reply() {
+    use preview_page::Outbox;
+    let mut lines = Outbox::default();
+    assert_eq!(
+        lines.submit("touch 2 5".into()).as_deref(),
+        Some("touch 2 5")
+    );
+    assert_eq!(lines.submit("lift".into()), None);
+    assert_eq!(lines.submit("touch 3 5".into()), None);
+    assert_eq!(lines.finish().as_deref(), Some("lift"));
+    assert_eq!(lines.submit("turn cw".into()), None);
+    assert_eq!(lines.finish().as_deref(), Some("touch 3 5"));
+    assert_eq!(lines.finish().as_deref(), Some("turn cw"));
+    assert_eq!(lines.finish(), None);
+    assert_eq!(lines.submit("lift".into()).as_deref(), Some("lift"));
+}
