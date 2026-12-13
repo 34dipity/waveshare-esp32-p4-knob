@@ -179,6 +179,12 @@ struct Counters {
     gauges: HostGauges,
 }
 
+impl Counters {
+    fn changed(&self, prior: &Self, _view: View) -> bool {
+        self != prior
+    }
+}
+
 fn scene(
     carrier: Option<Transport>,
     app: &App,
@@ -633,5 +639,55 @@ mod tests {
             assert!(system.events.try_receive().is_err());
             assert_eq!(clock.next.get(), Micros(now + step));
         }
+    }
+
+    #[test]
+    fn a_counter_refreshes_its_visible_sheet_once() -> Result<(), &'static str> {
+        let start = Counters {
+            usb: UsbCounters::UNREAD,
+            link: LinkCounters::START,
+            audio: AudioCounters::START,
+            microphones: MicrophoneReading::START,
+            program: ProgramReading::UNREAD,
+            wifi: WifiReading::START,
+            broker: ClientPhase::Unset,
+            gauges: HostGauges::Unset,
+        };
+        let mut usb = start;
+        usb.usb.ready = true;
+        let mut link = start;
+        link.link.frames = 1;
+        let mut audio = start;
+        audio.audio.sounds = 1;
+        let mut microphones = start;
+        microphones.microphones = microphones.microphones.with_peaks([1, 2]);
+        let mut program = start;
+        program.program.lost = 1;
+        let mut wifi = start;
+        wifi.wifi.time = device_core::diagnostics::TimeSync::Synced;
+        let mut broker = start;
+        broker.broker = ClientPhase::Connected;
+        let mut gauges = start;
+        gauges.gauges =
+            HostGauges::Live(device_core::host::Gauges::new(&[]).ok_or("missing gauges")?);
+        for (sample, expected) in [
+            (usb, Sheet::Usb),
+            (link, Sheet::Link),
+            (audio, Sheet::Audio),
+            (microphones, Sheet::Microphones),
+            (program, Sheet::Program),
+            (wifi, Sheet::Wifi),
+            (broker, Sheet::Wifi),
+            (gauges, Sheet::Gauges),
+        ] {
+            assert!(!sample.changed(&start, View::Layer(0)));
+            for sheet in Sheet::ALL {
+                let view = View::Sheet(sheet);
+                assert_eq!(sample.changed(&start, view), sheet == expected);
+                assert_eq!(start.changed(&sample, view), sheet == expected);
+                assert!(!sample.changed(&sample, view));
+            }
+        }
+        Ok(())
     }
 }
