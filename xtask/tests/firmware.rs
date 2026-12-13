@@ -590,3 +590,22 @@ fn the_build_of_the_framework_names_its_output_directory_in_the_messages_of_carg
         assert_eq!(framework_output(&line).as_deref(), None, "{line}");
     }
 }
+
+#[test]
+fn the_link_rejects_native_usb_classes_and_the_retired_device_task() {
+    for entry in [
+        "tusb_init",
+        "tud_hid_n_report",
+        "cdcd_init",
+        "midid_init",
+        "hidd_open",
+        "knob_usb_start",
+        "dcd_edpt_xfer",
+    ] {
+        assert_eq!(forbidden_symbol(["usb_new_phy", entry], &[]), Some(entry));
+    }
+    assert_eq!(
+        forbidden_symbol(["usb_new_phy", "esp_intr_alloc"], &[]),
+        None
+    );
+}
