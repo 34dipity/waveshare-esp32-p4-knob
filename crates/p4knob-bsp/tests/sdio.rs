@@ -345,3 +345,29 @@ fn a_packet_can_fill_the_entire_transfer_window() -> Result<(), Fault> {
     );
     Ok(())
 }
+
+#[test]
+fn receiving_bluetooth_data_does_not_grant_send_credit() -> Result<(), Fault> {
+    let mut trace = Trace {
+        registers: vec![(0x50, 0), (0x54, 1 << 25), (0x70, 1)],
+        ..Default::default()
+    };
+    let mut link = Link::open(Slot(&mut trace))?;
+    assert_eq!(
+        link.interrupts()?,
+        Interrupts {
+            wifi: false,
+            bluetooth: true,
+            credit: false
+        }
+    );
+    drop(link);
+    assert_eq!(
+        &trace.steps[21..],
+        &[
+            Step::Read(Function::Wifi, 0x50, 4, false),
+            Step::Read(Function::Wifi, 0x54, 4, false)
+        ]
+    );
+    Ok(())
+}
