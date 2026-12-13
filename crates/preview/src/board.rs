@@ -2932,6 +2932,9 @@ impl<'a> Bench<'a> {
                 self.panel.push(step);
             }
             for frame in self.wires.frames.try_iter() {
+                if self.frames.len() >= self.frame_limit {
+                    return Err(stuck("the panel exceeded the pending frame limit"));
+                }
                 self.outputs.push(Output::Frame { at: now });
                 self.frames.push(frame);
             }
