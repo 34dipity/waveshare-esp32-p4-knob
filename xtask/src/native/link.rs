@@ -160,7 +160,14 @@ pub fn check<'a>(
 }
 
 pub fn files<'a>(symbols: impl Iterator<Item = (object::SymbolKind, &'a str)>) -> Vec<&'a str> {
-    symbols
-        .filter_map(|(kind, name)| (kind == object::SymbolKind::File).then_some(name))
-        .collect()
+    use object::SymbolKind::{File, Unknown};
+    let mut files = Vec::new();
+    let mut symbols = symbols.peekable();
+    while let Some((kind, name)) = symbols.next() {
+        if kind == File && !(name.is_empty() && symbols.peek() == Some(&(Unknown, "_rtc_code_end")))
+        {
+            files.push(name);
+        }
+    }
+    files
 }

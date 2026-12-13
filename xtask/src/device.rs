@@ -364,12 +364,12 @@ fn merged(
     let executable = release.join(binary);
     let bytes = fs::read(&executable).map_err(|error| at(&executable, error))?;
     let object = object::File::parse(bytes.as_slice()).map_err(|error| at(&executable, error))?;
-    let names = object
+    let entries = object
         .symbols()
-        .filter(|symbol| symbol.kind() == object::SymbolKind::File)
-        .map(|symbol| symbol.name())
+        .map(|symbol| symbol.name().map(|name| (symbol.kind(), name)))
         .collect::<Result<Vec<_>, _>>()
         .map_err(|error| at(&executable, error))?;
+    let names = xtask::native::link::files(entries.into_iter());
     xtask::native::link::check(&built.compiled, names.into_iter())
         .map_err(|error| at(&executable, error))?;
     save_image(&release, binary, flash, Some(&built.framework), output)?;
