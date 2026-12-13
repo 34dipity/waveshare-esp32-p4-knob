@@ -270,19 +270,22 @@ It also fails unless the 100 ms timer fires within 100 ms of its deadline.
 It also requires the framework's report map parser to find the keyboard input and output, consumer control, and pointer reports of the shared report descriptor.
 It requires the display link to take the board's reference clock source, because the framework stops the program on a source that the chip revision lacks.
 It requires an outcome of the start of the coprocessor and records it on its result line, and a start that stops the program fails the run.
-The emulated chip holds no coprocessor, so its start fails with `ESP_ERR_TIMEOUT` after about 26 seconds, as the [toolchain record](../../../../docs/verification/toolchain-spike.md#coprocessor-start-without-a-coprocessor) states.
+The emulated chip has no coprocessor, so each start reaches `ESP_ERR_TIMEOUT` after about 26 seconds.
+The [toolchain record](../../../../docs/verification/toolchain-spike.md#coprocessor-start-without-a-coprocessor) describes the first measurement.
 The probe starts the coprocessor twice, and a retry after a failed start has to meet the outcome of the first.
 That rule refused the publisher's component, whose failed start kept regulator channel 4, so its retry failed at once with `ESP_FAIL`.
-The vendored component now hands the channel and the bus host back, and both starts meet `ESP_ERR_TIMEOUT`.
-An independent review found that a bus start of the component that failed after it allocated its static host kept that host.
-Each later start would then have failed with `ESP_ERR_INVALID_STATE` until a restart, while the radio and Wi-Fi adapters kept retrying.
-The violated contract was the promise of the link adapter that a failed start leaves the next call to start again.
-The emulated chip fails each start before the bus start of the component, so the probe never reached that path, and no device has reached it either.
+The Rust worker releases its slot and transfer buffers on failure.
+The caller waits for the failed worker to exit before a new attempt.
+The host tests cover failures after the bus opens because the emulated chip never reaches the transfer stage.
 The probe checks the card slot between the two starts and once more after the second, and each check has to report its answer.
 A check after a failed second start has to meet the answer of the check before it.
 The card check between the starts kept channel 4 for the card, so the second start failed at its claim with `ESP_ERR_INVALID_ARG` and the run failed.
-The shared claim of the supply component let the second start meet `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
-A crash line or a bootloader error fails the run with that line.
+Sharing the supply let the second start reach `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
+A crash, a bootloader error, a task watchdog report, or a radio allocation failure fails the run.
+The [display clock initialization](https://github.com/espressif/esp-idf/blob/v5.5.6/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c) waits for clock lock in steps of 1 ms.
+At 100 Hz, [the conversion to ticks](https://github.com/espressif/esp-idf/blob/v5.5.6/components/freertos/FreeRTOS-Kernel/include/freertos/projdefs.h) rounded each wait down to zero.
+The missing clock kept the second core busy and triggered the watchdog while the other core kept reporting progress.
+The emulator uses 1,000 Hz so the idle task can run during each wait.
 A failed verdict also names how the emulator ended, by its status or by a stop of the probe, and the last five lines of its error stream.
 A stand-in emulator that named the machine and then reported a missing chip image failed the probe with that ending.
 Its fault read `probe never started; the emulator ended with exit status: 1`, followed by the line about the missing image.
@@ -299,8 +302,9 @@ It also fails unless the wait count of the tasks grows from the first statement 
 The read count shows that the timer callback runs, and the wait count shows that the thread polls the tasks.
 The run of the `knob` program carries its serial port over the standard streams of the emulator and types three console lines.
 It also requires the outcome of the first start of the radio and a statement after it whose wait count grew.
-The emulated chip holds no coprocessor, so the radio reported `failed: ESP_ERR_TIMEOUT`, and the tasks kept running after it.
-Stubs of the radio checks failed their tests on an assertion before the run took them.
+The radio worker waits for the slot to respond before it allocates the transfer buffers.
+An earlier allocation exhausted memory before the slot could answer.
+The previous check accepted a repeated failure even when the program never reached the bus.
 It types a join after the first status statement, `wifi status` after the kept reply, and `wifi forget` after the status reply.
 It fails unless the transcript holds the kept reply with the lengths of the typed credentials, a status reply, and the forgotten reply.
 It also fails when a line of the transcript shows the typed passphrase.
