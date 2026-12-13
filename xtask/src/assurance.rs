@@ -48,6 +48,7 @@ pub struct Inventory {
     pub fuzz_seed: u32,
     pub core_harnesses: Vec<String>,
     pub mutation_files: Vec<String>,
+    pub transition_files: Vec<String>,
     pub mutation_shards: u32,
     pub mutation_batches: std::collections::BTreeMap<String, u32>,
     pub mutation_base: String,
@@ -121,6 +122,11 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         fuzz_seed: count_of("fuzz_seed")?,
         core_harnesses: list_of("core_harnesses")?,
         mutation_files: list_of("mutation_files")?,
+        transition_files: if table.contains_key("transition_files") {
+            list_of("transition_files")?
+        } else {
+            Vec::new()
+        },
         mutation_batches: match table.get("mutation_batches") {
             None => std::collections::BTreeMap::new(),
             Some(value) => value
@@ -150,6 +156,13 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         fuzz_targets: list_of("fuzz_targets")?,
         miri_tests: list_of("miri_tests")?,
     };
+    if !list
+        .transition_files
+        .iter()
+        .all(|name| list.mutation_files.contains(name))
+    {
+        return Err(InventoryFault::Value("transition_files"));
+    }
     let packages = list.mutation_packages();
     if !(packages.iter().copied().eq([CORE]) && !table.contains_key("mutation_batches"))
         && (packages.is_empty()
@@ -472,14 +485,23 @@ pub fn proved(report: &str) -> bool {
 impl Inventory {
     #[must_use]
     pub fn mutation_scope(&self) -> (Vec<&str>, Vec<&str>) {
-        (
-            Vec::new(),
-            self.mutation_files.iter().map(String::as_str).collect(),
-        )
+        self.mutation_files
+            .iter()
+            .map(String::as_str)
+            .partition(|file| self.transition_files.iter().any(|name| name == file))
     }
 }
 
 #[must_use]
-pub fn whole_diff(_file: &str, _source: &str) -> String {
-    String::new()
+pub fn whole_diff(file: &str, source: &str) -> String {
+    let mut diff = format!(
+        "--- /dev/null\n+++ b/{file}\n@@ -0,0 +1,{} @@\n",
+        source.lines().count()
+    );
+    for line in source.lines() {
+        diff.push('+');
+        diff.push_str(line);
+        diff.push('\n');
+    }
+    diff
 }

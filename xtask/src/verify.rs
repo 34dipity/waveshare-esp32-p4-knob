@@ -21,8 +21,6 @@ const PACKAGES: [&str; 5] = [
     "host-link",
     "p4knob-bsp",
 ];
-const CORE_SOURCES: &str = "crates/device-core/src";
-const CAMPAIGN_PATHS: [&str; 3] = ["crates/device-core", "Cargo.lock", INVENTORY];
 const FUZZ_TARGETS: &str = "fuzz/fuzz_targets";
 const COVERED_DIGEST: &str = "P4KNOB_COVERED_SHA256";
 const MEMORY: &str = "2048m";
@@ -158,15 +156,7 @@ pub fn bounded(suite: Suite) -> Result<(), TaskError> {
     let receipt = receipts::run(Path::new("."), suite, &image, commit, |index, sources| {
         contained(suite, index, image.as_str(), sources)
     })
-    .map_err(|fault| {
-        let hint = match suite {
-            Suite::Mutations => {
-                "; a diff that one container can't finish within its time limit calls for `mise x -- just campaign` and a new base commit"
-            }
-            Suite::Proofs | Suite::Fuzz | Suite::Miri | Suite::Campaign => "",
-        };
-        TaskError(format!("suite {}: {fault}{hint}", suite.name()))
-    })?;
+    .map_err(|fault| TaskError(format!("suite {}: {fault}", suite.name())))?;
     println!(
         "Suite {} passed in {} containers of {}, and {} records the pass",
         suite.name(),
@@ -228,36 +218,48 @@ fn git_text(arguments: &[&str]) -> Result<String, TaskError> {
 }
 
 fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
-    let untracked = git_text(&[
-        "ls-files",
-        "--others",
-        "--exclude-standard",
-        "--",
-        CORE_SOURCES,
-    ])?;
+    let mut command = vec!["ls-files", "--others", "--exclude-standard", "--"];
+    command.extend(inventory.mutation_files.iter().map(String::as_str));
+    let untracked = git_text(&command)?;
     if !untracked.trim().is_empty() {
         return Err(TaskError(format!(
-            "the diff from the base commit leaves out untracked core sources, so add them to Git or set them aside:\n{}",
+            "add untracked mutation sources before checking changes:\n{}",
             untracked.trim_end()
         )));
     }
-    let output = format!("--output={MUTATION_DIFF}");
-    git(&[
-        "diff",
-        "--no-color",
-        "--no-ext-diff",
-        &output,
-        &inventory.mutation_base,
-        "--",
-        CORE_SOURCES,
-    ])
-    .map_err(TaskError)?;
-    Ok(())
+    let (whole, delta) = inventory.mutation_scope();
+    let mut diff = String::new();
+    if !delta.is_empty() {
+        let mut words = vec![
+            "diff",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--no-textconv",
+            &inventory.mutation_base,
+            "--",
+        ];
+        words.extend(delta);
+        diff = git_text(&words)?;
+    }
+    for file in whole {
+        let source = fs::read_to_string(file).map_err(|error| at(Path::new(file), error))?;
+        diff.push_str(&assurance::whole_diff(file, &source));
+    }
+    fs::write(MUTATION_DIFF, diff).map_err(|error| at(Path::new(MUTATION_DIFF), error))
 }
 
 fn campaign_commit() -> Result<String, TaskError> {
-    let mut words = Vec::from(["status", "--porcelain", "--untracked-files=all", "--"]);
-    words.extend(CAMPAIGN_PATHS);
+    let files = receipts::covered(Path::new("."), Suite::Campaign, &inventory()?)
+        .map_err(|error| TaskError(error.to_string()))?;
+    let mut words = vec![
+        "status",
+        "--porcelain",
+        "--untracked-files=all",
+        "--",
+        INVENTORY,
+    ];
+    words.extend(files.iter().map(String::as_str));
     let changed = git_text(&words)?;
     if !changed.trim().is_empty() {
         return Err(TaskError(format!(

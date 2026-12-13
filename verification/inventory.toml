@@ -104,6 +104,48 @@ mutation_files = [
   "crates/p4knob-bsp/src/timing.rs",
   "crates/p4knob-bsp/src/usb.rs",
 ]
+
+transition_files = [
+  "crates/device-core/src/app.rs",
+  "crates/device-core/src/input.rs",
+  "crates/device-core/src/input/contact.rs",
+  "crates/device-core/src/input/keys.rs",
+  "crates/device-core/src/input/knob.rs",
+  "crates/device-core/src/input/motion.rs",
+  "crates/device-core/src/input/switch.rs",
+  "crates/device-core/src/input/target.rs",
+  "crates/device-core/src/link.rs",
+  "crates/device-core/src/midi.rs",
+  "crates/device-core/src/mqtt.rs",
+  "crates/device-core/src/pump.rs",
+  "crates/device-core/src/radio.rs",
+  "crates/device-core/src/system.rs",
+  "crates/device-core/src/time.rs",
+  "crates/device-core/src/update.rs",
+  "crates/device-core/src/wifi.rs",
+  "crates/device-runtime/src/broker.rs",
+  "crates/device-runtime/src/network.rs",
+  "crates/device-runtime/src/ports.rs",
+  "crates/device-runtime/src/serial.rs",
+  "crates/device-runtime/src/state.rs",
+  "crates/device-runtime/src/tasks.rs",
+  "crates/device-runtime/src/usb.rs",
+  "crates/device-sockets/src/broker.rs",
+  "crates/device-sockets/src/broker_wire.rs",
+  "crates/device-sockets/src/sntp.rs",
+  "crates/host-link/src/frame.rs",
+  "crates/host-link/src/message.rs",
+  "crates/p4knob-bsp/src/card.rs",
+  "crates/p4knob-bsp/src/contact.rs",
+  "crates/p4knob-bsp/src/coprocessor.rs",
+  "crates/p4knob-bsp/src/guard.rs",
+  "crates/p4knob-bsp/src/link.rs",
+  "crates/p4knob-bsp/src/radio.rs",
+  "crates/p4knob-bsp/src/sampling.rs",
+  "crates/p4knob-bsp/src/sdio.rs",
+  "crates/p4knob-bsp/src/sip.rs",
+  "crates/p4knob-bsp/src/usb.rs",
+]
 mutation_shards = 60
 mutation_base = "176c6a3bb503d3de7e4059316ea3478437e65475"
 
@@ -132,7 +174,7 @@ miri_tests = [
 ]
 
 [mutation_batches]
-device-core = 4
+device-core = 6
 device-runtime = 5
 device-sockets = 1
 host-link = 1
