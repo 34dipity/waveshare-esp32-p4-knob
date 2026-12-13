@@ -169,3 +169,25 @@ fn reconnections_reject_queued_reports() {
     kani::cover!(queued.0 == u32::MAX && target == Some(Transport::Usb));
     kani::cover!(queued.0 == u32::MAX - 1 && target == Some(Transport::Radio));
 }
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn activation_requires_a_verified_current_image() {
+    use crate::update::{PREFIX_BYTES, SLOT_BYTES, Transfer};
+    let transfer: Transfer = kani::any();
+    let length = transfer.length();
+    let written = transfer.taken();
+    let valid = (PREFIX_BYTES as u32..=SLOT_BYTES).contains(&length);
+    assert!(Transfer::open(length).is_ok() == valid);
+    kani::assume(valid && written <= length);
+    let verified: bool = kani::any();
+    let current: bool = kani::any();
+    let eligible = transfer
+        .finish()
+        .is_ok_and(|complete| complete.can_activate(verified, current));
+    assert!(eligible == (written == length && verified && current));
+    kani::cover!(eligible && length == SLOT_BYTES);
+    kani::cover!(!eligible && verified && current && written < length);
+    kani::cover!(!eligible && written == length && !verified && current);
+    kani::cover!(!eligible && written == length && verified && !current);
+}

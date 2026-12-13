@@ -8,6 +8,7 @@ fuzz_runs = 100000
 fuzz_seed = 104
 
 core_harnesses = [
+  "activation_requires_a_verified_current_image",
   "p4knob-bsp::power_stays_on_until_the_last_close",
   "reconnections_reject_queued_reports",
   "one_closure_survives_clock_rollback_without_a_duplicate",

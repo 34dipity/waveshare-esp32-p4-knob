@@ -168,6 +168,7 @@ pub fn check(image: &[u8], chip: Revision) -> Result<App<'_>, ImageFault> {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Transfer {
     length: u32,
     taken: u32,
