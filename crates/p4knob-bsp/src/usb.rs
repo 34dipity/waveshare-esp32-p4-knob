@@ -169,3 +169,29 @@ impl Usb {
         }
     }
 }
+
+pub const SERIAL_CHUNK: usize = 64;
+type Chunk = Vec<u8, SERIAL_CHUNK>;
+
+impl Usb {
+    pub fn line(&mut self, _open: bool) {}
+    pub fn serial_open(&self) -> bool {
+        false
+    }
+    pub fn departures(&self) -> u32 {
+        0
+    }
+    pub fn receive(&mut self, _bytes: &[u8], _epoch: u32) -> bool {
+        false
+    }
+    pub fn read(&mut self) -> Option<Chunk> {
+        None
+    }
+    pub fn write(&mut self, _bytes: &[u8], _epoch: u32) -> bool {
+        false
+    }
+    pub fn outgoing(&self) -> Option<&[u8]> {
+        None
+    }
+    pub fn written(&mut self, _epoch: u32) {}
+}

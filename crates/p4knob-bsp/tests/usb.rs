@@ -382,3 +382,111 @@ fn stale_sets_and_partial_notes_never_cross_a_connection() {
     bus.midi_written(1, 2);
     assert_eq!(bus.midi_packets(), KICK);
 }
+
+fn opened() -> Usb {
+    let mut bus = connected();
+    bus.line(true);
+    assert!(bus.serial_open());
+    bus
+}
+
+#[test]
+fn serial_bytes_reach_the_reader_in_order() {
+    let mut bus = opened();
+    let epoch = bus.departures();
+    let frame = core::array::from_fn::<_, 512, _>(|n| n as u8);
+    assert!(bus.receive(&frame, epoch));
+    for chunk in frame.chunks(64) {
+        assert_eq!(bus.read().as_deref(), Some(chunk));
+    }
+    assert_eq!(bus.read(), None);
+}
+
+#[test]
+fn departure_discards_unread_bytes_from_the_previous_program() {
+    let mut bus = opened();
+    let epoch = bus.departures();
+    assert!(bus.receive(b"half", epoch));
+    bus.line(false);
+    bus.line(false);
+    assert_eq!(bus.departures(), epoch + 1);
+    assert!(!bus.serial_open());
+    bus.line(true);
+    assert!(!bus.receive(b"rest", epoch));
+    assert_eq!(bus.read(), None);
+}
+
+#[test]
+fn a_queued_chunk_cannot_reach_the_bus_after_departure() {
+    let mut bus = opened();
+    assert!(bus.write(b"old", bus.departures()));
+    bus.line(false);
+    bus.line(true);
+    assert!(bus.outgoing().is_none());
+}
+
+#[test]
+fn a_reply_to_the_previous_program_is_refused() {
+    let mut bus = opened();
+    let epoch = bus.departures();
+    bus.line(false);
+    bus.line(true);
+    assert!(!bus.write(b"old", epoch));
+    assert!(bus.outgoing().is_none());
+}
+
+#[test]
+fn a_departure_during_a_write_cannot_consume_the_next_reply() {
+    let mut bus = opened();
+    let epoch = bus.departures();
+    assert!(bus.write(b"old", epoch));
+    assert_eq!(bus.outgoing(), Some(&b"old"[..]));
+    bus.line(false);
+    bus.line(true);
+    assert!(bus.write(b"reply", bus.departures()));
+    bus.written(epoch);
+    assert_eq!(bus.outgoing(), Some(&b"reply"[..]));
+}
+
+#[test]
+fn a_closed_or_full_serial_queue_refuses_a_whole_frame() {
+    let mut bus = connected();
+    assert!(!bus.write(b"no program", bus.departures()));
+    bus.line(true);
+    assert!(!bus.write(&[1; 40 * 64 + 1], bus.departures()));
+    assert!(bus.outgoing().is_none());
+    assert!(bus.write(&[1; 40 * 64], bus.departures()));
+    assert!(!bus.write(&[1], bus.departures()));
+    assert!(bus.receive(&[2; 39 * 64], bus.departures()));
+    assert!(!bus.receive(&[3; 65], bus.departures()));
+    for _ in 0..39 {
+        assert_eq!(bus.read().as_deref(), Some(&[2; 64][..]));
+    }
+    assert!(bus.read().is_none());
+}
+
+#[test]
+fn a_bus_departure_also_ends_the_serial_session() {
+    for event in [Reset, Detached, Suspend, Configured] {
+        let mut bus = opened();
+        let epoch = bus.departures();
+        assert!(bus.receive(b"half", epoch));
+        bus.event(event);
+        assert_eq!(bus.departures(), epoch + 1);
+        assert!(!bus.serial_open());
+        assert_eq!(bus.read(), None);
+    }
+}
+
+#[test]
+fn a_serial_reply_reaches_the_present_program_in_order() {
+    let mut bus = opened();
+    let epoch = bus.departures();
+    let frame = core::array::from_fn::<_, 96, _>(|n| n as u8);
+    assert!(bus.write(&frame, epoch));
+    for part in frame.chunks(64) {
+        assert_eq!(bus.outgoing(), Some(part));
+        bus.written(epoch);
+    }
+    assert!(bus.outgoing().is_none());
+}
