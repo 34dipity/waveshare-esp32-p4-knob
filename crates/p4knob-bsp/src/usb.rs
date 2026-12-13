@@ -26,6 +26,7 @@ pub struct Usb {
     next: u32,
     midi: Deque<Vec<[u8; 4], { Packets::MOST }>, 16>,
     dropped: u32,
+    sent: usize,
     waiting: Deque<Transfer, 16>,
     active: Option<u32>,
     configured: bool,
@@ -48,6 +49,7 @@ impl Usb {
         self.abandon();
         self.dropped = self.dropped.wrapping_add(self.midi.len() as u32);
         self.midi.clear();
+        self.sent = 0;
         // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
@@ -78,13 +80,21 @@ impl Usb {
     }
 
     pub fn midi_packets(&self) -> &[[u8; 4]] {
-        self.midi.front().map_or(&[], |set| set.as_slice())
+        self.midi.front().map_or(&[], |set| &set[self.sent..])
     }
 
     pub fn midi_written(&mut self, downs: u32, sent: usize) {
-        if downs == self.counts.downs && sent == self.midi_packets().len() {
-            self.midi.pop_front();
+        if downs != self.counts.downs || self.midi.is_empty() {
+            return;
         }
+        if sent == 0 && self.sent == 0 {
+            self.dropped = self.dropped.wrapping_add(1);
+        } else if sent < self.midi_packets().len() {
+            self.sent += sent;
+            return;
+        }
+        self.midi.pop_front();
+        self.sent = 0;
     }
 
     pub fn midi_dropped(&self) -> u32 {
