@@ -138,14 +138,14 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
                     line,
                 });
             }
-            Ok((path, source, found))
+            Ok((path, found))
         })
         .collect::<Result<Vec<_>, _>>()?;
     let mut coverage = Coverage {
         modules: 0,
         functions: 0,
     };
-    for (path, source, found) in &parsed {
+    for (path, found) in &parsed {
         if found.first.is_none() {
             continue;
         }
@@ -155,7 +155,7 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
                 "use the registered bindings in {module}"
             )));
         }
-        if !expects_unsafe_code(source) {
+        if !found.expected {
             return Err(ForeignFault::NoExpectation(module));
         }
         let Some(Module {
@@ -213,7 +213,7 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
     if let Some(path) = recorded.keys().copied().find(|path| {
         !parsed
             .iter()
-            .any(|(source_path, _, found)| source_path == path && found.first.is_some())
+            .any(|(source_path, found)| source_path == path && found.first.is_some())
     }) {
         return Err(ForeignFault::StaleModule(path.to_owned()));
     }
@@ -235,6 +235,7 @@ struct Foreign {
     interrupts: BTreeSet<String>,
     invalid_interrupt: bool,
     declaration: bool,
+    expected: bool,
 }
 
 fn hidden_binding(tree: &syn::UseTree, in_sys: bool) -> bool {
@@ -273,20 +274,22 @@ impl Foreign {
     fn read(source: &str) -> Result<Self, ForeignFault> {
         use syn::visit::Visit;
         let mut imports = Imports::default();
-        let file =
-            syn::parse_file(source).map_err(|error| ForeignFault::Syntax(error.to_string()))?;
+        let tokens: proc_macro2::TokenStream = source
+            .parse()
+            .map_err(|error: proc_macro2::LexError| ForeignFault::Syntax(error.to_string()))?;
+        let file = syn::parse2::<syn::File>(tokens.clone())
+            .map_err(|error| ForeignFault::Syntax(error.to_string()))?;
         imports.visit_file(&file);
         if imports.hidden {
             return Err(ForeignFault::Syntax(
                 "use sys:: paths for foreign functions".into(),
             ));
         }
-        let mut found = Self::default();
-        found.visit(
-            source
-                .parse()
-                .map_err(|error: proc_macro2::LexError| ForeignFault::Syntax(error.to_string()))?,
-        );
+        let mut found = Self {
+            expected: expects_unsafe_code(&file),
+            ..Default::default()
+        };
+        found.visit(tokens);
         Ok(found)
     }
 
@@ -380,11 +383,8 @@ impl Foreign {
     }
 }
 
-fn expects_unsafe_code(source: &str) -> bool {
-    let Ok(file) = syn::parse_file(source) else {
-        return false;
-    };
-    file.attrs.into_iter().any(|attribute| {
+fn expects_unsafe_code(file: &syn::File) -> bool {
+    file.attrs.iter().any(|attribute| {
         if !attribute.path().is_ident("expect") {
             return false;
         }
