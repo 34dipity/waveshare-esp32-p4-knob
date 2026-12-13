@@ -313,3 +313,9 @@ impl<S: Read + Write> Worker<S> {
         result
     }
 }
+
+impl<S: Read + Write> Worker<S> {
+    pub fn stop(self, _: Duration) -> io::Result<()> {
+        Ok(())
+    }
+}

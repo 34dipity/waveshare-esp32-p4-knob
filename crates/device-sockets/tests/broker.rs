@@ -348,3 +348,34 @@ fn the_worker_reconnects_after_an_error_and_forgets_the_old_stream() -> io::Resu
     assert_eq!(tries, 3);
     Ok(())
 }
+
+#[test]
+fn a_clean_stop_delivers_offline_once_even_when_the_queue_missed_it() -> io::Result<()> {
+    use device_sockets::broker::Worker;
+    for queued in [false, true] {
+        let mut socket = Socket::default();
+        socket.incoming.extend([0x20, 2, 0, 0, 0x90, 3, 0, 1, 0]);
+        let mut worker = Worker::default();
+        worker.poll(NOW, || Session::open(&mut socket, &CONFIG, "status", NOW))?;
+        for _ in 1..9 {
+            worker.poll(NOW, || unreachable!())?;
+        }
+        worker.publish("availability", b"online", true, true, NOW)?;
+        if queued {
+            worker.publish("availability", b"offline", true, true, NOW)?;
+        }
+        worker.stop(NOW)?;
+        assert_eq!(
+            socket.sent,
+            [
+                broker_wire::connect(&CONFIG),
+                broker_wire::subscribe(1, "status"),
+                broker_wire::publish("availability", b"online", Some(1), true),
+                broker_wire::publish("availability", b"offline", Some(2), true),
+                broker_wire::DISCONNECT.to_vec()
+            ]
+            .concat()
+        );
+    }
+    Ok(())
+}
