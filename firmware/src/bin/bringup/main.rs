@@ -27,11 +27,12 @@ use p4knob_bsp::{
     pins::{
         AUDIO_BIT_CLOCK, AUDIO_DATA_OUT, AUDIO_MASTER_CLOCK, AUDIO_WORD_SELECT, BOOT_KEY,
         BOOT_KEY_PRESSED, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA, PANEL_RESET,
+        RADIO_BOOT_STRAP, RADIO_ENABLE,
     },
     wire,
 };
 use p4knob_firmware::{
-    ffi::{chip::ChipReport, usb::UsbDevice},
+    ffi::{chip::ChipReport, extconn::RadioLink, usb::UsbDevice},
     output::output,
     time,
 };
@@ -67,6 +68,10 @@ struct Bench<A> {
 fn start() -> Result<Bench<impl AudioStream>, EspError> {
     let peripherals = Peripherals::take()?;
     let pins = peripherals.pins;
+    RadioLink::bind(
+        wire!(pins.gpio54, RADIO_ENABLE),
+        wire!(pins.gpio6, RADIO_BOOT_STRAP),
+    )?;
     let bus = I2cDriver::new(
         peripherals.i2c1,
         wire!(pins.gpio7, BUS_DATA),

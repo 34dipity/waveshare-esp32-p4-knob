@@ -69,11 +69,6 @@ functions = [
 ]
 
 [[module]]
-path = "firmware/src/ffi/extconn.rs"
-reason = "The radio worker drives reset."
-functions = ["gpio_config", "gpio_set_level"]
-
-[[module]]
 path = "firmware/src/ffi/guard.rs"
 callbacks = ["p4knob_repair_clock", "stop"]
 interrupts = ["p4knob_repair_clock"]

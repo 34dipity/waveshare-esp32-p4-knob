@@ -1,20 +1,23 @@
-#![expect(
-    unsafe_code,
-    reason = "the radio worker controls reset through the board pins"
-)]
-
 use crate::ffi::{
     card::{Dma, Radio},
     wireless::{self, Host},
 };
+use crate::output::output;
 use core::sync::atomic::{AtomicU8, Ordering};
-use esp_idf_svc::sys::{self, EspError, esp};
+use esp_idf_svc::{
+    hal::gpio::{Output, OutputPin, PinDriver},
+    sys::{self, EspError},
+};
 use p4knob_bsp::{
-    coprocessor::Transport,
-    pins::{RADIO_BOOT_STRAP, RADIO_ENABLE, RADIO_ENABLED},
+    coprocessor::{self, Transport},
+    pins::{RADIO_BOOT_STRAP, RADIO_ENABLE},
     sdio::Fault,
 };
-use std::{sync::mpsc::sync_channel, thread, time::Duration};
+use std::{
+    sync::{OnceLock, mpsc::sync_channel},
+    thread,
+    time::Duration,
+};
 
 const OFF: u8 = 0;
 const STARTING: u8 = 1;
@@ -23,30 +26,28 @@ const IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/radio.bin"));
 const CALIBRATION: &[u8; 144] = include_bytes!(concat!(env!("OUT_DIR"), "/calibration.bin"));
 static STATE: AtomicU8 = AtomicU8::new(OFF);
 
+struct ResetPins {
+    enable: PinDriver<'static, Output>,
+    _strap: PinDriver<'static, Output>,
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "the Bluetooth and Wi-Fi threads can each start the radio"
+)]
+static RESET: OnceLock<std::sync::Mutex<ResetPins>> = OnceLock::new();
+
 fn reset() -> Result<(), EspError> {
-    let strap = RADIO_BOOT_STRAP.pin.number() as sys::gpio_num_t;
-    let enable = RADIO_ENABLE.pin.number() as sys::gpio_num_t;
-    let config = sys::gpio_config_t {
-        pin_bit_mask: (1u64 << strap) | (1u64 << enable),
-        mode: sys::gpio_mode_t_GPIO_MODE_OUTPUT,
-        ..Default::default()
-    };
-    // SAFETY: The starter owns both radio pins and the driver copies the configuration.
-    esp!(unsafe { sys::gpio_config(&config) })?;
-    // SAFETY: The strap is an output and remains low during both resets.
-    esp!(unsafe { sys::gpio_set_level(strap, 0) })?;
-    for attempt in 0..2 {
-        if attempt != 0 {
-            thread::sleep(Duration::from_millis(1000));
-        }
-        for on in [false, true] {
-            let high = RADIO_ENABLED.when(on).is_high();
-            // SAFETY: The starter drives the configured enable output at the board level.
-            esp!(unsafe { sys::gpio_set_level(enable, u32::from(high)) })?;
-            thread::sleep(Duration::from_millis(30));
-        }
-    }
-    Ok(())
+    let mut pins = RESET
+        .get()
+        .ok_or_else(EspError::from_infallible::<{ sys::ESP_ERR_INVALID_STATE }>)?
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    coprocessor::reset(|level, milliseconds| {
+        pins.enable.set_level(level.is_high().into())?;
+        thread::sleep(Duration::from_millis(milliseconds));
+        Ok(())
+    })
 }
 
 fn status(error: Fault) -> EspError {
@@ -83,6 +84,18 @@ impl Worker {
 #[derive(Debug)]
 pub struct RadioLink(());
 impl RadioLink {
+    pub fn bind(
+        enable: impl OutputPin + 'static,
+        strap: impl OutputPin + 'static,
+    ) -> Result<(), EspError> {
+        let pins = ResetPins {
+            enable: output(enable, RADIO_ENABLE)?,
+            _strap: output(strap, RADIO_BOOT_STRAP)?,
+        };
+        RESET
+            .set(pins.into())
+            .map_err(|_| EspError::from_infallible::<{ sys::ESP_ERR_INVALID_STATE }>())
+    }
     pub fn start() -> Result<Self, EspError> {
         loop {
             match STATE.compare_exchange(OFF, STARTING, Ordering::AcqRel, Ordering::Acquire) {

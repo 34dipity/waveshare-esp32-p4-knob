@@ -1,5 +1,4 @@
 use crate::{
-    board::Resting,
     ffi::{extconn::RadioLink, station::Station},
     order::offer,
 };
@@ -28,7 +27,6 @@ const LEAVE_LIMIT: Duration = Duration::from_secs(5);
 pub struct RadioParts {
     pub modem: WifiModem<'static>,
     pub events: EspSystemEventLoop,
-    pub enable: Resting,
 }
 
 enum Order {
@@ -235,11 +233,7 @@ impl Radio {
 }
 
 fn serve(parts: RadioParts, orders: &Receiver<Order>, reports: &SyncSender<(u32, WifiChange)>) {
-    let RadioParts {
-        modem,
-        events,
-        enable: _enable,
-    } = parts;
+    let RadioParts { modem, events } = parts;
     let mut radio = Radio {
         modem: Some(modem),
         events,

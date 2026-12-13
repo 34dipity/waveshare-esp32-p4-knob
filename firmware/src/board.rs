@@ -4,7 +4,7 @@ use crate::{
     bus::Bus,
     card::SdCard,
     console::StdioConsole,
-    ffi::{ble, guard::Guard, usb::UsbDevice},
+    ffi::{ble, extconn::RadioLink, guard::Guard, usb::UsbDevice},
     link::{UsbLink, UsbMidi, UsbWatcher},
     motor::Motor,
     network_time::SntpTime,
@@ -24,7 +24,7 @@ use device_runtime::board::{Board, Ports};
 use esp_idf_svc::{
     eventloop::EspSystemEventLoop,
     hal::{
-        gpio::{Output, PinDriver, Pull},
+        gpio::{PinDriver, Pull},
         i2c::{I2cConfig, I2cDriver},
         i2s::I2sDriver,
         peripherals::Peripherals,
@@ -39,7 +39,7 @@ use p4knob_bsp::{
         AMPLIFIER_ENABLE, AUDIO_BIT_CLOCK, AUDIO_DATA_IN, AUDIO_DATA_OUT, AUDIO_MASTER_CLOCK,
         AUDIO_WORD_SELECT, BOOT_KEY, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA,
         CONTROLLER_RESET, KNOB_CLOCKWISE, KNOB_COUNTERCLOCKWISE, MOTOR_INPUTS, PANEL_RESET,
-        POWER_KEY, RADIO_ENABLE,
+        POWER_KEY, RADIO_BOOT_STRAP, RADIO_ENABLE,
     },
     wire,
 };
@@ -73,10 +73,6 @@ impl Ports for Onboard {
     type Broker = EspBroker;
 }
 
-pub struct Resting {
-    _line: PinDriver<'static, Output>,
-}
-
 pub struct Started {
     pub board: Board<Onboard>,
     pub sampler: Sampler,
@@ -108,9 +104,10 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
         guard,
     );
     let amplifier = output(wire!(pins.gpio53, AMPLIFIER_ENABLE), AMPLIFIER_ENABLE)?;
-    let resting = Resting {
-        _line: output(wire!(pins.gpio54, RADIO_ENABLE), RADIO_ENABLE)?,
-    };
+    RadioLink::bind(
+        wire!(pins.gpio54, RADIO_ENABLE),
+        wire!(pins.gpio6, RADIO_BOOT_STRAP),
+    )?;
     let stream = Stream::start(I2sDriver::new_std_bidir(
         peripherals.i2s1,
         &audio::format(),
@@ -161,7 +158,6 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
     let wifi = RadioWifi::start(events.map(|events| RadioParts {
         modem: wifi_modem,
         events,
-        enable: resting,
     }));
     let profiles = NvsProfiles::open(partition);
     let store_opened = store.opened();

@@ -9,7 +9,11 @@ use esp_idf_svc::{
     },
     sys::EspError,
 };
-use p4knob_bsp::card::Reader;
+use p4knob_bsp::{
+    card::Reader,
+    pins::{RADIO_BOOT_STRAP, RADIO_ENABLE},
+    wire,
+};
 use p4knob_firmware::{
     display::link_config,
     ffi::{card::Card, chip::ChipReport, extconn::RadioLink, hid::parsed_reports},
@@ -97,7 +101,22 @@ fn main() {
         "probe timer requested_ms={TIMER_MILLISECONDS} elapsed_ms={}",
         time::since(started).as_millis()
     );
-    if let Err(error) = Peripherals::take().and_then(|peripherals| display_clock(peripherals.dsi)) {
+    let peripherals = match Peripherals::take() {
+        Ok(peripherals) => peripherals,
+        Err(error) => {
+            println!("probe peripherals unavailable: {error}");
+            return;
+        }
+    };
+    let pins = peripherals.pins;
+    if let Err(error) = RadioLink::bind(
+        wire!(pins.gpio54, RADIO_ENABLE),
+        wire!(pins.gpio6, RADIO_BOOT_STRAP),
+    ) {
+        println!("probe radio pin setup failed: {error}");
+        return;
+    }
+    if let Err(error) = display_clock(peripherals.dsi) {
         println!("probe display link setup failed: {error}");
     }
     match parsed_reports() {
