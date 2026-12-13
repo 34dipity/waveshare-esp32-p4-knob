@@ -2343,16 +2343,22 @@ pub const SIMULATED_CARD_BYTES: u64 = 8_000_000_000;
 ///
 /// A case sets the answer, or the simulator names a directory that stands for a card with a file system.
 pub struct CardSlot {
+    held: Cell<bool>,
+    pending: Cell<bool>,
     answer: Cell<CardAnswer>,
     directory: Cell<Option<PathBuf>>,
     checks: Cell<u32>,
 }
 
 impl CardSlot {
-    pub fn hold(&self, _held: bool) {}
+    pub fn hold(&self, held: bool) {
+        self.held.set(held);
+    }
 
     const fn new() -> Self {
         Self {
+            held: Cell::new(false),
+            pending: Cell::new(false),
             answer: Cell::new(CardAnswer::Silent),
             directory: Cell::new(None),
             checks: Cell::new(0),
@@ -2369,13 +2375,12 @@ impl CardSlot {
         self.directory.set(Some(directory));
     }
 
-    /// How many checks the slot answered.
+    /// How many checks the slot received.
     pub fn checks(&self) -> u32 {
         self.checks.get()
     }
 
     fn check(&self) -> CardAnswer {
-        self.checks.set(self.checks.get().saturating_add(1));
         let directory = self.directory.take();
         let answer = directory
             .as_deref()
@@ -2418,8 +2423,14 @@ pub struct FakeCard<'a> {
 }
 
 impl CardIo for FakeCard<'_> {
-    fn check(&mut self) -> CardAnswer {
-        self.slot.check()
+    fn request(&mut self) {
+        self.slot
+            .checks
+            .set(self.slot.checks.get().saturating_add(1));
+        self.slot.pending.set(true);
+    }
+    fn answer(&mut self) -> Option<CardAnswer> {
+        (!self.slot.held.get() && self.slot.pending.replace(false)).then(|| self.slot.check())
     }
 }
 

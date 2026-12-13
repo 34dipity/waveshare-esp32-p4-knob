@@ -644,11 +644,10 @@ pub trait ProgramIo {
 
 /// The card slot, which the card sheet shows.
 pub trait CardIo {
-    /// Checks the slot and answers what it holds.
-    ///
-    /// A check can take as long as the card needs to answer.
-    /// The core asks for one only when the card sheet opens or a key on it asks again.
-    fn check(&mut self) -> CardAnswer;
+    /// Starts a check without waiting and supersedes an earlier request.
+    fn request(&mut self);
+    /// Takes the answer to the latest request without waiting.
+    fn answer(&mut self) -> Option<CardAnswer>;
 }
 
 /// The instrument interface refused the packets of one transition, which drop whole.

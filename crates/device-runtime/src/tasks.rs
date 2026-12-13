@@ -477,8 +477,12 @@ async fn app_task(
                 system.radio_hosts.signal(radio_host);
             }
             if effects.card {
-                // A check waits for the card, so the core asks for one only when the card sheet opens or a key on it asks again.
-                card_answer = Some(card.check());
+                card.request();
+                card_answer = None;
+            }
+            let checked = card.answer();
+            if let Some(answer) = checked {
+                card_answer = Some(answer);
             }
             // The report task sets the carrying link before it sends the link event of the change, so the change draws here.
             let carrier = system.carrier.get();
@@ -488,6 +492,7 @@ async fn app_task(
                 || effects.light.is_some()
                 || effects.shift.is_some()
                 || effects.card
+                || checked.is_some()
                 || carrier != shown_carrier
             {
                 shown_carrier = carrier;
