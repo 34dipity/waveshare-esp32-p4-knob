@@ -680,3 +680,17 @@ fn every_transition_has_a_complete_diff_even_when_the_source_did_not_change() {
         "--- /dev/null\n+++ b/crates/device-core/src/link.rs\n@@ -0,0 +1,3 @@\n+pub mod link;\n+\n+fn change() {}\n"
     );
 }
+
+#[test]
+fn the_serial_queue_proof_runs_in_its_own_container() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    let serial = "serial_bytes_cannot_cross_a_reconnect";
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == &format!("p4knob-bsp::{serial}"))
+    );
+    let found = harnesses(include_str!("../../crates/p4knob-bsp/src/proofs.rs"));
+    assert!(found.iter().any(|name| name == serial));
+}
