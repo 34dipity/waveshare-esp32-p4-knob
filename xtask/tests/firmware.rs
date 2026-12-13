@@ -1,7 +1,7 @@
 use xtask::firmware::{
-    ComponentInputs, FlashFault, RegistryComponent, Selection, Variant, components_manifest,
-    flash_arguments, forbidden_symbol, framework_output, manifest_file_name, missing_symbols,
-    swapped_buses, swapped_streams, unbound_pins, unhelped_outputs, unmet_setting,
+    ComponentInputs, FlashFault, Selection, Variant, components_manifest, flash_arguments,
+    forbidden_symbol, framework_output, manifest_file_name, missing_symbols, swapped_buses,
+    swapped_streams, unbound_pins, unhelped_outputs, unmet_setting,
 };
 
 #[test]
@@ -499,36 +499,28 @@ fn every_missing_required_symbol_is_reported_in_order() {
 }
 
 #[test]
-fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<(), toml::de::Error> {
-    let client = RegistryComponent {
-        name: "espressif/mqtt",
-        version: "1.1.0",
-    };
-    assert_eq!(Variant::RadioA.registry_components(), []);
-    assert_eq!(Variant::RadioB.registry_components(), []);
-    assert_eq!(Variant::Idf61.registry_components(), [client]);
+fn all_frameworks_use_the_local_component_directory() {
+    for variant in [
+        Variant::RadioA,
+        Variant::RadioB,
+        Variant::Idf61,
+        Variant::Emulator,
+    ] {
+        let manifest = components_manifest(variant.registry_components(), &INPUTS);
+        assert!(!manifest.contains("remote_component"), "{variant:?}");
+    }
+}
 
-    let manifest = components_manifest(&[client], &INPUTS).parse::<toml::Table>()?;
-    assert_eq!(
-        manifest["extra_components"].as_array().map(Vec::len),
-        Some(2)
-    );
-    let remote = &manifest["extra_components"][0];
-    assert_eq!(
-        remote["remote_component"]["name"].as_str(),
-        Some("espressif/mqtt")
-    );
-    assert_eq!(
-        remote["remote_component"]["version"].as_str(),
-        Some("1.1.0")
-    );
-    assert!(remote.get("component_dirs").is_none());
-    assert!(remote.get("bindings_header").is_none());
-    assert_eq!(
-        manifest["extra_components"][1]["bindings_header"].as_str(),
-        Some("/repo/firmware/components/bindings.h")
-    );
-    Ok(())
+#[test]
+fn the_broker_codec_and_client_live_in_rust() {
+    for name in [
+        "esp_mqtt_client_init",
+        "esp_mqtt_task",
+        "mqtt_msg_connect",
+        "mqtt5_msg_connect",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
 }
 
 fn script_message(reason: &str, package: &str, out_dir: &str) -> String {
