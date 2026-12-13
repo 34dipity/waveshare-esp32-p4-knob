@@ -577,46 +577,31 @@ One more assertion requires at least six master clock cycles in a bit clock, whi
 The motor port takes the adapter of `motor.rs`, which drives both inputs of the motor driver with the drive levels of the board crate.
 It drives the second input first, so a change from brake to coast passes no reverse drive.
 The adapter spins the motor only after the timer guard confirms that it runs, so a guard that failed to start leaves the motor silent.
-The guard lives in the C component `knob_guard`, which derives from the guard of the publisher's vibration service.
-A spin holds the guard, and a coast releases it after a tail of 200 ms, so a tick within that tail keeps the guard running.
-The guard checks the system timer counters every 500 µs and restores one that moved back by the elapsed cycles of the processor.
-A function of the guard module reads the count of those repairs without the proof of the guard.
-The counter of the component lives in static storage, so it holds zero before any start.
-It logs how often it restored a counter when its tail ends.
+The Rust interrupt handler in `firmware/src/ffi/guard.rs` samples both system timer counters every 500 µs.
+The board crate uses elapsed processor cycles to correct a counter that moved back.
+The handler runs in internal instruction memory and calls no external functions.
+The guard runs during each spin and for 200 ms after the motor stops.
+The stop callback checks the most recent deadline, so an earlier callback can't stop a later spin.
+The diagnostics read the cumulative repair count.
 Every output pin takes its first level from the board crate through the helper of `output.rs`, and each line starts inactive or in reset.
-The host link port takes the USB adapter of `link.rs`, which reads the USB component every 500 µs while a report waits for its delivery.
-While it watches the link, the wait between two reads that found no change doubles from 500 µs up to 8 ms, as `p4knob_bsp::link::Backoff` decides.
-The link counts as up once the device task counted the down of the configuration that a host set, while the bus runs without a suspend.
-The stack marks the device configured before the callback that counts that down, so the component holds the readiness back until the callback ran.
-A bus reset ends the readiness in the event hook of the stack, which runs in the interrupt of the bus before the device task clears the configuration.
-A departure ends it too, while a suspend leaves it to the stack, so a reset at the end of a suspend still ends it.
-The stack closes every endpoint at the start of a reset and raises the event only at its end, 10 to 50 ms later.
-The stack refuses a report of that window, so the device task holds a refused report and offers it again at each later round while it still counts.
-The end of the reset ends the readiness, and the held report drops with the one down of the reset.
-A host that clears a halt of the input endpoint leaves the claim of that endpoint set, and the stack then refuses every report.
-The device task alone claims that endpoint, inside each send, so it releases a claim of the ready endpoint before each report.
-A refusal ends no readiness and counts nowhere, because no reset or configuration has to follow it.
-A report that the stack keeps refusing waits for the delivery limit of the sender, which abandons it.
-The component stamps the endpoint only with a report that the stack accepted.
-The link rule of the board crate turns the readiness and the count of downs into changes one by one.
-A departure and a return between two reads show as a down and an up.
-A send queues one report and completes when the count of taken reports grows, and the delivery rule of the board crate decides that outcome.
-A down, a failed report, or a port that stopped being ready before the host took the report ends the send as lost, and the link then reports a down.
-A report that the host doesn't take within one second counts as lost too, so a host that never polls the input endpoint can't hold the report task.
-The adapter abandons each report that it counts as lost, because the host can still take a report that waited past the limit.
-The component counts the abandonments, so the late outcome of an abandoned report counts nowhere.
-A report queued before an abandonment never leaves, so a host that never polls costs one second for each report and fills no queue.
-The USB component empties its report queue on the device task when the host leaves, suspends, or configures the bus.
-A bus reset clears the configuration and the report in the endpoint without a callback of the stack, so each configuration counts a down.
-The count of downs on the USB sheet includes each configuration, so a first plug-in shows one down.
-A completion or a failure of a report counts only while the link of that report holds, because a report in the endpoint survives a suspend.
-Each report carries the count of downs that its sender read, because a report can enter the queue after that reset.
-The device task discards a report with an earlier count before the next host arrives, and no counter changes, so no report of an earlier link reaches a later host.
-A port that fails to start leaves a link that stays down, and the tasks keep running.
-The host serial port takes the adapter of `serial.rs`, which reads and writes the serial interface of the same USB component.
-Its reads back off from 500 µs up to 8 ms while no byte and no departure arrives, and a full queue takes a new try every 500 µs.
-The device task of the component moves the bytes of that interface between the bus and two queues of 64-byte chunks.
-Every call of the stack stays on that task as a result.
+The USB task runs `embassy-usb` with `embassy-usb-synopsys-otg`.
+The adapter configures the physical interface, controller registers, and interrupts.
+The runtime builds the composite device with human interface, serial and musical instrument interfaces at both bus speeds.
+The board crate tracks configuration, suspension, endpoint tokens, and serial sessions.
+A reset, departure, suspension or new configuration cancels the pending report.
+The interrupt blocks the port on a reset, suspension, or departure.
+The device task clears pending endpoint data before reuse.
+A return after a departure between two polls still produces a down event followed by an up event.
+
+The report sender polls every 500 µs while a transfer waits.
+A write fills the endpoint buffer and arms a token.
+The interrupt completes the matching token when the controller reports the outcome.
+The adapter abandons a report after one second, so a late completion can't acknowledge another report.
+A port that fails to start leaves the link down while the remaining tasks run.
+
+The serial adapter polls at intervals from 500 µs to 8 ms and retries a full queue every 500 µs.
+Each queue holds 64-byte chunks.
+The task reserves enough space for a complete incoming packet before reading it.
 A program that drops its line state or a bus that goes down counts as a departure, which empties both queues and the buffers of the interface.
 Each chunk carries the count of departures at its production, and the device task discards an outgoing chunk of an earlier program before the bus takes it.
 A write that finds no program or too little room for every chunk fails whole, so the bus never takes part of a frame.
@@ -670,11 +655,11 @@ A broker keep encodes and wipes its record in the same way and replies with the 
 A store fault of a broker replies `console broker store refused`.
 `broker status` replies `console broker state=` with `unset`, `waiting`, `connecting`, or `connected`.
 Each reply is one line that starts with `console`, names lengths in place of the bytes of credentials, and leaves an empty line without a reply.
-The serial task drives the `UpdateIo` port through the transfer of the core, with the chip revision that the port reports.
-It begins the slot when a host opens an update, writes each chunk that the transfer took, and finishes the slot once the image is whole.
-The slot takes no byte of an image before its first bytes pass the update check.
-A new opening and a departure abandon an open update, and so do a refused write and a refused finish of the slot.
-A finished update asks the board to start the new image after its confirmation, and the simulator starts nothing, so its run goes on.
+The serial task enforces the 7 MiB slot limit and checks that the image prefix supports the chip revision before writing.
+It awaits each write before acknowledging the chunk.
+Opening another image, losing the connection or failing a write abandons the incomplete transfer.
+The worker activates a verified image while the original serial session remains current.
+The board restarts after confirmation, and the simulator continues the run.
 It passes a volume and a wall time of the host to the core task without a reply.
 It hands the core task a dial that the constructor of the core accepts before it confirms the dial, and it refuses another dial with reason 10.
 It passes a value and a close of the dial to the core task without a reply.
@@ -700,27 +685,20 @@ The core names the answer for the output path, which the bus task gives and the 
 The audio task keeps the last answer and counts what became of each sound in the shared state.
 The core task reads those counters on the same tick too and signals a scene for them only while the sheet `Audio` shows.
 The display task names the profile of each slot for the sheet `Profiles` from the slots that the run holds.
-The USB component queues each set of packets with the count of downs at its arrival and discards a set of an earlier link.
-It refuses a set while no host holds the instrument interface, by a flag that the device task sets at each round and clears at each down.
-It counts such a refused set as dropped, and it counts a set that the full queue refuses the same way.
-Its device task drops a set of an earlier link, a set without a host on the interface, and a set without room for its first packet.
-It counts each of them as dropped.
-A set whose first packet left keeps its remaining packets for the next round, so a note-off follows its note-on.
-The card port takes the adapter of `card.rs`, which holds the six card wires and passes their numbers and regulator channel 4 to the C component `knob_card`.
-The component claims the channel once and mounts a card on slot 0 with a 4-bit bus at high speed, without formatting, as the saved board device definition states.
-A mounted card that still answers stays, a mounted card that stopped answering leaves before the next mount, and a volume without its information leaves.
-The framework answers a failure of its own when a card answered without a file system that mounts, and any other failure counts as no card.
-The coprocessor link runs on slot 1 of the same host and claims the same channel.
-The framework gives that channel to a single claim, because the claim may adjust its voltage.
-The C component `knob_supply` wraps the claim and the release of the channel at link time, so the first claim takes the channel and each later claim shares its handle.
-The channel goes back to the framework at the last release, and the card component keeps its claim for the whole run.
-A failed start of the coprocessor stops slot 1 alone and keeps the host running for the card slot.
-The C component `knob_coprocessor` wraps the boot and the firmware load of the coprocessor component at link time.
-A start that reached the firmware load makes each later start fail with `ESP_ERR_INVALID_STATE`, because the coprocessor component gives back neither its receive task nor the state of the link.
-A start that failed at its boot hands its slot and its claim back, so a later start runs again.
-A bus start of the component that fails after it allocated its host also releases that host, so a later start doesn't meet a stale host.
-Each wrapping function calls the original through the name that the wrap resolves, so a program without the wraps fails to link.
-The image check of the task runner requires the four wrapping functions in each program.
+The board crate associates each group of musical instrument packets with the current USB connection.
+When a write accepts part of a group, the next write starts with the unsent packets, including any pending Note Off.
+A disconnect discards the unsent packets before another host can receive them.
+
+The card worker reads slot 0 on a four-bit bus.
+The Rust reader checks partition bounds and reads the allocation table and root directory on FAT12, FAT16, and FAT32 volumes.
+The reader distinguishes an unformatted card from a slot that gives no answer.
+The disk interface exposes capacity and sector reads.
+It provides no write or format operation.
+The radio uses slot 1 on the same controller.
+The first user claims `LDO_VO4`, and the last release returns the channel.
+Failure on one slot leaves the other slot available.
+The Rust radio worker loads the coprocessor image, initializes the radio and exchanges packets for both wireless stacks.
+It releases the queue lock before a bus transfer and spends a send credit after a successful write.
 A departure of the program resets the frame decoder, and a reply or a host action that finds no program goes nowhere.
 
 ## Host program
