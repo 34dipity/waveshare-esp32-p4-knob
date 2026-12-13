@@ -282,7 +282,11 @@ pub fn covered(
     suite: Suite,
     inventory: &Inventory,
 ) -> Result<Vec<String>, CheckoutFault> {
-    let mut files = Vec::new();
+    let mut files = vec![String::from("Cargo.toml")];
+    let config = ".cargo/config.toml";
+    if root.join(config).is_file() {
+        files.push(config.to_owned());
+    }
     let mut roots = Vec::new();
     match suite {
         Suite::Proofs => roots.extend(
@@ -302,7 +306,12 @@ pub fn covered(
             for name in &inventory.miri_tests {
                 let (package, test) = selection(name);
                 roots.push(format!("crates/{package}"));
-                files.push(format!("crates/{package}/tests/{test}.rs"));
+                let target = format!("crates/{package}/tests/{test}");
+                if root.join(&target).join("main.rs").is_file() {
+                    rust_files(root, &target, &mut files)?;
+                } else {
+                    files.push(format!("{target}.rs"));
+                }
             }
         }
         Suite::Fuzz => {
@@ -323,9 +332,52 @@ pub fn covered(
         };
         files.push(lockfile.to_owned());
     }
+    embedded(root, &mut files)?;
     files.sort();
     files.dedup();
     Ok(files)
+}
+
+#[derive(Default)]
+struct Embedded(Vec<Result<String, syn::Error>>);
+
+impl<'ast> syn::visit::Visit<'ast> for Embedded {
+    fn visit_macro(&mut self, call: &'ast syn::Macro) {
+        if ["include", "include_str", "include_bytes"]
+            .iter()
+            .any(|name| call.path.is_ident(name))
+        {
+            self.0
+                .push(call.parse_body::<syn::LitStr>().map(|text| text.value()));
+        }
+    }
+}
+
+fn embedded(root: &Path, files: &mut Vec<String>) -> Result<(), CheckoutFault> {
+    use syn::visit::Visit;
+    let mut index = 0;
+    while let Some(file) = files.get(index).cloned() {
+        index += 1;
+        if !file.ends_with(".rs") {
+            continue;
+        }
+        let text = fs::read_to_string(root.join(&file)).map_err(|error| fault(&file, error))?;
+        if !text.contains("include") {
+            continue;
+        }
+        let mut embedded = Embedded::default();
+        embedded.visit_file(&syn::parse_file(&text).map_err(|error| fault(&file, error))?);
+        let directory = file.rsplit_once('/').map_or("", |(path, _)| path);
+        for relative in embedded.0 {
+            let relative = relative.map_err(|error| fault(&file, error))?;
+            let path = joined(directory, &relative)
+                .ok_or_else(|| fault(&file, "embedded file leaves the checkout"))?;
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+    Ok(())
 }
 
 fn packages(
