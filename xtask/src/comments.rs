@@ -137,6 +137,10 @@ fn interpreter(name: &str, token: &str) -> bool {
 
 pub fn violation(name: &str, source: &str) -> Option<usize> {
     let language = language(name)?;
+    const GUARD_NOTICE: &str = "/*\n * SPDX-FileCopyrightText: 2026 Waveshare\n * SPDX-License-Identifier: Apache-2.0\n */";
+    if name == "firmware/src/ffi/guard.rs" && !source.starts_with(GUARD_NOTICE) {
+        return Some(1);
+    }
     if name.ends_with(".events") {
         return source
             .lines()
