@@ -68,6 +68,7 @@ impl std::error::Error for ForeignFault {}
 struct Module<'a> {
     functions: BTreeSet<&'a str>,
     callbacks: BTreeSet<&'a str>,
+    interrupts: BTreeSet<&'a str>,
 }
 
 fn names<'a>(entry: &'a toml::Value, field: &str) -> Option<BTreeSet<&'a str>> {
@@ -102,17 +103,22 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         let functions = names(entry, "functions")
             .filter(|list| !list.is_empty())
             .ok_or_else(|| missing("functions"))?;
-        let callbacks = if entry.get("callbacks").is_some() {
-            names(entry, "callbacks").ok_or_else(|| missing("callbacks"))?
-        } else {
-            BTreeSet::new()
+        let optional = |field| {
+            if entry.get(field).is_some() {
+                names(entry, field).ok_or_else(|| missing(field))
+            } else {
+                Ok(BTreeSet::new())
+            }
         };
+        let callbacks = optional("callbacks")?;
+        let interrupts = optional("interrupts")?;
         if recorded
             .insert(
                 path,
                 Module {
                     functions,
                     callbacks,
+                    interrupts,
                 },
             )
             .is_some()
@@ -150,6 +156,7 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         let Some(Module {
             functions,
             callbacks,
+            interrupts,
         }) = recorded.get(path)
         else {
             return Err(ForeignFault::UnrecordedModule(module));
@@ -162,6 +169,18 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
             return Err(ForeignFault::Names {
                 module,
                 field: "callbacks",
+            });
+        }
+        if found.invalid_interrupt
+            || !interrupts.is_subset(callbacks)
+            || !interrupts
+                .iter()
+                .copied()
+                .eq(found.interrupts.iter().map(String::as_str))
+        {
+            return Err(ForeignFault::Names {
+                module,
+                field: "interrupts",
             });
         }
         let called = &found.calls;
@@ -208,6 +227,8 @@ struct Foreign {
     first: Option<usize>,
     calls: BTreeSet<String>,
     callbacks: BTreeSet<String>,
+    interrupts: BTreeSet<String>,
+    invalid_interrupt: bool,
 }
 
 impl Foreign {
@@ -219,6 +240,18 @@ impl Foreign {
                 .map_err(|error: proc_macro2::LexError| ForeignFault::Syntax(error.to_string()))?,
         );
         Ok(found)
+    }
+
+    fn interrupt(&mut self, argument: &[proc_macro2::TokenTree]) {
+        use proc_macro2::TokenTree::{Group, Ident};
+        if let [Ident(some), Group(name), ..] = argument
+            && some == "Some"
+            && let [Ident(handler)] = name.stream().into_iter().collect::<Vec<_>>().as_slice()
+        {
+            self.interrupts.insert(handler.to_string());
+        } else {
+            self.invalid_interrupt = true;
+        }
     }
 
     fn visit(&mut self, stream: proc_macro2::TokenStream) {
@@ -236,6 +269,13 @@ impl Foreign {
                 continue;
             };
             let next = &tokens[offset + 1..];
+            if name == "on_alarm"
+                && let [Punct(colon), value @ ..] = next
+                && colon.as_char() == ':'
+            {
+                self.first.get_or_insert(name.span().start().line);
+                self.interrupt(value);
+            }
             if name == "unsafe"
                 || (name == "extern" && !matches!(next.first(),Some(Ident(what)) if what=="crate"))
             {
@@ -261,6 +301,14 @@ impl Foreign {
             {
                 self.first.get_or_insert(name.span().start().line);
                 self.calls.insert(function.to_string());
+                if function == "esp_intr_alloc" {
+                    let items: Vec<_> = args.stream().into_iter().collect();
+                    let handler = items
+                        .split(|token| matches!(token,Punct(mark) if mark.as_char()==','))
+                        .nth(2)
+                        .unwrap_or_default();
+                    self.interrupt(handler);
+                }
             }
         }
     }

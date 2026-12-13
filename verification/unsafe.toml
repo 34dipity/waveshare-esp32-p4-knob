@@ -64,6 +64,7 @@ functions = ["gpio_config", "gpio_set_level"]
 [[module]]
 path = "firmware/src/ffi/guard.rs"
 callbacks = ["p4knob_repair_clock", "stop"]
+interrupts = ["p4knob_repair_clock"]
 reason = "The timer interrupt checks both system counters and restores them after a backward jump."
 functions = [
   "gptimer_stop",
@@ -106,6 +107,7 @@ functions = ["esp_wifi_set_config"]
 [[module]]
 path = "firmware/src/ffi/usb.rs"
 callbacks = ["interrupt"]
+interrupts = ["interrupt"]
 reason = "The USB port sets up the transceiver, waits for the controller, and registers the interrupt through the framework."
 functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]
 
