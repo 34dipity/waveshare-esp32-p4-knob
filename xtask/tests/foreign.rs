@@ -371,3 +371,33 @@ fn an_interrupt_must_register_the_declared_local_handler() {
         assert!(check(&sources(&[(path, &fixture(registration))]), &no_record).is_err());
     }
 }
+
+#[test]
+fn the_wireless_queue_is_free_while_the_bus_or_host_may_block() -> Result<(), syn::Error> {
+    let file = syn::parse_file(include_str!("../../firmware/src/ffi/wireless.rs"))?;
+    let mut checked = 0;
+    for item in file.items {
+        let syn::Item::Fn(function) = item else {
+            continue;
+        };
+        if function.sig.ident != "transmit_hci" && function.sig.ident != "transmit_wifi" {
+            continue;
+        }
+        checked += 1;
+        for statement in function.block.stmts {
+            if let syn::Stmt::Local(local) = statement
+                && let Some(init) = local.init
+                && let syn::Expr::Call(call) = init.expr.as_ref()
+                && let syn::Expr::Path(path) = call.func.as_ref()
+            {
+                assert!(
+                    !path.path.is_ident("pending"),
+                    "the queue guard would span the transfer in {}",
+                    function.sig.ident
+                );
+            }
+        }
+    }
+    assert_eq!(checked, 2);
+    Ok(())
+}
