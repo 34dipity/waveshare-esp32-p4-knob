@@ -67,6 +67,13 @@ Its open sequence ends with a read whose value the start sequence writes back, a
 The Rust tests replace 45 host cases for the former C components.
 The board tests cover serial sessions, report delivery, partial writes, card mounts, slot release, and radio startup failures.
 The runtime tests use the composite USB device to check both bus speeds and the shared report descriptor.
+The serial queue test missed a packet that the USB driver had already received.
+A program that opened the line again could read the previous program's command.
+The [driver](https://docs.rs/embassy-usb-synopsys-otg/0.5.0/src/embassy_usb_synopsys_otg/lib.rs.html) arms one packet at a time for a read of the negotiated packet size.
+The control handler discards a pending packet before it acknowledges an opening of the line.
+A change to the other control signal leaves unread data intact.
+Tests reopen the line after a close, a suspend, a configuration change, a bus reset, and a loss of power.
+Another test leaves one chunk too little room in the queue and checks that the packet arrives intact after space becomes available.
 The firmware gate checks the location and instructions of the timer interrupt.
 Device tests still have to measure the bus, the clock, and the motor.
 
