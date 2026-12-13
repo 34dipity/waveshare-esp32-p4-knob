@@ -777,3 +777,26 @@ fn a_tilt_of_a_still_device_lights_the_dark_panel() -> io::Result<()> {
     );
     Ok(())
 }
+
+#[test]
+fn a_frame_limit_rejects_overflow_without_discarding_an_earlier_frame() -> io::Result<()> {
+    session(&DESK, |bench| {
+        bench.frame_limit = 1;
+        bench.advance_us(600_000)?;
+        assert_eq!(bench.frames.len(), 1);
+        assert!(bench.link(true).is_err());
+        let taken = take(bench)?;
+        assert!(taken.frame.is_some());
+        assert_eq!(
+            taken
+                .lines
+                .iter()
+                .filter(|line| line.contains(" frame "))
+                .count(),
+            1
+        );
+        bench.link(false)?;
+        assert!(take(bench)?.frame.is_some());
+        Ok(())
+    })
+}
