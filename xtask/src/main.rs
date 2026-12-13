@@ -474,7 +474,7 @@ fn private_copies() -> Result<usize, TaskError> {
     Ok(copies.copies().len())
 }
 
-fn archive_entries(path: &Path) -> Result<Vec<Entry>, TaskError> {
+fn archive_entries(tree: &Path, path: &Path, modified: &[String]) -> Result<Vec<Entry>, TaskError> {
     let file = fs::File::open(path).map_err(|error| at(path, error))?;
     let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
     let mut entries = Vec::new();
@@ -493,11 +493,22 @@ fn archive_entries(path: &Path) -> Result<Vec<Entry>, TaskError> {
         entry
             .read_to_end(&mut bytes)
             .map_err(|error| at(path, error))?;
+        let name = relative
+            .to_str()
+            .ok_or_else(|| at(path, "archive path is not UTF-8"))?;
+        if modified.iter().any(|item| item == name) && xtask::comments::language(name).is_some() {
+            let source = tree.join(&relative);
+            let local = fs::read_to_string(&source).map_err(|error| at(&source, error))?;
+            let original = std::str::from_utf8(&bytes).map_err(|error| at(path, error))?;
+            if let Some(line) = xtask::comments::patch_violation(name, original, &local) {
+                return Err(at(
+                    &source,
+                    format!("optional comment or invalid source on line {line}"),
+                ));
+            }
+        }
         entries.push(Entry {
-            path: relative
-                .to_str()
-                .ok_or_else(|| at(path, "archive path is not UTF-8"))?
-                .to_owned(),
+            path: name.to_owned(),
             sha256: format!("{:x}", Sha256::digest(bytes)),
         });
     }
@@ -523,7 +534,10 @@ fn vendored() -> Result<usize, TaskError> {
                 if digest(&archive)? != *sha256 {
                     return Err(at(&archive, "archive differs from its recorded sha256"));
                 }
-                (archive_entries(&archive)?, Some(file.as_str()))
+                (
+                    archive_entries(tree, &archive, record.modified_files())?,
+                    Some(file.as_str()),
+                )
             }
             Content::Files(files) => (files.clone(), None),
         };
