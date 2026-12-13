@@ -532,3 +532,55 @@ fn the_inventory_includes_stale_input_cannot_cross_a_reconnect() {
             .any(|name| name == "stale_input_cannot_cross_a_reconnect")
     );
 }
+
+#[test]
+fn changed_lines_are_sharded_within_every_package() {
+    let packages = INVENTORY.replace("midi.rs\"]", "midi.rs\", \"crates/p4knob-bsp/src/usb.rs\"]");
+    for invalid in [
+        "",
+        "device-core = 1",
+        "device-core = 2\np4knob-bsp = 0",
+        "device-core = 1\np4knob-bsp = 1\ngone = 2",
+    ] {
+        assert!(
+            inventory(&format!("{packages}\n[mutation_batches]\n{invalid}")).is_err(),
+            "{invalid}"
+        );
+    }
+    let list = inventory(&format!(
+        "{packages}\n[mutation_batches]\ndevice-core = 1\np4knob-bsp = 2"
+    ))
+    .unwrap_or_else(|_| unreachable!());
+    let tasks = commands(Suite::Mutations, &list);
+    assert_eq!(tasks.len(), 3);
+    let mut outputs = std::collections::BTreeSet::new();
+    for (task, (package, source, shard)) in tasks.iter().zip([
+        ("device-core", "midi.rs", "0/1"),
+        ("p4knob-bsp", "usb.rs", "0/2"),
+        ("p4knob-bsp", "usb.rs", "1/2"),
+    ]) {
+        let args = words(task);
+        let value = |flag| {
+            args.windows(2)
+                .find(|pair| pair[0] == flag)
+                .map(|pair| pair[1])
+        };
+        assert_eq!(value("--package"), Some(package));
+        assert_eq!(value("--shard"), Some(shard));
+        assert_eq!(value("--sharding"), Some("round-robin"));
+        assert_eq!(value("--in-diff"), Some("target/mutants/base.diff"));
+        assert!(outputs.insert(value("--output").unwrap_or_default()));
+        assert_eq!(args.iter().filter(|word| **word == "--file").count(), 1);
+        assert_eq!(
+            value("--file"),
+            Some(format!("crates/{package}/src/{source}").as_str())
+        );
+    }
+    for task in commands(Suite::Campaign, &list) {
+        let args = words(&task);
+        for package in ["device-core", "p4knob-bsp"] {
+            assert!(args.windows(2).any(|pair| pair == ["--package", package]));
+        }
+        assert!(!args.contains(&"--in-diff"));
+    }
+}
