@@ -66,3 +66,24 @@ fn bluetooth_needs_the_debug_component_to_build_but_does_not_link_it() {
         assert_eq!(forbidden_symbol([symbol], &[]), Some(symbol));
     }
 }
+
+#[test]
+fn the_usb_driver_stops_at_the_physical_interface() {
+    assert!(
+        check(&[
+            "/idf/components/usb/usb_phy.c",
+            "/idf/components/esp_hw_support/usb_phy/usb_phy.c"
+        ])
+        .is_ok()
+    );
+    for file in [
+        "usb_host.c",
+        "hcd_dwc.c",
+        "enum.c",
+        "hub.c",
+        "usbh.c",
+        "usb_phy.c.extra",
+    ] {
+        assert!(check(&[&format!("/idf/components/usb/{file}")]).is_err());
+    }
+}
