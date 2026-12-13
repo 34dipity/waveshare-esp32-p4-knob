@@ -192,3 +192,49 @@ fn replay_comments_follow_the_script_grammar() {
     );
     assert_eq!(violation("vendor/examples/ring.events", "# preserve"), None);
 }
+
+#[test]
+fn optional_text_cannot_pass_as_a_license_or_an_interpreter_directive() {
+    for (file, source) in [
+        ("src/lib.rs", "// Remember the copyright check."),
+        ("src/lib.rs", "// All rights reserved for a later change."),
+        (
+            "src/lib.rs",
+            "// SPDX-License-Identifier: MIT and a reminder.",
+        ),
+        (
+            "src/lib.rs",
+            "/* SPDX-License-Identifier: MIT\n * Consider adding a timer.\n */",
+        ),
+        ("src/lib.rs", "// Copyright"),
+        ("src/lib.rs", "// Copyright 2026"),
+        ("Cargo.toml", "#! a package list"),
+        ("firmware/sdkconfig.defaults", "#! feature list"),
+        ("justfile", "#! use the build task"),
+        ("run.sh", "#! plain text"),
+        ("run.py", "# coding: utf-8"),
+        ("guide.md", "<!-- This is an outline. -->"),
+        ("renovate.json", "{\n// rules\n}"),
+        ("renovate.json", "{ /* rule */ }"),
+    ] {
+        assert!(
+            violation(file, source).is_some(),
+            "{file} contains {source}"
+        );
+    }
+    for (file, source) in [
+        (
+            "firmware/src/ffi/guard.rs",
+            "/*\n * SPDX-FileCopyrightText: 2026 Waveshare\n * SPDX-License-Identifier: Apache-2.0\n */",
+        ),
+        ("source.c", "/* Copyright (c) 2025 Espressif Systems */"),
+        ("script.py", "#!/usr/bin/env python3"),
+        (
+            "renovate.json",
+            r#"{"description":"// text","url":"https://example.org"}"#,
+        ),
+        ("instructions.md", "`# title`"),
+    ] {
+        assert_eq!(violation(file, source), None, "{file}");
+    }
+}
