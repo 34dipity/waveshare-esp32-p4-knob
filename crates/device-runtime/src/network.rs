@@ -140,3 +140,35 @@ pub async fn network_task(
         };
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::{
+        cell::Cell,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    struct Alarm(Cell<Option<Micros>>);
+    impl Timebase for Alarm {
+        fn now(&self) -> Micros {
+            Micros(0)
+        }
+        async fn wait_until(&self, at: Micros) {
+            self.0.set(Some(at));
+            pending().await
+        }
+    }
+
+    #[test]
+    fn idle_and_armed_waits_do_not_wake_immediately() {
+        let clock = Alarm(Cell::new(None));
+        let mut context = Context::from_waker(Waker::noop());
+        for due in [None, Some(Micros(500))] {
+            let mut wait = pin!(until(&clock, due));
+            assert_eq!(wait.as_mut().poll(&mut context), Poll::Pending);
+            assert_eq!(clock.0.get(), due);
+        }
+    }
+}
