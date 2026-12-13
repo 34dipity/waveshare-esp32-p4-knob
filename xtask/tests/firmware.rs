@@ -312,46 +312,44 @@ fn a_pin_field_outside_the_wire_macro_is_reported_by_its_line() {
 
 const INPUTS: ComponentInputs<'static> = ComponentInputs {
     vendored_radio: "/repo/vendor/esp-extconn",
-    local: "/repo/firmware/components/knob_usb",
+    local: "/repo/firmware/components",
     bindings: "/repo/firmware/components/bindings.h",
 };
 
 #[test]
-fn the_components_manifest_names_absolute_inputs() -> Result<(), toml::de::Error> {
-    let vendored =
-        components_manifest(RadioComponent::Vendored, &[], &INPUTS).parse::<toml::Table>()?;
-    let radio = &vendored["extra_components"][0];
-    assert_eq!(
-        radio["component_dirs"][0].as_str(),
-        Some("/repo/vendor/esp-extconn")
-    );
-    assert!(radio.get("remote_component").is_none());
-    assert!(radio.get("bindings_header").is_none());
-
-    let registry = components_manifest(RadioComponent::Registry { version: "0.4.0" }, &[], &INPUTS)
-        .parse::<toml::Table>()?;
-    let radio = &registry["extra_components"][0];
-    assert_eq!(
-        radio["remote_component"]["name"].as_str(),
-        Some("espressif/esp-extconn")
-    );
-    assert_eq!(radio["remote_component"]["version"].as_str(), Some("0.4.0"));
-    assert!(radio.get("component_dirs").is_none());
-
-    for manifest in [&vendored, &registry] {
-        let components = manifest["extra_components"].as_array();
-        assert_eq!(components.map(Vec::len), Some(2));
-        let local = &manifest["extra_components"][1];
-        assert_eq!(
-            local["component_dirs"][0].as_str(),
-            Some("/repo/firmware/components/knob_usb")
-        );
-        assert_eq!(
-            local["bindings_header"].as_str(),
-            Some("/repo/firmware/components/bindings.h")
-        );
+fn the_components_manifest_excludes_both_native_radio_drivers() -> Result<(), toml::de::Error> {
+    for variant in [
+        Variant::RadioA,
+        Variant::RadioB,
+        Variant::Idf61,
+        Variant::Emulator,
+    ] {
+        let source = components_manifest(variant.radio(), variant.registry_components(), &INPUTS);
+        assert!(!source.contains("esp-extconn"), "{variant:?} {source}");
+        let manifest = source.parse::<toml::Table>()?;
+        let components = manifest["extra_components"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        assert_eq!(components.len(), variant.registry_components().len() + 1);
+        let local = &components[components.len() - 1];
+        assert_eq!(local["bindings_header"].as_str(), Some(INPUTS.bindings));
+        assert_eq!(local["component_dirs"][0].as_str(), Some(INPUTS.local));
     }
     Ok(())
+}
+
+#[test]
+fn the_wifi_stack_can_read_the_address_through_the_rust_export() {
+    assert_eq!(forbidden_symbol(["esp_extconn_get_mac"], &[]), None);
+    assert_eq!(
+        forbidden_symbol(["esp_extconn_get_mac_extra"], &[]),
+        Some("esp_extconn_get_mac_extra")
+    );
+    assert_eq!(
+        forbidden_symbol(["esp_extconn_get_mac"], &["esp_extconn_get_mac"]),
+        Some("esp_extconn_get_mac")
+    );
 }
 
 #[test]
@@ -540,9 +538,9 @@ fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<()
         components_manifest(RadioComponent::Vendored, &[client], &INPUTS).parse::<toml::Table>()?;
     assert_eq!(
         manifest["extra_components"].as_array().map(Vec::len),
-        Some(3)
+        Some(2)
     );
-    let remote = &manifest["extra_components"][1];
+    let remote = &manifest["extra_components"][0];
     assert_eq!(
         remote["remote_component"]["name"].as_str(),
         Some("espressif/mqtt")
@@ -554,7 +552,7 @@ fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<()
     assert!(remote.get("component_dirs").is_none());
     assert!(remote.get("bindings_header").is_none());
     assert_eq!(
-        manifest["extra_components"][2]["bindings_header"].as_str(),
+        manifest["extra_components"][1]["bindings_header"].as_str(),
         Some("/repo/firmware/components/bindings.h")
     );
     Ok(())
