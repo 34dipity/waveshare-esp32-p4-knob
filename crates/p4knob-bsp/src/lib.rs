@@ -21,3 +21,6 @@ pub mod sip;
 pub mod stack;
 pub mod timing;
 pub mod usb;
+
+#[cfg(kani)]
+mod proofs;
