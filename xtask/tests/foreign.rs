@@ -482,3 +482,56 @@ fn implicit_c_callbacks_and_foreign_declarations_cannot_bypass_the_table() {
         );
     }
 }
+
+#[test]
+fn the_usb_service_yields_between_polls_even_with_a_ten_millisecond_tick() -> Result<(), syn::Error>
+{
+    use syn::{Expr, visit::Visit};
+    #[derive(Default)]
+    struct Polls {
+        timers: usize,
+        sleeps: usize,
+    }
+    impl<'ast> Visit<'ast> for Polls {
+        fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
+            if let Expr::Path(path) = call.func.as_ref()
+                && path
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|name| name.ident == "sleep")
+            {
+                self.sleeps += 1;
+            }
+            syn::visit::visit_expr_call(self, call);
+        }
+        fn visit_expr_await(&mut self, wait: &'ast syn::ExprAwait) {
+            if let Expr::Call(call) = wait.base.as_ref()
+                && let Expr::Path(path) = call.func.as_ref()
+                && path
+                    .path
+                    .segments
+                    .last()
+                    .is_some_and(|name| name.ident == "after_millis")
+                && let Some(Expr::Lit(interval)) = call.args.first()
+                && let syn::Lit::Int(ms) = &interval.lit
+                && ms.base10_digits() == "1"
+            {
+                self.timers += 1;
+            }
+            syn::visit::visit_expr_await(self, wait);
+        }
+    }
+    let file = syn::parse_file(include_str!("../../firmware/src/ffi/usb.rs"))?;
+    let mut polls = Polls::default();
+    for item in &file.items {
+        if let syn::Item::Fn(worker) = item
+            && worker.sig.ident == "serve"
+        {
+            polls.visit_block(&worker.block);
+        }
+    }
+    assert_eq!(polls.sleeps, 0, "a sub-tick sleep spins on the device");
+    assert_eq!(polls.timers, 1);
+    Ok(())
+}
