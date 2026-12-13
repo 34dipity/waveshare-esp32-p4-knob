@@ -111,7 +111,7 @@ impl Receipt {
             .map(|commit| format!("commit = {}\n", quoted(commit)))
             .unwrap_or_default();
         format!(
-            "# `mise x -- just {name}` writes this receipt, and `mise x -- just check-assurance` compares it with the checkout.\nversion = {RECEIPT_VERSION}\nsuite = {}\nresult = {}\nimage = {}\ninventory_sha256 = {}\nsources_sha256 = {}\ncontainers = {}\n{commit}\n[tools]\n{tools}",
+            "version = {RECEIPT_VERSION}\nsuite = {}\nresult = {}\nimage = {}\ninventory_sha256 = {}\nsources_sha256 = {}\ncontainers = {}\n{commit}\n[tools]\n{tools}",
             quoted(name),
             quoted(self.outcome.word()),
             quoted(self.image.as_str()),

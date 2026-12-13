@@ -1,4 +1,3 @@
-# `mise x -- just mutations` writes this receipt, and `mise x -- just check-assurance` compares it with the checkout.
 version = 1
 suite = "mutations"
 result = "pass"
