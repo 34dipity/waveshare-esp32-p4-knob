@@ -136,3 +136,8 @@ pub fn refused_script(script: &str) -> Vec<String> {
         .map(str::to_owned)
         .collect()
 }
+
+#[must_use]
+pub fn refused_code(_markup: &str) -> Vec<String> {
+    Vec::new()
+}

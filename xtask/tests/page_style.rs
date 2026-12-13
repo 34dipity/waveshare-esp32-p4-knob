@@ -73,3 +73,55 @@ fn markup_and_script_keep_their_style_in_the_sheet() {
         ["panel.style.opacity = '0.5';"]
     );
 }
+
+#[test]
+fn browser_code_comes_from_the_rust_module() {
+    use xtask::page_style::refused_code;
+    let module = r#"<script type="module" src="/page.js"></script>"#;
+    assert!(refused_code(module).is_empty());
+    assert!(!refused_code("").is_empty());
+    for extra in [
+        module,
+        "<script>alert(1)</script>",
+        "<ScRiPt src='/other.js'></sCrIpT>",
+        "<p onclick='go()'>",
+        "<input\noninput = \"go()\">",
+        "<a href='javascript:go()'>",
+    ] {
+        assert!(
+            !refused_code(&format!("{module}{extra}")).is_empty(),
+            "{extra}"
+        );
+    }
+}
+
+#[test]
+fn simulator_sources_have_no_script_files() -> std::io::Result<()> {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../crates");
+    let mut directories = ["preview", "native-preview", "preview-page"]
+        .map(|name| root.join(name))
+        .to_vec();
+    while let Some(directory) = directories.pop() {
+        for path in std::fs::read_dir(directory)? {
+            let path = path?.path();
+            if path.is_dir() {
+                directories.push(path);
+                continue;
+            }
+            let extension = path
+                .extension()
+                .and_then(|value| value.to_str())
+                .unwrap_or_default()
+                .to_ascii_lowercase();
+            assert!(
+                !matches!(
+                    extension.as_str(),
+                    "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "wasm"
+                ),
+                "{}",
+                path.display()
+            );
+        }
+    }
+    Ok(())
+}
