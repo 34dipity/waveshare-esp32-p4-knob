@@ -1,4 +1,5 @@
 use crate::{
+    pins::{Level, RADIO_ENABLED},
     sdio::{
         Bus, Fault,
         Function::{self, Bluetooth, Wifi as Wireless},
@@ -7,7 +8,13 @@ use crate::{
     sip::{self, Event, Hci, Session, Wifi},
 };
 
-pub fn reset<E>(_drive: impl FnMut(crate::pins::Level, u64) -> Result<(), E>) -> Result<(), E> {
+pub fn reset<E>(mut drive: impl FnMut(Level, u64) -> Result<(), E>) -> Result<(), E> {
+    const PULSE_MS: u64 = 30;
+    const DOWNLOAD_MS: u64 = 1_000;
+    for wait in [PULSE_MS + DOWNLOAD_MS, PULSE_MS] {
+        drive(RADIO_ENABLED.when(false), PULSE_MS)?;
+        drive(RADIO_ENABLED, wait)?;
+    }
     Ok(())
 }
 
