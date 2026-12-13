@@ -66,3 +66,35 @@ fn a_program_on_the_socket_greets_the_tasks_and_hears_the_welcome() -> io::Resul
     fs::remove_file(&path)?;
     Ok(())
 }
+
+#[test]
+fn a_lost_reply_abandons_the_update_and_the_next_program_gets_its_own_reply() -> io::Result<()> {
+    bench!(rig, bench, DESK);
+    let path = socket_path("lost-reply");
+    let mut socket = SerialSocket::bind(&path)?;
+    let mut program = UnixStream::connect(&path)?;
+    socket.pass(&mut bench)?;
+    program.write_all(&framed(&Message::Update { length: 2400 }))?;
+    drop(program);
+    socket.pass(&mut bench)?;
+    assert_eq!(payloads(&bench.serial), [payload(&Message::Opened)]);
+    assert_eq!(
+        (rig.update.written(), rig.update.image(), rig.update.boots()),
+        (None, None, 0)
+    );
+
+    let mut next = UnixStream::connect(&path)?;
+    next.set_read_timeout(Some(Duration::from_secs(1)))?;
+    next.write_all(&framed(&Message::Hello))?;
+    socket.pass(&mut bench)?;
+    let welcome = framed(&Message::Welcome {
+        active: Slot::FIRST,
+        filled: [true, false, false, false],
+        firmware: concat!("knob ", env!("CARGO_PKG_VERSION")).as_bytes(),
+    });
+    let mut reply = vec![0; welcome.len()];
+    next.read_exact(&mut reply)?;
+    assert_eq!(reply, welcome);
+    fs::remove_file(&path)?;
+    Ok(())
+}
