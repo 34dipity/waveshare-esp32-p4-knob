@@ -201,12 +201,22 @@ impl Moves {
 }
 
 #[derive(Default)]
-pub struct Outbox;
+pub struct Outbox {
+    busy: bool,
+    waiting: std::collections::VecDeque<String>,
+}
 impl Outbox {
     pub fn submit(&mut self, line: String) -> Option<String> {
+        if self.busy {
+            self.waiting.push_back(line);
+            return None;
+        }
+        self.busy = true;
         Some(line)
     }
     pub fn finish(&mut self) -> Option<String> {
-        None
+        let line = self.waiting.pop_front();
+        self.busy = line.is_some();
+        line
     }
 }
