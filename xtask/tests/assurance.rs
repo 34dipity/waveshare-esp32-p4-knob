@@ -600,3 +600,21 @@ fn an_unreachable_cover_prevents_a_proof_receipt() {
         assert!(!xtask::assurance::proved(&bad), "{bad}");
     }
 }
+
+#[test]
+fn runtime_mutants_run_the_whole_suite_with_optimized_rendering() {
+    let mut list = parsed();
+    list.mutation_files = vec!["crates/device-runtime/src/tasks.rs".to_owned()];
+    list.mutation_batches.insert("device-runtime".to_owned(), 1);
+    for suite in [Suite::Mutations, Suite::Campaign] {
+        for command in commands(suite, &list) {
+            let args = words(&command);
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--profile", "mutation"])
+            );
+            assert!(!args.contains(&"--exclude"));
+            assert!(!args.contains(&"--skip"));
+        }
+    }
+}
