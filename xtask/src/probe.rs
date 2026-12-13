@@ -101,6 +101,7 @@ pub enum ProbeFault {
     NoDisplayClock,
     ReportMapRejected,
     MissingReport(Report),
+    RadioMemory,
     NoRadioOutcome,
     NoSecondRadioOutcome,
     Retry {
@@ -145,6 +146,7 @@ impl fmt::Display for ProbeFault {
                 "framework parser found no {:?} report {} with {} bytes",
                 report.direction, report.identifier, report.bytes
             ),
+            Self::RadioMemory => formatter.write_str("radio startup ran out of memory"),
             Self::NoRadioOutcome => {
                 formatter.write_str("probe reported no outcome of the start of the coprocessor")
             }
@@ -179,6 +181,17 @@ fn statements(transcript: &str) -> impl Iterator<Item = &str> {
     transcript
         .lines()
         .filter_map(|line| line.trim_end().strip_prefix(PREFIX))
+}
+
+fn out_of_memory(statement: &str) -> bool {
+    ["radio failed: ", "radio again failed: "]
+        .iter()
+        .any(|prefix| {
+            statement
+                .strip_prefix(prefix)
+                .and_then(|reason| reason.split_whitespace().next())
+                == Some("ESP_ERR_NO_MEM")
+        })
 }
 
 fn radio_outcome(transcript: &str, prefix: &str) -> Option<RadioStart> {
@@ -274,6 +287,9 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     {
         return Err(ProbeFault::MissingReport(missing));
     }
+    if statements(transcript).any(out_of_memory) {
+        return Err(ProbeFault::RadioMemory);
+    }
     let radio = radio_outcome(transcript, RADIO).ok_or(ProbeFault::NoRadioOutcome)?;
     let card = card_outcome(transcript, CARD).ok_or(ProbeFault::NoCardOutcome)?;
     let radio_again =
@@ -333,6 +349,7 @@ pub enum DeviceFault {
     WaitsStandStill { first: u32, last: u32 },
     NoConsoleReply(&'static str),
     ConsoleEcho,
+    RadioMemory,
     NoRadioOutcome,
     NoStatusAfterRadio,
     NoImageState,
@@ -369,6 +386,7 @@ impl fmt::Display for DeviceFault {
             Self::ConsoleEcho => {
                 formatter.write_str("a line of the transcript shows the passphrase that the probe typed")
             }
+            Self::RadioMemory => formatter.write_str("radio startup ran out of memory"),
             Self::NoRadioOutcome => {
                 formatter.write_str("device program stated no outcome of the start of the radio")
             }
@@ -534,6 +552,9 @@ pub fn device_verdict(
     }
     if transcript.contains(CONSOLE_PASSPHRASE) {
         return Err(DeviceFault::ConsoleEcho);
+    }
+    if device_statements(transcript).any(out_of_memory) {
+        return Err(DeviceFault::RadioMemory);
     }
     let (radio, _) = device_radio(transcript).ok_or(DeviceFault::NoRadioOutcome)?;
     if later_waits(transcript).is_none_or(|waits| waits <= last.waits) {
