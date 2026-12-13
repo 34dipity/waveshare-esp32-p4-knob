@@ -6,6 +6,13 @@ use std::{
     path::Path,
 };
 
+fn retry(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::WouldBlock | io::ErrorKind::Interrupted
+    )
+}
+
 pub struct SerialSocket {
     listener: UnixListener,
     program: Option<UnixStream>,
@@ -44,18 +51,18 @@ impl SerialSocket {
                     bytes.get(..count).unwrap_or_default().to_vec(),
                 ))?;
             }
-            Err(error) if error.kind() == io::ErrorKind::WouldBlock => {}
+            Err(error) if retry(&error) => {}
             Err(_) => return self.leave(bench),
         }
         if let Some(fresh) = bench.serial.get(self.passed..)
             && !fresh.is_empty()
         {
-            program.set_nonblocking(false)?;
-            if program.write_all(fresh).is_err() {
-                return self.leave(bench);
+            match program.write(fresh) {
+                Ok(0) => return self.leave(bench),
+                Ok(count) => self.passed += count,
+                Err(error) if retry(&error) => {}
+                Err(_) => return self.leave(bench),
             }
-            program.set_nonblocking(true)?;
-            self.passed = bench.serial.len();
         }
         Ok(())
     }
