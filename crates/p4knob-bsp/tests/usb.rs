@@ -16,6 +16,63 @@ fn configuration_counts_a_down_before_exposing_the_link() {
 }
 
 #[test]
+fn a_refusal_holds_the_report_until_the_bus_takes_it() {
+    let mut bus = connected();
+    let token = queued(&mut bus, 2);
+    for _ in 0..5 {
+        assert_eq!(bus.offer().map(|tx| tx.token), Some(token));
+    }
+    bus.armed(token);
+    assert!(bus.offer().is_none());
+    bus.complete(token, true);
+    assert_eq!(bus.counts().taken, 1);
+}
+
+#[test]
+fn a_refusal_preserves_readiness_and_the_delivery_counters() {
+    let mut bus = connected();
+    let before = bus.counts();
+    queued(&mut bus, 2);
+    assert!(bus.ready());
+    assert_eq!(bus.counts(), before);
+}
+
+#[test]
+fn a_reset_cancels_a_refused_report_without_counting_a_second_loss() {
+    let mut bus = connected();
+    let token = queued(&mut bus, 2);
+    bus.event(Reset);
+    bus.armed(token);
+    bus.event(Configured);
+    assert!(bus.offer().is_none());
+    assert_eq!(bus.counts().downs, 2);
+    assert_eq!(bus.counts().failed, 0);
+}
+
+#[test]
+fn a_report_behind_a_held_report_waits_its_turn() {
+    let mut bus = connected();
+    let first = queued(&mut bus, 2);
+    assert!(bus.queue_report(3, &[0; 5], 1));
+    assert_eq!(bus.offer().map(|tx| tx.token), Some(first));
+    bus.armed(first);
+    assert!(bus.offer().is_none());
+    bus.complete(first, true);
+    assert_eq!(bus.offer().map(|tx| tx.packet()[0]), Some(3));
+}
+
+#[test]
+fn an_oversize_report_never_enters_the_queue() {
+    let mut bus = connected();
+    assert!(!bus.queue_report(1, &[0; 9], 1));
+    assert!(bus.offer().is_none());
+    for _ in 0..16 {
+        assert!(bus.queue_report(1, &[0; 8], 1));
+    }
+    assert!(!bus.queue_report(1, &[0; 8], 1));
+}
+
+#[test]
 fn suspend_invalidates_the_link_and_reset_prevents_a_false_resume() {
     let mut bus = Usb::default();
     bus.event(Configured);
