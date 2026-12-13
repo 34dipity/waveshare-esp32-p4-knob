@@ -510,7 +510,10 @@ pub fn forbidden_symbol<'a>(
     symbols: impl IntoIterator<Item = &'a str>,
     forbidden: &[&str],
 ) -> Option<&'a str> {
-    symbols
-        .into_iter()
-        .find(|symbol| forbidden.contains(symbol))
+    const NATIVE_USB: &[&str] = &[
+        "tusb_", "tud_", "cdcd_", "midid_", "hidd_", "knob_usb_", "dcd_",
+    ];
+    symbols.into_iter().find(|symbol| {
+        forbidden.contains(symbol) || NATIVE_USB.iter().any(|prefix| symbol.starts_with(prefix))
+    })
 }
