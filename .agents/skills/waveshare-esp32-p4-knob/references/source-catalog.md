@@ -28,7 +28,7 @@ They come from commit `6701c0562a072244ac4a7908ef9fab3b6265e4af`, whose readme p
 That tree keeps the license text, the readme, and the disclaimer and copyright notice of the publisher.
 It keeps the revision identification of both chips, the summary of the ESP32-P4, and the one description that the part facts cite.
 The other description pages that the summary links stay unsaved.
-The readme and the license text of release 0.4.0 of the coprocessor link component live under [upstream/esp-extconn](upstream/esp-extconn).
+The readme, radio firmware header, and license text of release 0.4.0 of the coprocessor link component live under [upstream/esp-extconn](upstream/esp-extconn).
 
 The [private copy manifest](private-copies.toml) lists each source whose terms keep its bytes out of the repository.
 Those sources are the publisher's store and documentation pages, the data sheets of the parts, and the read files and the registry archive of the codec component.
