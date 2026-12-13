@@ -865,3 +865,35 @@ fn offset_minutes_range_from_minus_twelve_to_plus_fourteen_hours() {
         assert_eq!(Offset::new(invalid), None);
     }
 }
+
+#[test]
+fn each_refusal_code_and_both_mute_states_round_trip() {
+    for (code, reason) in (1u8..).zip([
+        Refusal::Format,
+        Refusal::Slot,
+        Refusal::Record,
+        Refusal::Store,
+        Refusal::Unexpected,
+        Refusal::Image,
+        Refusal::Order,
+        Refusal::Length,
+        Refusal::Closed,
+        Refusal::Dial,
+        Refusal::Gauge,
+    ]) {
+        let message = Message::Refused {
+            kind: Kind::Select,
+            reason,
+        };
+        let bytes = encoded(&message);
+        assert_eq!(bytes[3], code);
+        assert_eq!(decode(&bytes), Ok(message));
+    }
+    for muted in [true, false] {
+        let message = Message::Volume {
+            level: Level::SILENT,
+            muted,
+        };
+        assert_eq!(decode(&encoded(&message)), Ok(message));
+    }
+}
