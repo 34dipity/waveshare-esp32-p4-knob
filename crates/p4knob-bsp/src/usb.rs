@@ -50,3 +50,30 @@ impl Usb {
         self.configured && !self.suspended
     }
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Transfer {
+    pub token: u32,
+    bytes: [u8; 9],
+    len: usize,
+}
+
+impl Transfer {
+    pub fn packet(&self) -> &[u8] {
+        &self.bytes[..self.len]
+    }
+}
+
+impl Usb {
+    pub fn queue_report(&mut self, _id: u8, _data: &[u8], _downs: u32) -> bool {
+        false
+    }
+
+    pub fn offer(&self) -> Option<Transfer> {
+        None
+    }
+
+    pub fn armed(&mut self, _token: u32) {}
+
+    pub fn complete(&mut self, _token: u32, _success: bool) {}
+}
