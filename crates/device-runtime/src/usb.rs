@@ -1,4 +1,4 @@
-use core::task::Poll;
+use core::{cell::Cell, task::Poll};
 use device_core::hid::REPORT_DESCRIPTOR;
 use embassy_futures::poll_once;
 use embassy_usb::driver::{Endpoint, EndpointIn, EndpointOut};
@@ -47,29 +47,64 @@ impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
     }
 }
 
-struct Control<'d> {
+struct Receiver<E>(Cell<Option<E>>);
+
+impl<E: EndpointOut> Receiver<E> {
+    fn read(&self, bytes: &mut [u8; 512], room: impl FnOnce(usize) -> bool) -> Option<usize> {
+        let mut input = self.0.take()?;
+        let limit = usize::from(input.info().max_packet_size);
+        let read = if room(limit)
+            && let Some(packet) = bytes.get_mut(..limit)
+            && let Poll::Ready(Ok(count)) = poll_once(input.read_transfer(packet))
+        {
+            Some(count)
+        } else {
+            None
+        };
+        self.0.set(Some(input));
+        read
+    }
+}
+
+struct Control<'d, E> {
+    input: Option<&'d Receiver<E>>,
+    open: bool,
     event: &'d mut dyn FnMut(Event),
     name: Option<StringIndex>,
     coding: [u8; 7],
 }
 
-impl Handler for Control<'_> {
+impl<E: EndpointOut> Control<'_, E> {
+    fn signal(&mut self, event: Event) {
+        let opening = event == Event::Line(true);
+        if opening
+            && !self.open
+            && let Some(input) = self.input
+        {
+            let _ = input.read(&mut [0; 512], |_| true);
+        }
+        self.open = opening;
+        (self.event)(event);
+    }
+}
+
+impl<E: EndpointOut> Handler for Control<'_, E> {
     fn get_string(&mut self, index: StringIndex, _: u16) -> Option<&str> {
         (Some(index) == self.name).then_some("P4 knob host link")
     }
 
     fn reset(&mut self) {
-        (self.event)(Event::Reset);
+        self.signal(Event::Reset);
     }
 
     fn enabled(&mut self, enabled: bool) {
         if !enabled {
-            (self.event)(Event::Detached);
+            self.signal(Event::Detached);
         }
     }
 
     fn configured(&mut self, configured: bool) {
-        (self.event)(if configured {
+        self.signal(if configured {
             Event::Configured
         } else {
             Event::Detached
@@ -77,7 +112,7 @@ impl Handler for Control<'_> {
     }
 
     fn suspended(&mut self, suspended: bool) {
-        (self.event)(if suspended {
+        self.signal(if suspended {
             Event::Suspend
         } else {
             Event::Resume
@@ -98,7 +133,7 @@ impl Handler for Control<'_> {
         }
         match (request.request, bytes.len()) {
             (0x20, 7) => self.coding.copy_from_slice(bytes),
-            (0x22, 0) => (self.event)(Event::Line(request.value & 1 != 0)),
+            (0x22, 0) => self.signal(Event::Line(request.value & 1 != 0)),
             _ => return Some(OutResponse::Rejected),
         }
         Some(OutResponse::Accepted)
@@ -113,16 +148,18 @@ fn serial_request(request: &Request) -> bool {
 
 struct Serial<'d, D: Driver<'d>> {
     _interrupt: D::EndpointIn,
-    input: D::EndpointOut,
+    input: &'d Receiver<D::EndpointOut>,
     output: D::EndpointIn,
 }
 
 fn serial<'d, D: Driver<'d>>(
     builder: &mut Builder<'d, D>,
-    control: &'d mut Control<'d>,
+    control: &'d mut Control<'d, D::EndpointOut>,
+    input: &'d Receiver<D::EndpointOut>,
 ) -> Serial<'d, D> {
     let name = builder.string();
     control.name = Some(name);
+    control.input = Some(input);
     builder.handler(control);
     let mut function = builder.function(2, 2, 0);
     let mut commands = function.interface();
@@ -134,28 +171,35 @@ fn serial<'d, D: Driver<'d>>(
     let interrupt = interface.endpoint_interrupt_in(Some(0x81.into()), 8, 16);
     let mut data = function.interface();
     let mut interface = data.alt_setting(10, 0, 0, None);
+    let endpoint = interface.endpoint_bulk_out(Some(2.into()), EndpointOptions::new());
+    let output = interface.endpoint_bulk_in(Some(0x82.into()), EndpointOptions::new());
+    input.0.set(Some(endpoint));
     Serial {
         _interrupt: interrupt,
-        input: interface.endpoint_bulk_out(Some(2.into()), EndpointOptions::new()),
-        output: interface.endpoint_bulk_in(Some(0x82.into()), EndpointOptions::new()),
+        input,
+        output,
     }
 }
 
-pub struct Buffers<'d> {
+pub struct Buffers<'d, E> {
+    input: Receiver<E>,
     hid: hid::State<'d>,
     midi: MidiClassState<'d>,
-    lines: Control<'d>,
+    lines: Control<'d, E>,
     configuration: [u8; 512],
     bos: [u8; 64],
     control: [u8; 256],
 }
 
-impl<'d> Buffers<'d> {
+impl<'d, E> Buffers<'d, E> {
     pub fn new(event: &'d mut dyn FnMut(Event)) -> Self {
         Self {
             hid: hid::State::new(),
             midi: MidiClassState::new(),
+            input: Receiver(Cell::new(None)),
             lines: Control {
+                input: None,
+                open: false,
                 event,
                 name: None,
                 coding: [0, 0xc2, 1, 0, 0, 0, 8],
@@ -181,7 +225,7 @@ pub struct Interfaces<'d, D: Driver<'d>> {
 
 pub fn build<'d, D: Driver<'d>>(
     driver: D,
-    buffers: &'d mut Buffers<'d>,
+    buffers: &'d mut Buffers<'d, D::EndpointOut>,
 ) -> Composite<'d, Wiring<D>> {
     let mut config = Config::new(0x1209, 0x0001);
     config.bcd_usb = embassy_usb::UsbVersion::Two;
@@ -203,7 +247,7 @@ pub fn build<'d, D: Driver<'d>>(
         &mut [],
         &mut buffers.control,
     );
-    let serial = serial(&mut builder, &mut buffers.lines);
+    let serial = serial(&mut builder, &mut buffers.lines, &buffers.input);
     let hid = hid::HidWriter::new(
         &mut builder,
         &mut buffers.hid,
@@ -238,13 +282,13 @@ impl<'d, D: Driver<'d>> Interfaces<'d, D> {
             return None;
         }
         let mut bytes = [0; 512];
-        let limit = usize::from(self.serial.input.info().max_packet_size);
-        let packet = bytes.get_mut(..limit)?;
         let epoch = bus.departures();
-        if bus.can_receive(limit)
-            && let Poll::Ready(Ok(n)) = poll_once(self.serial.input.read_transfer(packet))
+        if let Some(n) = self
+            .serial
+            .input
+            .read(&mut bytes, |limit| bus.can_receive(limit))
         {
-            bus.receive(&packet[..n], epoch);
+            bus.receive(&bytes[..n], epoch);
         }
         if let Some(chunk) = bus.outgoing() {
             if let Poll::Ready(Ok(())) = poll_once(self.serial.output.write_transfer(chunk, false))
@@ -258,7 +302,7 @@ impl<'d, D: Driver<'d>> Interfaces<'d, D> {
         {
             self.end = None;
         }
-        let _ = poll_once(self.midi.read_packet(packet));
+        let _ = poll_once(self.midi.read_packet(&mut bytes));
         let packets = bus.midi_packets();
         if !packets.is_empty() {
             let sent = match poll_once(self.midi.write_packet(packets.as_flattened())) {
