@@ -13,14 +13,12 @@ use std::{
 mod browser;
 mod window;
 
-/// Why a run of the simulator stopped.
 #[derive(Debug)]
 enum Fault {
     Plan(PlanFault),
     File(PathBuf, io::Error),
     Script(PathBuf, ScriptFault),
     Export(ExportFault),
-    /// The tasks never went quiet, or the window took no frame.
     Run(io::Error),
 }
 
@@ -36,13 +34,11 @@ impl fmt::Display for Fault {
     }
 }
 
-/// Reads the steps of a script file.
 fn steps(path: &Path) -> Result<Vec<Step>, Fault> {
     let text = fs::read_to_string(path).map_err(|error| Fault::File(path.to_owned(), error))?;
     script::parse(&text).map_err(|fault| Fault::Script(path.to_owned(), fault))
 }
 
-/// Replays a script and writes the files of an export.
 fn export(export: &Export) -> Result<(), Fault> {
     let recording = replay(&DESK, &steps(&export.script)?).map_err(Fault::Run)?;
     for (path, bytes) in export.files(&recording).map_err(Fault::Export)? {

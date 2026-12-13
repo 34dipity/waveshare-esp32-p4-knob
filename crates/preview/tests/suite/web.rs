@@ -14,7 +14,6 @@ use std::{
     time::Duration,
 };
 
-/// The longest wait of a test for the answer of the server.
 const ANSWER_LIMIT: Duration = Duration::from_secs(2);
 
 #[test]
@@ -33,7 +32,6 @@ fn a_server_that_takes_no_connection_ends_the_wait_at_its_limit() -> io::Result<
     Ok(())
 }
 
-/// One answer of the server, with the inputs that the request handed the loop.
 struct Answer {
     head: String,
     body: Vec<u8>,
@@ -65,7 +63,6 @@ fn bound() -> io::Result<Server> {
     Server::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
 }
 
-/// Sends one request with the host name of the server, lets the server take it, and reads the answer.
 fn ask(
     server: &mut Server,
     method: &str,
@@ -97,7 +94,6 @@ fn ask_as(
     request.push_str("\r\n");
     request.push_str(body);
     stream.write_all(request.as_bytes())?;
-    // A poll can run before the connection reaches the queue of the listener, so the helper polls until the answer arrives.
     let mut inputs = Vec::new();
     await_answer(&stream, || {
         inputs.extend(server.poll()?);
@@ -118,7 +114,6 @@ fn ask_as(
     })
 }
 
-/// Runs the poll until the first byte of an answer or the end of the connection arrives, and ends at the limit.
 fn await_answer(stream: &TcpStream, mut poll: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     let started = std::time::Instant::now();
     stream.set_nonblocking(true)?;

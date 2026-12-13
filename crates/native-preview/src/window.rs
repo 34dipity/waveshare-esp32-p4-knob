@@ -11,16 +11,13 @@ use minifb::{Key as WindowKey, KeyRepeat, MouseButton, MouseMode, Window, Window
 use std::{io, num::NonZeroU32, path::Path, pin::pin, time::Instant};
 
 const TITLE: &str = "Knob: wheel or arrows turn, mouse touches, B and P press, L links, Esc closes";
-/// How often the window shows the panel in one second.
 const UPDATES_PER_SECOND: usize = 60;
 
-/// What the person at the window holds between two updates.
 struct Desk {
     wheel: Wheel,
     linked: bool,
 }
 
-/// Plays what the window took since its last update on the bench.
 fn input(bench: &mut Bench<'_>, window: &Window, desk: &mut Desk) -> io::Result<()> {
     let wheel = window
         .get_scroll_wheel()
@@ -57,12 +54,6 @@ fn input(bench: &mut Bench<'_>, window: &Window, desk: &mut Desk) -> io::Result<
     Ok(())
 }
 
-/// Shows the panel in a window after the steps of a script, and prints each output as a log line.
-///
-/// The link to the host starts raised, so the first turn already prints its reports.
-/// The bench clock follows the wall clock while the window stays open.
-/// A profile write ends the run, and the window starts the tasks again with the stored profiles, as the device does.
-/// A directory of the card option stands for a card in the slot, and the slot stays empty without one.
 pub fn show(
     steps: &[Step],
     frames: Option<NonZeroU32>,
@@ -132,7 +123,6 @@ pub fn show(
             updates = updates.saturating_add(1);
         }
         println!("knob restarts after a profile write");
-        // The USB port of the device leaves the host at a restart, so the program has to open the port again.
         if let Some(socket) = socket.as_mut() {
             socket.drop_program();
         }

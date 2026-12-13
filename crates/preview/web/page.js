@@ -1,12 +1,9 @@
-// The page sends input lines to the simulator and shows its frames and outputs.
 const SIDE = 466;
-// The device drawing spans 560 units, with the screen of 466 units in its middle.
 const DEVICE = 560;
 const CENTER = DEVICE / 2;
 const SCREEN_RADIUS = SIDE / 2;
 const RING_INNER = 233;
 const RING_OUTER = 280;
-// The ring turns the knob by one detent for each step of this many degrees, a judgment until a device session counts the detents.
 const DETENT_DEGREES = 18;
 const SHOWN_LINES = 300;
 const POLL_MS = 50;
@@ -25,7 +22,6 @@ let nextLine = 0;
 let shownFrame = 0;
 let linked = true;
 let dialDegrees = 0;
-// What the pointer that went down does: "screen", "ring", or null.
 let holding = null;
 let ringAngle = 0;
 let ringRest = 0;
@@ -71,7 +67,6 @@ function turn(clockwise) {
 	send([clockwise ? "turn cw" : "turn ccw"]);
 }
 
-// Where the pointer lies in the units of the drawing, with its distance from the center.
 function place(event) {
 	const box = device.getBoundingClientRect();
 	const scale = box.width / DEVICE;
@@ -80,7 +75,6 @@ function place(event) {
 	return { x, y, distance: Math.hypot(x - CENTER, y - CENTER) };
 }
 
-// The screen point under a place of the drawing.
 function screenPoint(where) {
 	const x = Math.floor(where.x - (CENTER - SCREEN_RADIUS));
 	const y = Math.floor(where.y - (CENTER - SCREEN_RADIUS));
@@ -105,7 +99,6 @@ device.addEventListener(
 	"wheel",
 	(event) => {
 		event.preventDefault();
-		// A line or a page of a wheel stands for three detents, and a pixel delta of 100 for one.
 		const unit = event.deltaMode === 0 ? 100 : 1 / 3;
 		const movement = -event.deltaY / unit;
 		turnDial(movement * DETENT_DEGREES);
@@ -177,7 +170,6 @@ function toggleLink() {
 	send([linked ? "link up" : "link down"]);
 }
 
-// The character keys act only while the device has focus.
 device.addEventListener("keydown", (event) => {
 	if (event.altKey || event.ctrlKey || event.metaKey) {
 		return;

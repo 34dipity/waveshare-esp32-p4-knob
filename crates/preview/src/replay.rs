@@ -12,10 +12,8 @@ use host_link::message::{
 use sha2::{Digest, Sha256};
 use std::{fmt, io};
 
-/// How long a `tap` rests its finger, in microseconds.
 const TAP_US: u64 = 60_000;
 
-/// The word after the time in a line of a log, one for each output.
 pub const OUTPUTS: [&str; 21] = [
     "amplifier",
     "brightness",
@@ -40,7 +38,6 @@ pub const OUTPUTS: [&str; 21] = [
     "wifi",
 ];
 
-/// The replay ended before the panel showed a frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct NoFrame;
 
@@ -52,7 +49,6 @@ impl fmt::Display for NoFrame {
 
 impl std::error::Error for NoFrame {}
 
-/// What the board gave to the outside during one replay.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Recording {
     lines: Vec<String>,
@@ -60,43 +56,16 @@ pub struct Recording {
 }
 
 impl Recording {
-    /// The last frame that the panel showed, as the panel took it.
-    ///
-    /// # Errors
-    ///
-    /// Returns a fault when the panel showed no frame.
     pub fn frame(&self) -> Result<&[u8], NoFrame> {
         self.frame.as_deref().ok_or(NoFrame)
     }
 
-    /// One line for each output in order, which starts with its time in microseconds.
-    ///
-    /// A `frame` line ends with the digest of the frame.
-    /// A `motor` line ends with the drive that the motor took.
-    /// An `amplifier` line ends with the state that the amplifier took.
-    /// A `sound` line marks the first sample that entered the empty stream of the speaker, or the last one that left it.
-    /// The line of the last sample ends with the count of the samples and their largest size.
-    /// It adds the count of the samples that left while nothing reached the ear.
-    /// A `report` line ends with the report identifier and the payload bytes that the host took.
-    /// A `radio` line names the number of the radio host before the same words.
-    /// A `pair` line names the number of the radio host whose bond the radio forgot.
-    /// A `credentials` line names the octets of the network name and the characters of the passphrase, or `open`, of a kept record.
-    /// It shows no byte of either, and it states each forget of the store.
-    /// An `update` line names the length that an update opened, the count of the bytes that one write took, or the end of the update.
-    /// An end shows as `finished` or `abandoned`, and `boots` marks the ask to start the finished image, which the simulator leaves unanswered.
-    /// A `wifi` line names the octets of the network name and the characters of the passphrase, or `open`, of each join, and it states each leave.
-    /// It shows no byte of either.
-    /// A `time` line names the seconds since the Unix epoch that the time server gave, or `none`.
-    /// A `dial` line names each message of the dial that the device sent to the program on the host.
-    /// It states `shown`, `refused`, a turn with its direction and value, a tap with its value, or `closed`.
-    /// A `gauges` line names the gauges that the device holds after each change, with `live` or `left` for a host that stays or left, or `refused` for a label that the core refused.
     #[must_use]
     pub fn log(&self) -> String {
         self.lines.iter().map(|line| format!("{line}\n")).collect()
     }
 }
 
-/// The report identifier and the payload bytes of a report that a host took.
 fn taken_words(report: Report) -> String {
     let bytes: String = report
         .payload()
@@ -107,7 +76,6 @@ fn taken_words(report: Report) -> String {
     format!("{} {bytes}", report.id() as u8)
 }
 
-/// The octets of the network name and the characters of the passphrase, or `open`, without a byte of either.
 fn length_words(lengths: Lengths) -> String {
     let passphrase = lengths
         .passphrase
@@ -115,7 +83,6 @@ fn length_words(lengths: Lengths) -> String {
     format!("{} {passphrase}", lengths.ssid)
 }
 
-/// The words of a step of the broker of the rig, which name the lengths of the broker fields and never their bytes.
 fn mqtt_words(step: &MqttStep) -> String {
     match step {
         MqttStep::Started {
@@ -149,12 +116,10 @@ fn mqtt_words(step: &MqttStep) -> String {
     }
 }
 
-/// A length of a broker field, or `none` for a field that the broker lacks.
 fn optional_length(length: Option<u8>) -> String {
     length.map_or_else(|| "none".to_owned(), |length| length.to_string())
 }
 
-/// The words of a message of the dial that the device sent.
 fn told_words(told: Told) -> String {
     match told {
         Told::Shown => "shown".to_owned(),
@@ -167,7 +132,6 @@ fn told_words(told: Told) -> String {
     }
 }
 
-/// The words of the gauges that the device holds or refused.
 fn gauge_words(step: GaugesStep) -> String {
     let (state, gauges) = match step {
         GaugesStep::Refused => return "refused".to_owned(),
@@ -183,13 +147,11 @@ fn gauge_words(step: GaugesStep) -> String {
     format!("{state} {}", each.join(" "))
 }
 
-/// The digest of a frame in lowercase hexadecimal digits.
 #[must_use]
 pub fn digest(frame: &[u8]) -> String {
     format!("{:x}", Sha256::digest(frame))
 }
 
-/// Plays one step of a script on the bench.
 fn apply(bench: &mut Bench<'_>, step: Step) -> io::Result<()> {
     match step {
         Step::Wait { ms } => bench.advance_us(u64::from(ms) * 1_000),
@@ -277,20 +239,12 @@ fn apply(bench: &mut Bench<'_>, step: Step) -> io::Result<()> {
     }
 }
 
-/// What the bench gave to the outside since the last taking.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Taken {
-    /// One log line for each output in order.
     pub lines: Vec<String>,
-    /// The last frame among the outputs.
     pub frame: Option<Vec<u8>>,
 }
 
-/// Runs the production tasks under a profile and lends the bench to the caller for the length of the call.
-///
-/// # Errors
-///
-/// Returns an error when the tasks never go quiet or the caller returns one.
 pub fn session<T>(
     profile: &Profile,
     body: impl FnOnce(&mut Bench<'_>) -> io::Result<T>,
@@ -299,20 +253,10 @@ pub fn session<T>(
     body(&mut bench)
 }
 
-/// Plays the steps of a script on the bench.
-///
-/// # Errors
-///
-/// Returns an error when the tasks never go quiet.
 pub fn play(bench: &mut Bench<'_>, steps: &[Step]) -> io::Result<()> {
     steps.iter().try_for_each(|step| apply(bench, step.clone()))
 }
 
-/// Takes every output that the bench gathered since the last taking, with its frames.
-///
-/// # Errors
-///
-/// Returns an error when the bench holds no frame for a frame output.
 pub fn take(bench: &mut Bench<'_>) -> io::Result<Taken> {
     let mut frames = bench.frames.drain(..);
     let mut taken = Taken::default();
@@ -366,7 +310,6 @@ pub fn take(bench: &mut Bench<'_>) -> io::Result<Taken> {
             ),
             Output::BrokerForgotten { at } => format!("{at} broker forgotten"),
             Output::Mqtt { at, step } => format!("{at} mqtt {}", mqtt_words(&step)),
-            // A reply starts with its own word and holds no byte of a passphrase.
             Output::Console { at, reply } => format!("{at} {reply}"),
             Output::Update { at, step } => match step {
                 UpdateStep::Opened(length) => format!("{at} update opened {length}"),
@@ -400,13 +343,6 @@ pub fn take(bench: &mut Bench<'_>) -> io::Result<Taken> {
     Ok(taken)
 }
 
-/// Runs the production tasks under a profile and plays the steps of a script.
-///
-/// A replay reads no wall clock, so the same steps give the same recording.
-///
-/// # Errors
-///
-/// Returns an error when the tasks never go quiet.
 pub fn replay(profile: &Profile, steps: &[Step]) -> io::Result<Recording> {
     session(profile, |bench| {
         play(bench, steps)?;

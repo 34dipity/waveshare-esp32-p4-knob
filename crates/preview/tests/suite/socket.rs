@@ -24,7 +24,6 @@ fn framed(message: &Message<'_>) -> Vec<u8> {
     out
 }
 
-/// A socket path that no other test run takes.
 fn socket_path(name: &str) -> PathBuf {
     env::temp_dir().join(format!("knob-{}-{name}.sock", process::id()))
 }

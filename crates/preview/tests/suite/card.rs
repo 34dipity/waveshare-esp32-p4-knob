@@ -3,7 +3,6 @@ use device_preview::board::{Rig, SIMULATED_CARD_BYTES, fakes};
 use device_runtime::ports::CardIo;
 use std::{env, fs, io, path::PathBuf, process};
 
-/// A fresh directory for one case, named after the process so that parallel runs keep apart.
 fn directory(name: &str) -> io::Result<PathBuf> {
     let path = env::temp_dir().join(format!("knob-{}-{name}", process::id()));
     let _ = fs::remove_dir_all(&path);

@@ -58,12 +58,9 @@ use std::{
     task::{Context, Poll, Waker},
 };
 
-/// The most polls that one settling takes before the bench calls the tasks stuck.
 const POLL_LIMIT: usize = 10_000;
-/// How long a knob switch stays closed in one detent, which is the shortest closure that the publisher measured.
 const DETENT_CLOSED_US: u64 = 5_000;
 
-/// The clock of one bench, in microseconds.
 pub struct Clock(Cell<u64>);
 
 impl Clock {
@@ -82,7 +79,6 @@ impl Default for Clock {
     }
 }
 
-/// The last pixel of the panel on each axis.
 const LAST: u16 = PANEL.diameter - 1;
 const REPORT_REGISTER: [u8; 2] = [0xD0, 0x00];
 const CHECK_CODE_REGISTER: [u8; 2] = [0xD1, 0xFC];
@@ -90,12 +86,9 @@ const RESOLUTION_REGISTER: [u8; 2] = [0xD1, 0xF8];
 const PROJECT_REGISTER: [u8; 2] = [0xD2, 0x04];
 const REPORT_BYTES: usize = 10;
 const ANSWER_BYTES: usize = 4;
-/// The bytes of one frame as the panel takes it, two per pixel.
 pub const FRAME_BYTES: usize = 2 * PIXELS;
 
-/// The capacitive controller behind its port, with the finger that the bench moves.
 pub struct Controller {
-    /// The finger position in the controller's own axes.
     finger: Cell<Option<(u16, u16)>>,
     silent: Cell<bool>,
     garbled: Cell<u32>,
@@ -116,27 +109,22 @@ impl Controller {
         }
     }
 
-    /// Makes the controller take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// Gives the next reports a wrong acknowledge byte.
     pub fn garble(&self, reports: u32) {
         self.garbled.set(reports);
     }
 
-    /// How often the reset line held the controller and let it run again.
     pub fn resets(&self) -> u32 {
         self.resets.get()
     }
 
-    /// Puts a finger at a position in the controller's own axes, or lifts it.
     pub fn place(&self, position: Option<(u16, u16)>) {
         self.finger.set(position);
     }
 
-    /// The report that the controller gives for its finger.
     pub fn report(&self) -> [u8; REPORT_BYTES] {
         let mut report = [0; REPORT_BYTES];
         let garbled = self.garbled.get();
@@ -155,21 +143,15 @@ impl Controller {
     }
 }
 
-/// The real-time clock behind the bus, as the registers that a write sets and a read takes.
-///
-/// The model counts no time, so a read gives the time of the last write.
 pub struct Calendar {
     registers: Cell<[u8; Self::REGISTERS]>,
-    /// The register that the next transfer starts from.
     pointer: Cell<u8>,
     silent: Cell<bool>,
     transfers: Cell<u32>,
 }
 
 impl Calendar {
-    /// The registers `00h` through `11h`, after which the address wraps to `00h`.
     const REGISTERS: usize = 0x12;
-    /// The registers after a start of the chip: the oscillator flag set and 2000-01-01, a Saturday.
     const RESET: [u8; Self::REGISTERS] = [
         0x00, 0x00, 0x00, 0x00, 0x80, 0x00, 0x00, 0x01, 0x06, 0x01, 0x00, 0x80, 0x80, 0x80, 0x80,
         0x80, 0x00, 0x18,
@@ -184,29 +166,24 @@ impl Calendar {
         }
     }
 
-    /// Takes the bytes of a write as a chip that kept them before the start.
     pub fn keep(&self, written: &[u8]) {
         self.store(written);
     }
 
-    /// The registers from `Control_1` through the years register.
     pub fn registers(&self) -> [u8; 11] {
         let mut shown = [0; 11];
         shown.copy_from_slice(&self.registers.get()[..11]);
         shown
     }
 
-    /// Makes the chip take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// How many transfers the bus task began with the chip, the refused ones included.
     pub fn transfers(&self) -> u32 {
         self.transfers.get()
     }
 
-    /// The register after one, which wraps from the last register to the first.
     fn next(register: u8) -> u8 {
         if usize::from(register) + 1 >= Self::REGISTERS {
             0
@@ -241,7 +218,6 @@ impl Calendar {
     }
 }
 
-/// The power manager behind the bus, as the registers that the bench sets.
 pub struct PowerManager {
     identity: Cell<u8>,
     status: Cell<[u8; 2]>,
@@ -251,16 +227,11 @@ pub struct PowerManager {
 }
 
 impl PowerManager {
-    /// Status 1 with a connected battery.
     pub const CONNECTED: u8 = 1 << 3;
-    /// Status 2 in charge mode 1, which charges.
     pub const CHARGING: u8 = 1 << 5;
-    /// Status 2 in charge mode 2, which discharges.
     pub const DISCHARGING: u8 = 2 << 5;
-    /// Status 2 with the charger done outside both charge modes.
     pub const CHARGER_DONE: u8 = 4;
 
-    /// Status 2 that states what the charger does.
     #[must_use]
     pub const fn charger(charge: Charge) -> u8 {
         match charge {
@@ -271,7 +242,6 @@ impl PowerManager {
         }
     }
 
-    /// An AXP2101 with a connected battery at 82 percent that runs the device.
     const fn new() -> Self {
         Self {
             identity: Cell::new(0x4A),
@@ -282,23 +252,19 @@ impl PowerManager {
         }
     }
 
-    /// Sets the identity register, which names the chip.
     pub fn set_identity(&self, identity: u8) {
         self.identity.set(identity);
     }
 
-    /// Sets the two status registers and the battery percentage.
     pub fn state(&self, status: [u8; 2], percent: u8) {
         self.status.set(status);
         self.percent.set(percent);
     }
 
-    /// Makes the power manager take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// How many transfers the bus task began with the power manager, the refused ones included.
     pub fn transfers(&self) -> u32 {
         self.transfers.get()
     }
@@ -315,13 +281,9 @@ impl PowerManager {
     }
 }
 
-/// The motion sensor behind the bus, held at the reading that the bench gives it.
-///
-/// It gives that reading once the bus task read its identity and wrote each setup register of the publisher's example, and zeros before.
 pub struct MotionSensor {
     identity: Cell<u8>,
     identified: Cell<bool>,
-    /// The values of the setup registers, in the order of the setup.
     setup: Cell<[u8; qmi8658::SETUP.len()]>,
     sample: Cell<[i16; 3]>,
     silent: Cell<bool>,
@@ -330,7 +292,6 @@ pub struct MotionSensor {
 }
 
 impl MotionSensor {
-    /// A QMI8658 that lies flat, with one standard gravity along its Z axis.
     const fn new() -> Self {
         Self {
             identity: Cell::new(qmi8658::IDENTITY),
@@ -343,38 +304,31 @@ impl MotionSensor {
         }
     }
 
-    /// Holds the sensor at a reading in counts along X, Y, and Z.
     pub fn hold(&self, sample: [i16; 3]) {
         self.sample.set(sample);
     }
 
-    /// Turns the sensor a quarter turn about its X axis.
     pub fn tilt(&self) {
         let [x, y, z] = self.sample.get();
         self.sample.set([x, z.saturating_neg(), y]);
     }
 
-    /// Sets the identity register, which names the chip.
     pub fn set_identity(&self, identity: u8) {
         self.identity.set(identity);
     }
 
-    /// Makes the sensor take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// Makes the sensor refuse each write, or take writes again.
     pub fn refuse_writes(&self, refusing: bool) {
         self.refusing.set(refusing);
     }
 
-    /// How many transfers the bus task began with the sensor, the refused ones included.
     pub fn transfers(&self) -> u32 {
         self.transfers.get()
     }
 
-    /// Whether the bus task read the identity and wrote each setup value of the example.
     fn running(&self) -> bool {
         self.identified.get() && self.setup.get() == qmi8658::SETUP.map(|[_, value]| value)
     }
@@ -384,36 +338,28 @@ impl MotionSensor {
     }
 }
 
-/// The register of the playback codec whose two lowest bits silence the two channels of the output path.
 const OUTPUT_FORMAT_REGISTER: u8 = 0x40;
 const OUTPUT_SILENT_BITS: u8 = 0x03;
 
-/// One transfer that the playback codec took.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CodecTransfer {
     Write { register: u8, value: u8 },
     Read { register: u8, value: u8 },
 }
 
-/// The playback codec behind the bus, with the amplifier that follows it and the stream clocks that it needs.
-///
-/// The speaker sounds while the amplifier is on and a start over running clocks ended the silence of the output path.
 pub struct Codec {
     registers: Cell<[u8; 256]>,
     amplifier: Cell<bool>,
     silent: Cell<bool>,
-    /// The transfers that the codec still takes before it refuses the rest, or none while it takes each one.
     takes: Cell<Option<u32>>,
     refusals: Cell<u32>,
     clocked: Cell<bool>,
     sounding: Cell<bool>,
     transfers: Cell<Vec<CodecTransfer>>,
-    /// Each switch of the amplifier with its time.
     switches: Cell<Vec<(u64, bool)>>,
 }
 
 impl Codec {
-    /// A codec whose registers read as zeros, whose amplifier is off, and whose stream clocks run.
     const fn new() -> Self {
         Self {
             registers: Cell::new([0; 256]),
@@ -428,43 +374,35 @@ impl Codec {
         }
     }
 
-    /// Makes the codec take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// Lets the codec take this many transfers and refuse each later one.
     pub fn refuse_after(&self, transfers: u32) {
         self.takes.set(Some(transfers));
     }
 
-    /// Lets the codec take each transfer again.
     pub fn take_all(&self) {
         self.takes.set(None);
     }
 
-    /// Stops the clocks of the stream, which no adapter may do, so the output path loses its supply.
     pub fn stall_clocks(&self) {
         self.clocked.set(false);
         self.sounding.set(false);
     }
 
-    /// How many transfers the codec refused, which is one for each walk that it ended.
     pub fn refusals(&self) -> u32 {
         self.refusals.get()
     }
 
-    /// Whether the amplifier is on.
     pub fn amplifies(&self) -> bool {
         self.amplifier.get()
     }
 
-    /// Whether a sample that leaves the stream now reaches the ear.
     pub fn sounds(&self) -> bool {
         self.sounding.get()
     }
 
-    /// Takes the transfers that the codec took since the last call, in order.
     pub fn transfers(&self) -> Vec<CodecTransfer> {
         self.transfers.take()
     }
@@ -475,7 +413,6 @@ impl Codec {
         self.transfers.set(transfers);
     }
 
-    /// Counts one transfer and reports whether the codec refuses it.
     fn refuses(&self) -> bool {
         let refused = self.silent.get()
             || match self.takes.get() {
@@ -493,9 +430,6 @@ impl Codec {
     }
 }
 
-/// The input codec behind the bus, as the registers that its transfers set and take.
-///
-/// The input path runs from the end of the silence of its inputs until their silence returns.
 pub struct InputCodec {
     registers: Cell<[u8; 256]>,
     silent: Cell<bool>,
@@ -503,12 +437,10 @@ pub struct InputCodec {
     refusals: Cell<u32>,
     running: Cell<bool>,
     transfers: Cell<Vec<CodecTransfer>>,
-    /// Each start and stop of the input path with its time.
     switches: Cell<Vec<(u64, bool)>>,
 }
 
 impl InputCodec {
-    /// A codec whose registers read as zeros.
     const fn new() -> Self {
         Self {
             registers: Cell::new([0; 256]),
@@ -521,37 +453,30 @@ impl InputCodec {
         }
     }
 
-    /// Makes the codec take no transfer, or lets it answer again.
     pub fn silence(&self, silent: bool) {
         self.silent.set(silent);
     }
 
-    /// Lets the codec take this many transfers and refuse each later one.
     pub fn refuse_after(&self, transfers: u32) {
         self.takes.set(Some(transfers));
     }
 
-    /// Lets the codec take each transfer again.
     pub fn take_all(&self) {
         self.takes.set(None);
     }
 
-    /// How many transfers the codec refused, which is one for each walk that it ended.
     pub fn refusals(&self) -> u32 {
         self.refusals.get()
     }
 
-    /// Whether the input path runs.
     pub fn runs(&self) -> bool {
         self.running.get()
     }
 
-    /// The contents of the registers.
     pub fn registers(&self) -> [u8; 256] {
         self.registers.get()
     }
 
-    /// Takes the transfers that the codec took since the last call, in order.
     pub fn transfers(&self) -> Vec<CodecTransfer> {
         self.transfers.take()
     }
@@ -562,7 +487,6 @@ impl InputCodec {
         self.transfers.set(transfers);
     }
 
-    /// Counts one transfer and reports whether the codec refuses it.
     fn refuses(&self) -> bool {
         let refused = self.silent.get()
             || match self.takes.get() {
@@ -580,28 +504,16 @@ impl InputCodec {
     }
 }
 
-/// The two registers that silence the first and the second pair of inputs of the input codec, and their two bits.
 const INPUT_SILENCE_REGISTERS: [u8; 2] = [0x15, 0x14];
 const INPUT_SILENT_BITS: u8 = 0x03;
 
-/// The frames that the input channel holds, one buffer fewer than the ring, as the framework queues them.
 const INPUT_CAPACITY: u64 = (STREAM_BUFFERS as u64 - 1) * STREAM_BUFFER_FRAMES as u64;
 
-/// The microphones behind the input channel, which give one frame at each tick of the sample rate.
-///
-/// A frame carries the size of each microphone in force at its tick while the input path runs.
-/// It carries the sizes that a stopped codec leaves on the data in wire otherwise, zero unless a case sets them.
-/// The sign of each sample turns at each tick, and the channel keeps the frames that its queue holds and drops older ones.
 pub struct Microphones {
-    /// Each change of the sizes with the tick from which it holds, the first at tick zero.
     voices: Cell<Vec<(u64, [i16; 2])>>,
-    /// Each change of the sizes that a stopped codec leaves, with the tick from which it holds.
     idle: Cell<Vec<(u64, [i16; 2])>>,
-    /// Each start and stop of the input path with the tick from which it holds.
     runs: Cell<Vec<(u64, bool)>>,
-    /// The tick up to which the channel has given or dropped its frames.
     given: Cell<u64>,
-    /// Whether the channel gives no frame at all, as an input channel that never started gives none.
     stalled: Cell<bool>,
 }
 
@@ -616,33 +528,28 @@ impl Microphones {
         }
     }
 
-    /// Makes the input channel give no frame, or lets it give frames again.
     pub fn stall(&self, stalled: bool) {
         self.stalled.set(stalled);
     }
 
-    /// Gives the microphones the sizes of the left and the right sample from an instant on.
     fn speak(&self, now_us: u64, sizes: [i16; 2]) {
         let mut voices = self.voices.take();
         voices.push((Speaker::ticks_at(now_us), sizes));
         self.voices.set(voices);
     }
 
-    /// Gives the frames of a stopped codec these sizes from an instant on.
     fn leave(&self, now_us: u64, sizes: [i16; 2]) {
         let mut idle = self.idle.take();
         idle.push((Speaker::ticks_at(now_us), sizes));
         self.idle.set(idle);
     }
 
-    /// Notes a start or a stop of the input path at an instant.
     fn run(&self, now_us: u64, running: bool) {
         let mut runs = self.runs.take();
         runs.push((Speaker::ticks_at(now_us), running));
         self.runs.set(runs);
     }
 
-    /// The sizes in force at a tick.
     fn sizes_at(voices: &[(u64, [i16; 2])], tick: u64) -> [i16; 2] {
         voices
             .iter()
@@ -651,7 +558,6 @@ impl Microphones {
             .map_or([0, 0], |(_, sizes)| *sizes)
     }
 
-    /// Gives the frames that arrived up to an instant and that the queue still holds, oldest first.
     fn listen(&self, now_us: u64, frames: &mut [[i16; 2]]) -> usize {
         if self.stalled.get() {
             return 0;
@@ -679,29 +585,20 @@ impl Microphones {
     }
 }
 
-/// How many samples the stream holds, which take the lag of the board crate to play.
 const STREAM_CAPACITY: u64 = STREAM_LAG_MS as u64 * SAMPLE_HZ as u64 / 1_000;
 
-/// One row of samples that the speaker played without a pause.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Burst {
-    /// When the first sample entered the empty stream.
     pub started_us: u64,
-    /// When the last sample left.
     pub ended_us: u64,
     pub samples: u64,
-    /// The largest size of a sample.
     pub peak: u16,
-    /// The samples that left while no sample reached the ear.
     pub lost: u64,
 }
 
-/// The speaker behind the stream, which plays one waiting sample at each tick of the sample rate.
 pub struct Speaker {
     waiting: Cell<u64>,
-    /// The ticks of the sample rate that the speaker has passed.
     ticks: Cell<u64>,
-    /// The row of samples that plays, with the instant of its start in `started_us`.
     playing: Cell<Option<Burst>>,
     blocked: Cell<bool>,
     starts: Cell<Vec<u64>>,
@@ -720,7 +617,6 @@ impl Speaker {
         }
     }
 
-    /// Makes the stream take no sample, or lets it take samples again.
     pub fn block(&self, blocked: bool) {
         self.blocked.set(blocked);
     }
@@ -729,7 +625,6 @@ impl Speaker {
         now_us * SAMPLE_HZ as u64 / 1_000_000
     }
 
-    /// Plays the waiting samples up to an instant, and counts each one as lost that leaves while nothing reaches the ear.
     fn settle(&self, now_us: u64, audible: bool) {
         let ticks = Self::ticks_at(now_us);
         let passed = ticks.saturating_sub(self.ticks.replace(ticks.max(self.ticks.get())));
@@ -745,7 +640,6 @@ impl Speaker {
             self.playing.set(Some(playing));
             return;
         }
-        // The last sample left at the tick that emptied the stream.
         let last_tick = ticks - (passed - left);
         playing.ended_us = (last_tick * 1_000_000).div_ceil(u64::from(SAMPLE_HZ));
         self.playing.set(None);
@@ -754,7 +648,6 @@ impl Speaker {
         self.sounds.set(sounds);
     }
 
-    /// Takes the samples that fit and returns how many it took.
     fn take(&self, now_us: u64, audible: bool, samples: &[i16]) -> usize {
         self.settle(now_us, audible);
         if self.blocked.get() {
@@ -792,7 +685,6 @@ impl Speaker {
     }
 }
 
-/// The shared bus behind its adapter, with the devices that the bench models on it.
 pub struct FakeBus<'a> {
     controller: &'a Controller,
     calendar: &'a Calendar,
@@ -806,7 +698,6 @@ pub struct FakeBus<'a> {
 }
 
 impl FakeBus<'_> {
-    /// Plays the waiting samples under the state of the codec before a transfer changes it.
     fn settle_speaker(&self) {
         self.speaker.settle(self.clock.now().0, self.codec.sounds());
     }
@@ -824,7 +715,6 @@ impl PlaybackIo for FakeBus<'_> {
         registers[usize::from(register)] = value;
         codec.registers.set(registers);
         if register == OUTPUT_FORMAT_REGISTER {
-            // A start that ends the silence over running clocks reaches the ear, and each silence ends the sound.
             codec.sounding.set(
                 value & OUTPUT_SILENT_BITS == 0 && codec.amplifier.get() && codec.clocked.get(),
             );
@@ -891,7 +781,6 @@ impl CaptureIo for FakeBus<'_> {
     }
 }
 
-/// The stream behind its port, which hands each sample to the speaker and takes each frame of the microphones of the bench.
 pub struct FakeAudio<'a> {
     speaker: &'a Speaker,
     codec: &'a Codec,
@@ -1025,10 +914,8 @@ impl ControllerIo for FakeBus<'_> {
     }
 }
 
-/// One call that the panel took.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PanelStep {
-    /// The reset line holds the panel or lets it run.
     Line(bool),
     Write(u8, Vec<u8>),
     Read(u8, usize),
@@ -1036,7 +923,6 @@ pub enum PanelStep {
     Present,
 }
 
-/// The panel behind its port, with the faults that the bench sets.
 pub struct Panel {
     broken: Cell<bool>,
     blind: Cell<bool>,
@@ -1058,32 +944,26 @@ impl Panel {
         }
     }
 
-    /// Makes the panel take no command, or lets it take commands again.
     pub fn break_commands(&self, broken: bool) {
         self.broken.set(broken);
     }
 
-    /// Makes the panel answer no read.
     pub fn blind(&self) {
         self.blind.set(true);
     }
 
-    /// Makes the panel refuse the next frames.
     pub fn refuse_frames(&self, frames: u32) {
         self.refused_frames.set(frames);
     }
 
-    /// Makes the panel refuse the next commands that carry parameters.
     pub fn refuse_writes(&self, writes: u32) {
         self.refused_writes.set(writes);
     }
 
-    /// Makes each frame block the thread for a time, as a slow display link does.
     pub fn stall(&self, duration_us: u64) {
         self.stall_us.set(duration_us);
     }
 
-    /// Turns the knob by one detent inside the next stalled frame.
     pub fn turn_in_the_next_stall(&self, turn: Turn) {
         self.turn_in_stall.set(Some(turn));
     }
@@ -1163,7 +1043,6 @@ impl PanelIo for FakePanel<'_> {
     }
 }
 
-/// The settings store behind its port, with the record that the bench keeps there.
 pub struct Store {
     record: Cell<Option<[u8; RECORD_BYTES]>>,
     broken: Cell<bool>,
@@ -1181,29 +1060,24 @@ impl Store {
         }
     }
 
-    /// The settings of the record that the store holds, when it holds a valid one.
     pub fn settings(&self) -> Option<Settings> {
         self.record.get().and_then(|record| decode(&record).ok())
     }
 
-    /// How many records the device wrote.
     pub fn writes(&self) -> u32 {
         self.writes.get()
     }
 
-    /// Makes the store take no record, or lets it take records again.
     pub fn break_writes(&self, broken: bool) {
         self.refuses_writes.set(broken);
     }
 
-    /// Stores the record of the settings.
     pub fn keep(&self, settings: &Settings) {
         let mut record = [0; RECORD_BYTES];
         self.record
             .set(encode(settings, &mut record).ok().map(|_| record));
     }
 
-    /// Changes one byte of the stored record, so its check fails.
     pub fn damage(&self) {
         self.record.set(self.record.get().map(|mut record| {
             record[RECORD_BYTES / 2] ^= 0x01;
@@ -1211,13 +1085,11 @@ impl Store {
         }));
     }
 
-    /// Makes the store give no record.
     pub fn break_reads(&self) {
         self.broken.set(true);
     }
 }
 
-/// A store that notes each record that it takes.
 pub struct FakeStore<'a> {
     store: &'a Store,
     saves: Sender<[u8; RECORD_BYTES]>,
@@ -1238,17 +1110,14 @@ impl SettingsStore for FakeStore<'_> {
         }
         self.store.record.set(Some(*record));
         self.store.writes.set(self.store.writes.get() + 1);
-        // A dropped bench needs no note.
         let _ = self.saves.send(*record);
         Ok(())
     }
 }
 
-/// The profile store behind its port, with the record of each slot that the bench keeps there.
 pub struct Shelf {
     records: [Cell<Option<Vec<u8>>>; SLOTS],
     refuses_writes: Cell<bool>,
-    /// The program on the host leaves the serial channel when the store takes a record.
     leaves_on_save: Cell<bool>,
 }
 
@@ -1261,7 +1130,6 @@ impl Shelf {
         }
     }
 
-    /// The record that a slot holds.
     pub fn record(&self, slot: u8) -> Option<Vec<u8>> {
         let cell = self.records.get(usize::from(slot))?;
         let record = cell.take();
@@ -1269,7 +1137,6 @@ impl Shelf {
         record
     }
 
-    /// Stores the record of a profile in a slot.
     pub fn put(&self, slot: u8, profile: &Profile) {
         let mut record = [0; RECORD_CAPACITY];
         if let (Some(cell), Ok(length)) = (
@@ -1280,18 +1147,15 @@ impl Shelf {
         }
     }
 
-    /// Makes the store take no record, or lets it take records again.
     pub fn break_writes(&self, broken: bool) {
         self.refuses_writes.set(broken);
     }
 
-    /// Makes the program on the host leave the serial channel when the store takes the next record.
     pub fn leave_on_save(&self) {
         self.leaves_on_save.set(true);
     }
 }
 
-/// A profile store that keeps its records on the shelf of the rig.
 pub struct FakeProfiles<'a> {
     shelf: &'a Shelf,
     line: &'a Line,
@@ -1324,7 +1188,6 @@ impl ProfileStore for FakeProfiles<'_> {
     }
 }
 
-/// A store of one record behind its port, with the record that the bench keeps there.
 pub struct Vault {
     record: Cell<Option<Vec<u8>>>,
     refuses: Cell<bool>,
@@ -1338,35 +1201,27 @@ impl Vault {
         }
     }
 
-    /// The credentials record that the store keeps.
     pub fn record(&self) -> Option<Vec<u8>> {
         let record = self.record.take();
         self.record.set(record.clone());
         record
     }
 
-    /// Keeps a record, as an earlier run of the device left it.
     pub fn put(&self, record: &[u8]) {
         self.record.set(Some(record.to_vec()));
     }
 
-    /// Makes the store take no record and forget nothing, or lets it do both again.
     pub fn break_writes(&self, broken: bool) {
         self.refuses.set(broken);
     }
 }
 
-/// What the credentials store took, with the lengths of a kept record in place of its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Keeping {
     Kept(Lengths),
     Forgotten,
 }
 
-/// A credentials store that keeps its record in the vault of the rig and notes the lengths of each change.
-///
-/// It reads a record through the decoder of the core for its lengths alone, so it refuses a record that the decoder refuses.
-/// A serial task that skips the decoder then hears a refusal of the store.
 pub struct FakeCredentials<'a> {
     vault: &'a Vault,
     changes: Sender<Keeping>,
@@ -1388,7 +1243,6 @@ impl CredentialsStore for FakeCredentials<'_> {
         }
         let lengths = wifi::decode(record).map_err(|_| StoreFault)?.lengths();
         self.vault.put(record);
-        // A dropped bench needs no note.
         let _ = self.changes.send(Keeping::Kept(lengths));
         Ok(())
     }
@@ -1398,22 +1252,17 @@ impl CredentialsStore for FakeCredentials<'_> {
             return Err(StoreFault);
         }
         self.vault.record.set(None);
-        // A dropped bench needs no note.
         let _ = self.changes.send(Keeping::Forgotten);
         Ok(())
     }
 }
 
-/// What the broker store took, with the lengths of a kept record in place of its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BrokerKeeping {
     Kept(broker::Lengths),
     Forgotten,
 }
 
-/// A broker store that keeps its record in a vault of the rig and notes the lengths of each change.
-///
-/// It reads a record through the decoder of the core for its lengths alone, so it refuses a record that the decoder refuses.
 pub struct FakeBrokers<'a> {
     vault: &'a Vault,
     changes: Sender<BrokerKeeping>,
@@ -1435,7 +1284,6 @@ impl BrokerStore for FakeBrokers<'_> {
         }
         let lengths = broker::decode(record).map_err(|_| StoreFault)?.lengths();
         self.vault.put(record);
-        // A dropped bench needs no note.
         let _ = self.changes.send(BrokerKeeping::Kept(lengths));
         Ok(())
     }
@@ -1445,36 +1293,26 @@ impl BrokerStore for FakeBrokers<'_> {
             return Err(StoreFault);
         }
         self.vault.record.set(None);
-        // A dropped bench needs no note.
         let _ = self.changes.send(BrokerKeeping::Forgotten);
         Ok(())
     }
 }
 
-/// What the Wi-Fi radio took, with the lengths of a join in place of its bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WifiStep {
-    /// The radio started to join a network with a name and a passphrase of these lengths.
     Join(Lengths),
-    /// The radio left its network.
     Leave,
 }
 
-/// The network around a bench: whether its access point answers a join, and the time that its time server gives.
 pub struct Network {
-    /// The board holds the Wi-Fi radio that reaches the network.
     radio: Cell<bool>,
     reachable: Cell<bool>,
-    /// The radio holds a joined link, which a network that goes down drops.
     joined: Cell<bool>,
-    /// The change of the link that the radio owes the network task.
     owed: Cell<Option<WifiChange>>,
-    /// The seconds since the Unix epoch that the time server gives at the start of the bench clock, or none without a time server.
     time: Cell<Option<u64>>,
 }
 
 impl Network {
-    /// A network whose access point answers and that holds no time server, reached by a board that holds the Wi-Fi radio.
     const fn new() -> Self {
         Self {
             radio: Cell::new(true),
@@ -1485,29 +1323,24 @@ impl Network {
         }
     }
 
-    /// Takes the Wi-Fi radio off the board, so the wireless list offers no row `Wi-Fi`.
     pub fn remove_radio(&self) {
         self.radio.set(false);
     }
 
-    /// Gives the network a time server whose clock reads these seconds since the Unix epoch at the start of the bench clock.
     pub fn serve_time(&self, seconds: u64) {
         self.time.set(Some(seconds));
     }
 
-    /// Whether the radio holds a joined link.
     #[must_use]
     pub fn joined(&self) -> bool {
         self.joined.get()
     }
 
-    /// Makes the access point answer a join, or takes it away and drops the joined link.
     pub fn set_reachable(&self, up: bool) {
         self.reachable.set(up);
         if up {
             return;
         }
-        // A join whose answer the task hasn't taken fails, and a joined link drops.
         if self.owed.get() == Some(WifiChange::Joined) {
             self.owed.set(Some(WifiChange::Failed));
         } else if self.joined.get() {
@@ -1517,9 +1350,6 @@ impl Network {
     }
 }
 
-/// A Wi-Fi radio that answers each join from the network of the rig.
-///
-/// It notes the lengths of the name and the passphrase of a join, and no byte of either leaves it.
 pub struct FakeWifi<'a> {
     network: &'a Network,
     steps: Sender<WifiStep>,
@@ -1533,7 +1363,6 @@ impl WifiIo for FakeWifi<'_> {
     fn join(&mut self, ssid: &[u8], passphrase: Option<&[u8]>) {
         let reachable = self.network.reachable.get();
         self.network.joined.set(reachable);
-        // A new join takes the place of the answer that an earlier join owed.
         self.network.owed.set(Some(if reachable {
             WifiChange::Joined
         } else {
@@ -1544,14 +1373,12 @@ impl WifiIo for FakeWifi<'_> {
             ssid: length(ssid),
             passphrase: passphrase.map(length),
         };
-        // A dropped bench needs no note.
         let _ = self.steps.send(WifiStep::Join(lengths));
     }
 
     fn leave(&mut self) {
         self.network.joined.set(false);
         self.network.owed.set(None);
-        // A dropped bench needs no note.
         let _ = self.steps.send(WifiStep::Leave);
     }
 
@@ -1561,9 +1388,6 @@ impl WifiIo for FakeWifi<'_> {
     }
 }
 
-/// A client of the time protocol that asks the time server of the network of the rig, whose clock runs with the bench clock.
-///
-/// A radio without a joined link reaches no time server.
 pub struct FakeNetworkTime<'a> {
     network: &'a Network,
     clock: &'a Clock,
@@ -1579,13 +1403,11 @@ impl NetworkTime for FakeNetworkTime<'_> {
             .get()
             .filter(|_| self.network.joined.get())
             .map(|start| start + now / 1_000_000);
-        // A dropped bench needs no note.
         let _ = self.answers.send((now, seconds));
         seconds.ok_or(TimeFault)
     }
 }
 
-/// A console that takes the bytes that the bench types and notes each reply.
 pub struct FakeConsole {
     typed: Receiver<Vec<u8>>,
     pending: Vec<u8>,
@@ -1610,28 +1432,19 @@ impl ConsoleIo for FakeConsole {
     }
 
     fn reply(&mut self, reply: &Reply) {
-        // A dropped bench needs no note.
         let _ = self.replies.send(*reply);
     }
 }
 
-/// The broker of the network of the rig, which a script raises and drops, and the Home Assistant that publishes on it.
 pub struct BrokerHost {
-    /// The broker answers connections.
     reachable: Cell<bool>,
-    /// A client runs.
     started: Cell<bool>,
-    /// The client holds a connection.
     connected: Cell<bool>,
-    /// The changes that the client owes the broker task, oldest first.
     owed: Cell<Vec<BrokerChange>>,
-    /// What the broker took, which the bench reads.
     steps: Cell<Vec<MqttStep>>,
-    /// The fields of the last start, which a relay to a real broker connects with and no output shows.
     started_with: Cell<Option<StartedWith>>,
 }
 
-/// The fields that the last start handed the fake client, without a debug form of the host, the user, or the password.
 #[derive(Clone)]
 pub struct StartedWith {
     pub host: String,
@@ -1659,7 +1472,6 @@ impl fmt::Debug for StartedWith {
 }
 
 impl BrokerHost {
-    /// A broker that answers, without a client.
     const fn new() -> Self {
         Self {
             reachable: Cell::new(true),
@@ -1671,17 +1483,14 @@ impl BrokerHost {
         }
     }
 
-    /// The fields of the last start, for a relay that stands for the client of the framework before a real broker.
     pub fn started_with(&self) -> Option<StartedWith> {
         let started = self.started_with.take();
         self.started_with.set(started.clone());
         started
     }
 
-    /// The address of the chip of the board, which names the node of the knob.
     pub const CHIP: [u8; 6] = [0x24, 0x58, 0x7C, 0x0A, 0x1B, 0x2C];
 
-    /// Raises or drops the broker, which connects or drops a running client.
     pub fn set_reachable(&self, up: bool) {
         self.reachable.set(up);
         if up && self.started.get() && !self.connected.get() {
@@ -1693,14 +1502,12 @@ impl BrokerHost {
         }
     }
 
-    /// Lets Home Assistant publish its status, which a connected client hears.
     pub fn publish_status(&self, status: Status) {
         if self.connected.get() {
             self.owe(BrokerChange::Assistant(status));
         }
     }
 
-    /// Whether a client holds a connection.
     pub fn connected(&self) -> bool {
         self.connected.get()
     }
@@ -1730,29 +1537,22 @@ impl BrokerHost {
         self.steps.set(steps);
     }
 
-    /// Takes the steps that the broker took since the last take.
     fn taken(&self) -> Vec<MqttStep> {
         self.steps.take()
     }
 }
 
-/// What the broker of the rig took, with the lengths of the broker fields in place of their bytes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum MqttStep {
-    /// A client started for a broker with fields of these lengths, with its identifier and the topics in `will` and `status`.
     Started {
         lengths: broker::Lengths,
         client: String,
         will: String,
         status: String,
     },
-    /// The client connected and subscribed to the status topic.
     Connected,
-    /// The connection of the client ended.
     Disconnected,
-    /// The client ended.
     Stopped,
-    /// The connected client handed over a message.
     Published {
         topic: String,
         payload: String,
@@ -1761,9 +1561,6 @@ pub enum MqttStep {
     },
 }
 
-/// A client of the broker of the rig.
-///
-/// It connects at once to a reachable broker and again whenever the broker comes back, as the client of the framework does.
 pub struct FakeBroker<'a> {
     host: &'a BrokerHost,
 }
@@ -1833,26 +1630,17 @@ impl BrokerIo for FakeBroker<'_> {
     }
 }
 
-/// What the update slot took, which a line of the replay log shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UpdateStep {
-    /// An update opened with the length of its image.
     Opened(u32),
-    /// The open update took this many bytes.
     Wrote(usize),
-    /// The slot took the whole image.
     Finished,
-    /// The open update ended without an image.
     Abandoned,
-    /// The serial task asked the board to start the image of the finished update, and the fake starts nothing.
     Boots,
 }
 
-/// The update slot behind its port, with the image that the bench keeps there.
 pub struct UpdateSlot {
-    /// The length that the open update named, with the bytes that it took so far.
     open: Cell<Option<(u32, Vec<u8>)>>,
-    /// The image of the last finished update.
     image: Cell<Option<Vec<u8>>>,
     refuses: Cell<bool>,
     revision: Cell<Revision>,
@@ -1860,7 +1648,6 @@ pub struct UpdateSlot {
 }
 
 impl UpdateSlot {
-    /// A slot on a chip of revision 3.1, which the fuse image of the emulator also names.
     const fn new() -> Self {
         Self {
             open: Cell::new(None),
@@ -1871,39 +1658,31 @@ impl UpdateSlot {
         }
     }
 
-    /// The bytes that the open update took so far, or none without an open update.
     pub fn written(&self) -> Option<Vec<u8>> {
         let open = self.open.take();
         self.open.set(open.clone());
         open.map(|(_, taken)| taken)
     }
 
-    /// The image of the last finished update.
     pub fn image(&self) -> Option<Vec<u8>> {
         let image = self.image.take();
         self.image.set(image.clone());
         image
     }
 
-    /// How often the serial task asked the board to start the image of a finished update.
     pub fn boots(&self) -> u32 {
         self.boots.get()
     }
 
-    /// Makes the slot open, write, and finish nothing, or lets it do all three again.
     pub fn break_writes(&self, broken: bool) {
         self.refuses.set(broken);
     }
 
-    /// Gives the chip another revision, which the next check of a first chunk takes.
     pub fn set_revision(&self, revision: Revision) {
         self.revision.set(revision);
     }
 }
 
-/// An update port that keeps its image in the update slot of the rig and notes each step.
-///
-/// A finish of fewer bytes than the opened length fails, as the framework fails the check of a cut image.
 pub struct FakeUpdates<'a> {
     slot: &'a UpdateSlot,
     steps: Sender<UpdateStep>,
@@ -1911,7 +1690,6 @@ pub struct FakeUpdates<'a> {
 
 impl FakeUpdates<'_> {
     fn note(&self, step: UpdateStep) {
-        // A dropped bench needs no note.
         let _ = self.steps.send(step);
     }
 }
@@ -1970,7 +1748,6 @@ impl UpdateIo for FakeUpdates<'_> {
     }
 }
 
-/// The serial channel to a program on the host.
 pub struct Line {
     up: Cell<bool>,
 }
@@ -1983,7 +1760,6 @@ impl Line {
     }
 }
 
-/// What the program on the host does to the serial channel.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Incoming {
     Arrive,
@@ -1991,9 +1767,6 @@ pub enum Incoming {
     Bytes(Vec<u8>),
 }
 
-/// A serial channel that delivers the bytes of the bench and notes each write.
-///
-/// A read keeps the bytes that the buffer couldn't hold, so a dropped read loses none.
 pub struct FakeSerial<'a> {
     line: &'a Line,
     incoming: Receiver<Incoming>,
@@ -2033,13 +1806,11 @@ impl ByteLink for FakeSerial<'_> {
         if !self.line.up.get() {
             return Err(LinkLost);
         }
-        // A dropped bench needs no note.
         let _ = self.written.send(bytes.to_vec());
         Ok(())
     }
 }
 
-/// Loads the profile of each slot from the store, and the first slot falls back to the given profile.
 pub fn slots(store: &mut impl ProfileStore, first: Profile) -> Vec<Option<Profile>> {
     let mut record = [0; RECORD_CAPACITY];
     (0..SLOTS)
@@ -2048,7 +1819,6 @@ pub fn slots(store: &mut impl ProfileStore, first: Profile) -> Vec<Option<Profil
         .collect()
 }
 
-/// The buffers of the host link and the line of the console that a bench lends to the tasks.
 pub struct Memory {
     line: LineBuffer,
     frame: Vec<u8>,
@@ -2071,11 +1841,6 @@ impl Memory {
         }
     }
 
-    /// Lends the buffers to one run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when a buffer has another size.
     pub fn lend(&mut self) -> io::Result<LinkMemory<'_>> {
         Ok(LinkMemory {
             line: &mut self.line,
@@ -2114,7 +1879,6 @@ impl Default for Memory {
     }
 }
 
-/// The payloads of the frames in a stream that the device wrote.
 #[must_use]
 pub fn payloads(stream: &[u8]) -> Vec<Vec<u8>> {
     let mut buffer = vec![0; FRAME_CAPACITY];
@@ -2128,7 +1892,6 @@ pub fn payloads(stream: &[u8]) -> Vec<Vec<u8>> {
     payloads
 }
 
-/// The payload of one message, as a frame carries it.
 #[must_use]
 pub fn payload(message: &Message<'_>) -> Vec<u8> {
     let mut out = vec![0; PAYLOAD_CAPACITY];
@@ -2137,8 +1900,6 @@ pub fn payload(message: &Message<'_>) -> Vec<u8> {
     out
 }
 
-/// A motor that notes each drive with the time of the call.
-/// The counters of the USB port, which a case sets.
 pub struct UsbPort {
     counters: Cell<UsbCounters>,
 }
@@ -2150,7 +1911,6 @@ impl UsbPort {
         }
     }
 
-    /// Gives the port these counters from now on.
     pub fn set(&self, counters: UsbCounters) {
         self.counters.set(counters);
     }
@@ -2166,7 +1926,6 @@ impl UsbWatch for FakeUsbWatch<'_> {
     }
 }
 
-/// The radio of a bench, which keeps three hosts and carries the reports to the one that the link task chose.
 pub struct RadioHosts {
     present: Cell<bool>,
     chosen: Cell<RadioHost>,
@@ -2182,25 +1941,21 @@ impl RadioHosts {
         }
     }
 
-    /// Takes the Bluetooth radio off the board, so the wireless list offers no row `Bluetooth`.
     pub fn remove(&self) {
         self.present.set(false);
     }
 
-    /// The host that the link task chose last.
     #[must_use]
     pub fn chosen(&self) -> RadioHost {
         self.chosen.get()
     }
 
-    /// How often the link task chose a host.
     #[must_use]
     pub fn choices(&self) -> u32 {
         self.choices.get()
     }
 }
 
-/// A radio that drops a change of an earlier host, as the port contract asks, and answers each report when the bench says so.
 pub struct FakeRadio<'a> {
     hosts: &'a RadioHosts,
     changes: Receiver<(RadioHost, bool)>,
@@ -2246,7 +2001,6 @@ impl BluetoothIo for FakeRadio<'_> {
     }
 }
 
-/// One part of the program that starts before the tasks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Part {
     Usb,
@@ -2255,9 +2009,6 @@ pub enum Part {
     Stream,
 }
 
-/// The start of each part and the counters that the firmware keeps, which a case or a script sets.
-///
-/// The reads follow the clock at the period of the sampler, as the timer callback of the firmware counts them.
 pub struct ProgramFacts {
     start: Cell<ProgramStart>,
     lost: Cell<u32>,
@@ -2275,7 +2026,6 @@ impl ProgramFacts {
         }
     }
 
-    /// Makes a part fail at the start.
     pub fn fail(&self, part: Part) {
         let start = self.start.get();
         self.start.set(match part {
@@ -2298,17 +2048,14 @@ impl ProgramFacts {
         });
     }
 
-    /// Adds samples that found the queue of the core full.
     pub fn lose(&self, samples: u32) {
         self.lost.set(self.lost.get().wrapping_add(samples));
     }
 
-    /// Adds counters that the guard of the system timer put back.
     pub fn repair(&self, repairs: u32) {
         self.repairs.set(self.repairs.get().wrapping_add(repairs));
     }
 
-    /// Gives the fewest free bytes of the main stack, or none for a program that can't tell.
     pub fn stack(&self, free: Option<u32>) {
         self.stack_free.set(free);
     }
@@ -2327,7 +2074,6 @@ impl ProgramIo for FakeProgram<'_> {
     fn counters(&mut self) -> ProgramCounters {
         let reads = self.clock.now().0 / u64::from(KNOB_SAMPLE_US);
         ProgramCounters {
-            // The counter of the firmware wraps, and so does this one.
             reads: (reads % (u64::from(u32::MAX) + 1)) as u32,
             lost: self.facts.lost.get(),
             repairs: self.facts.repairs.get(),
@@ -2336,12 +2082,8 @@ impl ProgramIo for FakeProgram<'_> {
     }
 }
 
-/// The size of the card that a directory stands for in the simulator.
 pub const SIMULATED_CARD_BYTES: u64 = 8_000_000_000;
 
-/// The card slot of a bench, which counts its checks.
-///
-/// A case sets the answer, or the simulator names a directory that stands for a card with a file system.
 pub struct CardSlot {
     held: Cell<bool>,
     pending: Cell<bool>,
@@ -2365,17 +2107,14 @@ impl CardSlot {
         }
     }
 
-    /// Gives each later check this answer.
     pub fn set(&self, answer: CardAnswer) {
         self.answer.set(answer);
     }
 
-    /// Lets a directory stand for the card, whose free space each check measures again.
     pub fn insert(&self, directory: PathBuf) {
         self.directory.set(Some(directory));
     }
 
-    /// How many checks the slot received.
     pub fn checks(&self) -> u32 {
         self.checks.get()
     }
@@ -2390,9 +2129,6 @@ impl CardSlot {
     }
 }
 
-/// The answer of a card that a directory stands for: a card of the simulated size with the bytes of its files taken.
-///
-/// A path that names no directory stands for an empty slot.
 fn standing_card(directory: &Path) -> CardAnswer {
     if !directory.is_dir() {
         return CardAnswer::Silent;
@@ -2403,7 +2139,6 @@ fn standing_card(directory: &Path) -> CardAnswer {
     }
 }
 
-/// The bytes of every file under a directory, and nothing for a part that the walk can't read.
 fn stored_bytes(directory: &Path) -> u64 {
     let Ok(entries) = fs::read_dir(directory) else {
         return 0;
@@ -2434,7 +2169,6 @@ impl CardIo for FakeCard<'_> {
     }
 }
 
-/// The instrument interface of the USB port, with the room that its queue has for the packets of one transition and whether a USB host holds it.
 pub struct Instrument {
     room: Cell<usize>,
     hosted: Cell<bool>,
@@ -2448,12 +2182,10 @@ impl Instrument {
         }
     }
 
-    /// Gives the queue room for this many packets of one transition.
     pub fn room(&self, packets: usize) {
         self.room.set(packets);
     }
 
-    /// Lets a USB host hold the interface or leave it, as the USB link of the bench comes up or goes down.
     pub fn host(&self, held: bool) {
         self.hosted.set(held);
     }
@@ -2467,7 +2199,6 @@ pub struct FakeMidi<'a> {
 
 impl MidiIo for FakeMidi<'_> {
     fn send(&mut self, packets: &[[u8; 4]]) -> Result<(), MidiRefused> {
-        // The USB component refuses a set while no host holds the interface, as the port contract asks.
         if !self.instrument.hosted.get() || packets.len() > self.instrument.room.get() {
             return Err(MidiRefused);
         }
@@ -2486,14 +2217,10 @@ pub struct FakeMotor<'a> {
 
 impl MotorIo for FakeMotor<'_> {
     fn drive(&mut self, drive: Drive) {
-        // A dropped bench needs no note.
         let _ = self.drives.send((self.clock.now().0, drive));
     }
 }
 
-/// The samples that the knob adapter takes during one detent that starts at the given time.
-///
-/// The adapter samples the closure and the release, and then takes the settle samples of the board.
 fn detent_samples(start: Micros, turn: Turn) -> impl Iterator<Item = KnobSample> {
     let period = u64::from(KNOB_SAMPLE_US);
     let closed = DETENT_CLOSED_US / period;
@@ -2504,7 +2231,6 @@ fn detent_samples(start: Micros, turn: Turn) -> impl Iterator<Item = KnobSample>
     })
 }
 
-/// Everything that outlives the tasks of one bench.
 pub struct Rig {
     clock: Clock,
     pub controller: Controller,
@@ -2567,18 +2293,10 @@ impl Default for Rig {
     }
 }
 
-/// Borrows a frame of the right size from a buffer.
-///
-/// # Errors
-///
-/// Returns an error when the buffer has another size.
 pub fn canvas(buffer: &mut [u8]) -> io::Result<&mut [u8; PIXELS]> {
     buffer.try_into().map_err(io::Error::other)
 }
 
-/// Declares a rig and a bench that runs the tasks on it under a profile.
-///
-/// The optional last argument prepares the rig before the tasks start.
 #[macro_export]
 macro_rules! bench {
     ($rig:ident, $bench:ident, $profile:expr) => {
@@ -2605,9 +2323,6 @@ macro_rules! bench {
     };
 }
 
-/// Takes the oldest entry of a queue once the bench has put one there.
-///
-/// The bench polls the tasks after each change, so the future registers no waker.
 fn oldest<T>(queue: &Receiver<T>) -> impl Future<Output = T> + '_ {
     poll_fn(move |_| queue.try_recv().map_or(Poll::Pending, Poll::Ready))
 }
@@ -2651,7 +2366,6 @@ impl KeysIo for FakeKeys {
     }
 }
 
-/// A link that takes each report at once and answers it when the bench says so.
 pub struct FakeHid {
     changes: Receiver<bool>,
     taken: Sender<Report>,
@@ -2699,7 +2413,6 @@ impl<'a> Ports for Fakes<'a> {
     type Broker = FakeBroker<'a>;
 }
 
-/// The bench side of every fake.
 pub struct Wires {
     knob: Sender<KnobSample>,
     keys: Sender<KeySample>,
@@ -2726,7 +2439,6 @@ pub struct Wires {
     written: Receiver<Vec<u8>>,
 }
 
-/// Builds a board of fakes on the given rig with the wires that drive it.
 pub fn fakes(rig: &Rig) -> (Board<Fakes<'_>>, Wires) {
     let (knob, knob_samples) = channel();
     let (keys, key_samples) = channel();
@@ -2903,7 +2615,6 @@ mod wake {
         }
     }
 
-    /// Reports whether a task asked for another poll.
     pub struct Woken(Arc<Flag>);
 
     impl Woken {
@@ -2912,102 +2623,130 @@ mod wake {
             (Self(flag.clone()), Waker::from(flag))
         }
 
-        /// Reads and clears the request.
         pub fn take(&self) -> bool {
             self.0.0.swap(false, Ordering::AcqRel)
         }
     }
 }
 
-/// One thing that the board gave to the outside, with the time of the bench clock in microseconds.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Output {
-    /// The panel showed the next frame of the frame list.
-    Frame { at: u64 },
-    /// The motor took a drive.
-    Motor { at: u64, drive: Drive },
-    /// The host took a report.
-    Report { at: u64, report: Report },
-    /// A host on the radio took a report.
+    Frame {
+        at: u64,
+    },
+    Motor {
+        at: u64,
+        drive: Drive,
+    },
+    Report {
+        at: u64,
+        report: Report,
+    },
     Radio {
         at: u64,
         host: RadioHost,
         report: Report,
     },
-    /// The radio forgot the bond of a host to accept a new one in its place.
-    Pair { at: u64, host: RadioHost },
-    /// The panel took a brightness, as the parameter byte of its command.
-    Brightness { at: u64, level: u8 },
-    /// The panel turned its pixels off, or on again after they were off.
-    Pixels { at: u64, lit: bool },
-    /// The store took a settings record.
-    Store { at: u64, record: [u8; RECORD_BYTES] },
-    /// The credentials store kept a record, whose lengths stand in place of its bytes.
-    CredentialsKept { at: u64, lengths: Lengths },
-    /// The credentials store forgot its record.
-    CredentialsForgotten { at: u64 },
-    /// The broker store kept a record, whose lengths and port stand in place of its bytes.
-    BrokerKept { at: u64, lengths: broker::Lengths },
-    /// The broker store forgot its record.
-    BrokerForgotten { at: u64 },
-    /// The broker of the rig took a step of a client.
-    Mqtt { at: u64, step: MqttStep },
-    /// The update slot took a step of an update.
-    Update { at: u64, step: UpdateStep },
-    /// The Wi-Fi radio took a join, whose lengths stand in place of its bytes, or a leave.
-    Wifi { at: u64, step: WifiStep },
-    /// The console replied to a line that the bench typed.
-    Console { at: u64, reply: Reply },
-    /// The time server answered an ask with the seconds since the Unix epoch, or with no time.
-    Time { at: u64, seconds: Option<u64> },
-    /// The instrument interface took an event packet.
-    Midi { at: u64, packet: [u8; 4] },
-    /// The amplifier turned on or off.
-    Amplifier { at: u64, on: bool },
-    /// The input path of the input codec started or stopped.
-    Input { at: u64, on: bool },
-    /// A sample entered the empty stream of the speaker.
-    SoundStart { at: u64 },
-    /// The bench found the stream empty after the last sample of a row left the speaker.
-    SoundEnd { at: u64, burst: Burst },
-    /// The device told the program on the host about the dial of the program.
-    Dial { at: u64, told: Told },
-    /// The device holds other gauges of a host, or refused the gauges of a message.
-    Gauges { at: u64, step: GaugesStep },
+    Pair {
+        at: u64,
+        host: RadioHost,
+    },
+    Brightness {
+        at: u64,
+        level: u8,
+    },
+    Pixels {
+        at: u64,
+        lit: bool,
+    },
+    Store {
+        at: u64,
+        record: [u8; RECORD_BYTES],
+    },
+    CredentialsKept {
+        at: u64,
+        lengths: Lengths,
+    },
+    CredentialsForgotten {
+        at: u64,
+    },
+    BrokerKept {
+        at: u64,
+        lengths: broker::Lengths,
+    },
+    BrokerForgotten {
+        at: u64,
+    },
+    Mqtt {
+        at: u64,
+        step: MqttStep,
+    },
+    Update {
+        at: u64,
+        step: UpdateStep,
+    },
+    Wifi {
+        at: u64,
+        step: WifiStep,
+    },
+    Console {
+        at: u64,
+        reply: Reply,
+    },
+    Time {
+        at: u64,
+        seconds: Option<u64>,
+    },
+    Midi {
+        at: u64,
+        packet: [u8; 4],
+    },
+    Amplifier {
+        at: u64,
+        on: bool,
+    },
+    Input {
+        at: u64,
+        on: bool,
+    },
+    SoundStart {
+        at: u64,
+    },
+    SoundEnd {
+        at: u64,
+        burst: Burst,
+    },
+    Dial {
+        at: u64,
+        told: Told,
+    },
+    Gauges {
+        at: u64,
+        step: GaugesStep,
+    },
 }
 
-/// What the device told the program on the host about its dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Told {
-    /// The device took the dial.
     Shown,
-    /// The core refused the dial.
     Refused,
-    /// A detent turned the dial to a value.
     Turned { clockwise: bool, value: i16 },
-    /// A tap or the `BOOT` key pressed the dial at a value.
     Tapped { value: i16 },
-    /// The `PWR` key closed the dial.
     Closed,
 }
 
-/// What became of the gauges of a host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GaugesStep {
-    /// The device holds these gauges, which a host gave or whose host left.
     Held(HostGauges),
-    /// The core refused a label of the gauges of a message.
     Refused,
 }
 
-/// One side of the knob.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Turn {
     Clockwise,
     Counterclockwise,
 }
 
-/// One side key.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Key {
     Boot,
@@ -3018,70 +2757,38 @@ fn stuck(reason: &str) -> io::Error {
     io::Error::other(reason.to_owned())
 }
 
-/// Runs the tasks on a board of fakes and plays the person and the host.
 pub struct Bench<'a> {
     root: Pin<&'a mut dyn Future<Output = Restart>>,
-    /// The run ended, so the bench polls it no more.
     restarted: bool,
-    /// Every byte that the device wrote to the program on the host, in order.
     pub serial: Vec<u8>,
-    /// The bytes of the serial channel whose messages the outputs already hold.
     heard: usize,
     rig: &'a Rig,
-    /// The state that the tasks share, whose gauges the bench reads after each poll.
     system: &'a System,
-    /// The gauges that the device held after the last poll.
     gauges: HostGauges,
     wires: Wires,
     woken: wake::Woken,
     waker: Waker,
-    /// Every report that the link took, in order.
     pub sent: Vec<Report>,
-    /// Every report that the radio link took, in order.
     pub radio_sent: Vec<Report>,
-    /// Every report that the radio link took with the host that took it, in order.
     radio_took: Vec<(RadioHost, Report)>,
-    /// Every host whose bond the radio forgot for a pairing, in order.
     pub pairings: Vec<RadioHost>,
-    /// Every call that the panel took, in order.
     pub panel: Vec<PanelStep>,
-    /// Every frame that the panel showed, in order.
     pub frames: Vec<Vec<u8>>,
-    /// Every drive of the motor with the time of its call, in order.
     pub motor: Vec<(u64, Drive)>,
-    /// Every event packet that the instrument interface took with its time, in order.
     pub midi: Vec<(u64, [u8; 4])>,
-    /// Every row of samples that the speaker played to its end, in order.
     pub sounds: Vec<Burst>,
-    /// Every switch of the amplifier with its time, in order.
     pub amplifier: Vec<(u64, bool)>,
-    /// Every start and stop of the input path with its time, in order.
     pub input: Vec<(u64, bool)>,
-    /// Every join and leave that the Wi-Fi radio took with its time, in order.
     pub wifi: Vec<(u64, WifiStep)>,
-    /// Every answer of the time server with its time, in order.
     pub times: Vec<(u64, Option<u64>)>,
-    /// Every reply of the console, in order.
     pub console: Vec<Reply>,
-    /// The steps that the broker of the rig took, in order.
     pub mqtt: Vec<MqttStep>,
-    /// Whether the host takes each report when the link has it.
     pub prompt: bool,
-    /// Every output with its time.
-    /// One poll gives the stored records, the changes of the credentials store, and the steps of the update slot first.
-    /// The steps of the Wi-Fi radio and the answers of the time server follow them.
-    /// The brightnesses, the switches of the pixels, the frames, the drives, and the reports follow in that order.
     pub outputs: Vec<Output>,
-    /// Whether the pixels of the panel light, which a start turns on.
     lit: bool,
 }
 
 impl<'a> Bench<'a> {
-    /// Starts the tasks with a host that takes each report at once.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn new(
         root: Pin<&'a mut dyn Future<Output = Restart>>,
         rig: &'a Rig,
@@ -3124,11 +2831,6 @@ impl<'a> Bench<'a> {
         Ok(bench)
     }
 
-    /// Polls the tasks until none asks for another poll and the link took no further report.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn settle(&mut self) -> io::Result<()> {
         for _ in 0..POLL_LIMIT {
             if !self.restarted {
@@ -3229,7 +2931,6 @@ impl<'a> Bench<'a> {
                 self.outputs.push(Output::SoundStart { at });
             }
             for burst in self.rig.speaker.sounds.take() {
-                // The row keeps the exact time of its last sample, and the output takes the time of this poll like its neighbors.
                 self.outputs.push(Output::SoundEnd { at: now, burst });
                 self.sounds.push(burst);
             }
@@ -3268,7 +2969,6 @@ impl<'a> Bench<'a> {
         Err(stuck("the tasks never went quiet"))
     }
 
-    /// Notes each message of the dial and each refusal of gauges that the device wrote since the last poll, then each change of the gauges that it holds.
     fn hear(&mut self, now: u64) {
         if self.serial.len() > self.heard {
             let fresh = payloads(self.serial.get(self.heard..).unwrap_or_default());
@@ -3294,7 +2994,6 @@ impl<'a> Bench<'a> {
                 };
                 self.outputs.push(Output::Dial { at: now, told });
             }
-            // A frame ends with its zero, so the bytes up to the last zero hold whole frames alone.
             let ended = self
                 .serial
                 .iter()
@@ -3312,17 +3011,11 @@ impl<'a> Bench<'a> {
         }
     }
 
-    /// The time of the bench clock in microseconds.
     #[must_use]
     pub fn now_us(&self) -> u64 {
         self.rig.clock.now().0
     }
 
-    /// Lets time pass in steps of one knob sample period.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn advance_us(&mut self, duration_us: u64) -> io::Result<()> {
         let step = u64::from(KNOB_SAMPLE_US);
         let mut remaining = duration_us;
@@ -3335,7 +3028,6 @@ impl<'a> Bench<'a> {
         Ok(())
     }
 
-    /// Moves the clock back, as a spinning motor can move the timer of the chip back.
     pub fn step_back_us(&self, duration_us: u64) {
         self.rig
             .clock
@@ -3371,11 +3063,6 @@ impl<'a> Bench<'a> {
         self.settle()
     }
 
-    /// Turns the knob by one detent while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn detent(&mut self, turn: Turn) -> io::Result<()> {
         let period = u64::from(KNOB_SAMPLE_US);
         let closed = DETENT_CLOSED_US / period;
@@ -3386,13 +3073,6 @@ impl<'a> Bench<'a> {
         Ok(())
     }
 
-    /// Turns the knob by one detent while no task runs, as during a stalled frame.
-    ///
-    /// The adapter keeps sampling, so every sample waits in its queue with its own time.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks dropped the knob port.
     pub fn detent_during_a_stall(&mut self, turn: Turn) -> io::Result<()> {
         for sample in detent_samples(self.rig.clock.now(), turn) {
             self.rig.clock.0.set(sample.at.0);
@@ -3404,11 +3084,6 @@ impl<'a> Bench<'a> {
         Ok(())
     }
 
-    /// Presses and releases one side key while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn press(&mut self, key: Key) -> io::Result<()> {
         for closed in [Some(key), None] {
             for _ in 0..=KEY_SETTLE_SAMPLES {
@@ -3419,35 +3094,26 @@ impl<'a> Bench<'a> {
         Ok(())
     }
 
-    /// The power manager of the rig, which the next reading of the bus task reads.
     #[must_use]
     pub const fn power(&self) -> &PowerManager {
         &self.rig.power
     }
 
-    /// The motion sensor of the rig, which the next reading of the bus task reads.
     #[must_use]
     pub const fn motion(&self) -> &MotionSensor {
         &self.rig.motion
     }
 
-    /// The start and the counters of the program, which the next reading of the core task reads.
     #[must_use]
     pub const fn program(&self) -> &ProgramFacts {
         &self.rig.program
     }
 
-    /// The network around the rig, whose access point and time server the next join and the next ask meet.
     #[must_use]
     pub const fn surroundings(&self) -> &Network {
         &self.rig.network
     }
 
-    /// Changes the link without letting a task run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks dropped the link port.
     pub fn queue_link(&self, up: bool) -> io::Result<()> {
         self.rig.midi.host(up);
         self.wires
@@ -3456,17 +3122,11 @@ impl<'a> Bench<'a> {
             .map_err(|_| stuck("the link port is gone"))
     }
 
-    /// Whether the run ended because the profile store took a profile.
     #[must_use]
     pub const fn restarted(&self) -> bool {
         self.restarted
     }
 
-    /// Lets the program on the host open the serial channel, leave it, or send bytes, and polls the tasks.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn host(&mut self, incoming: Incoming) -> io::Result<()> {
         self.wires
             .serial
@@ -3475,11 +3135,6 @@ impl<'a> Bench<'a> {
         self.settle()
     }
 
-    /// Lets the program on the host send one message in a frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the message has no frame or the tasks never go quiet.
     pub fn host_sends(&mut self, message: &Message<'_>) -> io::Result<()> {
         let mut out = vec![0; FRAME_CAPACITY];
         let length = frame::encode(&payload(message), &mut out)
@@ -3488,70 +3143,41 @@ impl<'a> Bench<'a> {
         self.host(Incoming::Bytes(out))
     }
 
-    /// Types one line on the console with its line end.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn type_line(&mut self, text: &str) -> io::Result<()> {
         let mut bytes = text.as_bytes().to_vec();
         bytes.push(b'\n');
         self.type_bytes(&bytes)
     }
 
-    /// Types bytes on the console as they stand, which a case needs for a line that holds a byte other than text.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn type_bytes(&mut self, bytes: &[u8]) -> io::Result<()> {
-        // A dropped run needs no bytes.
         let _ = self.wires.typed.send(bytes.to_vec());
         self.settle()
     }
 
-    /// The payloads of the frames that the device wrote to the program on the host.
     #[must_use]
     pub fn host_heard(&self) -> Vec<Vec<u8>> {
         payloads(&self.serial)
     }
 
-    /// The link to the network and the last synchronization of the clock that the tasks share.
     #[must_use]
     pub fn wifi(&self) -> WifiReading {
         self.system.wifi.get()
     }
 
-    /// Whether a host takes the reports of the device, which the rows of the system list follow.
     #[must_use]
     pub fn report_host(&self) -> ReportHost {
         ReportHost::carried_by(self.system.carrier.get())
     }
 
-    /// Changes the link while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn link(&mut self, up: bool) -> io::Result<()> {
         self.queue_link(up)?;
         self.settle()
     }
 
-    /// Changes the link of the chosen radio host without letting a task run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks dropped the radio link port.
     pub fn queue_radio(&self, up: bool) -> io::Result<()> {
         self.queue_radio_host(self.rig.radio.chosen(), up)
     }
 
-    /// Changes the link of one radio host without letting a task run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks dropped the radio link port.
     pub fn queue_radio_host(&self, host: RadioHost, up: bool) -> io::Result<()> {
         self.wires
             .radio_link
@@ -3559,17 +3185,11 @@ impl<'a> Bench<'a> {
             .map_err(|_| stuck("the radio link port is gone"))
     }
 
-    /// Changes the link of one radio host while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn radio_host(&mut self, host: RadioHost, up: bool) -> io::Result<()> {
         self.queue_radio_host(host, up)?;
         self.settle()
     }
 
-    /// Every report that one radio host took, in order.
     #[must_use]
     pub fn radio_sent_to(&self, host: RadioHost) -> Vec<Report> {
         self.radio_took
@@ -3579,53 +3199,26 @@ impl<'a> Bench<'a> {
             .collect()
     }
 
-    /// Changes the radio link while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn radio(&mut self, up: bool) -> io::Result<()> {
         self.queue_radio(up)?;
         self.settle()
     }
 
-    /// Brings the access point of the network up or takes it down while the tasks run.
-    ///
-    /// A network that goes down drops the joined link, and each join fails until it comes up.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn network(&mut self, up: bool) -> io::Result<()> {
         self.rig.network.set_reachable(up);
         self.settle()
     }
 
-    /// Raises the broker of the network or drops it with its connection, and lets the tasks settle.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn broker(&mut self, up: bool) -> io::Result<()> {
         self.rig.broker.set_reachable(up);
         self.settle()
     }
 
-    /// Lets Home Assistant publish its status on the broker, and lets the tasks settle.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn assistant(&mut self, status: Status) -> io::Result<()> {
         self.rig.broker.publish_status(status);
         self.settle()
     }
 
-    /// Answers the report that the radio link took and its host hasn't answered.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn answer_radio(&mut self, answer: Result<(), LinkLost>) -> io::Result<()> {
         self.wires
             .radio_answers
@@ -3634,21 +3227,14 @@ impl<'a> Bench<'a> {
         self.settle()
     }
 
-    /// Gives the microphones the sizes of the left and the right sample from now on.
     pub fn voice(&self, sizes: [i16; 2]) {
         self.rig.microphones.speak(self.rig.clock.now().0, sizes);
     }
 
-    /// Gives the frames of a stopped input codec the sizes of the left and the right sample from now on.
     pub fn idle_frames(&self, sizes: [i16; 2]) {
         self.rig.microphones.leave(self.rig.clock.now().0, sizes);
     }
 
-    /// Answers the report that the link took and the host hasn't answered.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn answer(&mut self, answer: Result<(), LinkLost>) -> io::Result<()> {
         self.wires
             .answers
@@ -3657,40 +3243,22 @@ impl<'a> Bench<'a> {
         self.settle()
     }
 
-    /// Puts a finger on a point of the panel, or lifts it.
-    ///
-    /// The controller counts both axes backward on this board, so its own position mirrors the panel point.
     pub fn finger(&self, point: Option<Point>) {
         self.rig
             .controller
             .place(point.map(|point| (LAST - point.x, LAST - point.y)));
     }
 
-    /// Rests a finger on a point of the panel while the tasks run.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn rest(&mut self, point: Point, duration_us: u64) -> io::Result<()> {
         self.finger(Some(point));
         self.advance_us(duration_us)
     }
 
-    /// Lifts the finger and lets the controller report the lift.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn lift(&mut self) -> io::Result<()> {
         self.finger(None);
         self.advance_us(2 * u64::from(CONTROLLER_PERIOD_US))
     }
 
-    /// Moves a finger across the panel in a straight line while the tasks run, and lifts it.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the tasks never go quiet.
     pub fn swipe(&mut self, from: Point, to: Point, duration_us: u64) -> io::Result<()> {
         let period = u64::from(CONTROLLER_PERIOD_US);
         let steps = i64::try_from((duration_us / period).max(1)).map_err(io::Error::other)?;

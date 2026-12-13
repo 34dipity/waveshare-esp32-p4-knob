@@ -27,12 +27,10 @@ fn record(script: &str) -> io::Result<Recording> {
     replay(&DESK, &steps)
 }
 
-/// The log of the replay of a script.
 fn record_of(script: &str) -> io::Result<String> {
     Ok(record(script)?.log())
 }
 
-/// The lines of a log whose second word names the given output.
 fn lines<'a>(log: &'a str, kind: &str) -> Vec<&'a str> {
     log.lines()
         .filter(|line| line.split(' ').nth(1) == Some(kind))
@@ -75,7 +73,6 @@ fn the_log_holds_each_report_that_the_radio_took_and_none_for_the_absent_usb_lin
 
 #[test]
 fn the_log_holds_each_drive_of_the_motor_with_its_time() -> io::Result<()> {
-    // A new device leaves the motor off, so the script keeps the medium strength before it turns the layer.
     let opened = open_values(Setting::Haptics)?;
     let recording = record(&format!(
         "link up\nwait 600\n{opened}turn cw 2\npress boot\npress power\npress power\nwait 600\nturn cw\nwait 100\n"
@@ -105,7 +102,6 @@ fn the_log_holds_each_drive_of_the_motor_with_its_time() -> io::Result<()> {
     Ok(())
 }
 
-/// The script lines that open the values of a setting of the built-in profile from the layer view.
 fn open_values(setting: Setting) -> io::Result<String> {
     let turns = |place: usize| {
         if place == 0 {
@@ -141,7 +137,6 @@ fn open_values(setting: Setting) -> io::Result<String> {
     Ok(script)
 }
 
-/// The lines of a kind without their times.
 fn untimed<'a>(log: &'a str, kind: &str) -> Vec<&'a str> {
     lines(log, kind)
         .into_iter()
@@ -218,13 +213,11 @@ fn every_line_of_a_log_starts_with_a_time_and_a_listed_output() -> io::Result<()
         open_values(Setting::Brightness)?
     ))?
     .log();
-    // The first loudness starts the output path and ticks, and the step back to no sound stops the path.
     let sounded = record(&format!(
         "link up\nwait 600\n{}turn cw\nwait 300\nturn ccw\nwait 500\n",
         open_values(Setting::Sound)?
     ))?
     .log();
-    // The microphones page starts the input path, and leaving it stops the path.
     let listened = record(
         "link up\nwait 600\npress power\nturn cw 3\nwait 200\npress boot\nturn cw 3\nwait 200\npress boot\nvoice 1000 2000\nwait 300\npress power\nwait 300\n",
     )?
@@ -236,7 +229,6 @@ fn every_line_of_a_log_starts_with_a_time_and_a_listed_output() -> io::Result<()
             .collect::<Vec<_>>(),
         ["on", "off"]
     );
-    // The radio link carries the reports while no USB host holds the device, and the pair row of the Bluetooth list pairs.
     let wireless = SystemRows::of(&DESK, Radios::BOTH, ReportHost::Present)
         .position(SystemRow::Wireless)
         .ok_or_else(|| io::Error::other("the built-in profile lists the wireless row"))?;
@@ -245,7 +237,6 @@ fn every_line_of_a_log_starts_with_a_time_and_a_listed_output() -> io::Result<()
     ))?
     .log();
     assert_eq!(untimed(&radioed, "pair"), ["pair 1"]);
-    // A program on the host shows a dial, turns it, closes it, and leaves its gauges behind.
     let hosted = record(
         "host up\nwait 600\ndial show 0 100 30 Lamp\nturn cw\npress power\ngauges CPU 37\nwait 1100\nhost down\nwait 100\n",
     )?
@@ -290,7 +281,6 @@ fn every_line_of_a_log_starts_with_a_time_and_a_listed_output() -> io::Result<()
         kinds, built_in,
         "the built-in profile binds no MIDI action, and no script carries credentials, their joins, a client of a broker, or images over the serial channel"
     );
-    // The instrument interface takes packets while a USB host holds the link.
     let steps = parse("link up\nwait 600\nturn cw\n").map_err(io::Error::other)?;
     let mixed = replay(&mixer(), &steps)?.log();
     let packets = lines(&mixed, "midi");
@@ -345,7 +335,6 @@ fn a_gauges_line_shows_the_gauges_that_the_device_holds_and_marks_a_host_that_le
     Ok(())
 }
 
-/// A profile on channel 10 whose clockwise step turns controller 16 in binary offset.
 fn mixer() -> Profile {
     let label = |text| Name::new(text).unwrap_or_else(|| unreachable!("test names are valid"));
     let layer = Layer::new(label("Mixer"))
@@ -429,7 +418,6 @@ fn a_missing_frame_names_its_cause_for_a_person() {
     );
 }
 
-/// A battery at a percentage with its charger.
 const fn present(percent: u8, charge: Charge) -> Battery {
     match StateOfCharge::new(percent) {
         Some(level) => Battery::Present { level, charge },
@@ -437,7 +425,6 @@ const fn present(percent: u8, charge: Charge) -> Battery {
     }
 }
 
-/// The frame of the battery view as the panel takes it.
 fn battery_frame(battery: Battery) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -473,7 +460,6 @@ fn a_battery_line_sets_what_the_battery_view_shows() -> io::Result<()> {
     Ok(())
 }
 
-/// The frame of the program sheet as the panel takes it.
 fn program_frame(reading: ProgramReading) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -511,9 +497,7 @@ fn fail_and_lose_lines_set_what_the_program_page_shows() -> io::Result<()> {
     Ok(())
 }
 
-/// A network name that exists in these tests alone.
 const NETWORK: &[u8] = b"synthetic-net";
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
 fn faulted(fault: impl std::fmt::Debug) -> io::Error {
@@ -527,7 +511,6 @@ fn credentials_record(credentials: &Credentials) -> io::Result<Vec<u8>> {
     Ok(record)
 }
 
-/// The decimal list that a derived debug form of the bytes would show.
 fn decimal(bytes: &[u8]) -> String {
     let numbers: Vec<String> = bytes.iter().map(u8::to_string).collect();
     numbers.join(", ")
@@ -733,7 +716,6 @@ fn a_wifi_line_shows_the_lengths_of_each_join_and_never_its_bytes() -> io::Resul
     })
 }
 
-/// An app image of `length` bytes whose first bytes pass the update check for every chip revision, because the header sets no revision.
 fn app_image(length: usize) -> Vec<u8> {
     let mut image = vec![0; length];
     image[0] = update::IMAGE_MAGIC;
@@ -747,7 +729,6 @@ fn app_image(length: usize) -> Vec<u8> {
     image
 }
 
-/// Sends an image in chunks of the longest length.
 fn send_image(bench: &mut Bench<'_>, image: &[u8]) -> io::Result<()> {
     for (index, bytes) in image.chunks(CHUNK_LIMIT).enumerate() {
         let bytes = ImageChunk::new(bytes)

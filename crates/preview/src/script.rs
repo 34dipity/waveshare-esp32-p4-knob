@@ -3,22 +3,14 @@ use device_core::{input::contact::Point, layout::PANEL, mqtt::Status, power::Cha
 use host_link::message::{DIAL_LABEL_LIMIT, GAUGE_LABEL_LIMIT, GAUGES_LIMIT};
 use std::fmt;
 
-/// The most lines that one script holds.
 pub const LINES: usize = 4_096;
-/// The longest time that one `wait` lets pass, in milliseconds.
 pub const LONGEST_WAIT_MS: u32 = 600_000;
-/// The shortest time that one `swipe` takes, which is one reading of the capacitive controller.
 pub const SHORTEST_SWIPE_MS: u32 = 10;
-/// The longest time that one `swipe` takes, in milliseconds.
 pub const LONGEST_SWIPE_MS: u32 = 5_000;
-/// The most detents that one `turn` covers.
 pub const MOST_DETENTS: u32 = 100;
-/// The most samples that one `lose` line adds, which passes the largest counter that a line of the program page shows in full.
 pub const MOST_LOST: u32 = 100_000;
-/// The largest percentage that one `battery` line sets.
 pub const FULL_BATTERY: u32 = 100;
 
-/// The first word of every script command.
 pub const COMMANDS: [&str; 21] = [
     "wait",
     "turn",
@@ -43,7 +35,6 @@ pub const COMMANDS: [&str; 21] = [
     "assistant",
 ];
 
-/// The words of a label on a script line, up to the longest label of a dial that the host link carries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Label {
     bytes: [u8; DIAL_LABEL_LIMIT],
@@ -51,7 +42,6 @@ pub struct Label {
 }
 
 impl Label {
-    /// Takes up to [`DIAL_LABEL_LIMIT`] bytes, and the device judges their characters.
     #[must_use]
     pub fn new(text: &str) -> Option<Self> {
         let mut bytes = [0; DIAL_LABEL_LIMIT];
@@ -70,23 +60,20 @@ impl Label {
     }
 }
 
-/// What a `dial` line asks of the dial, as a program on the host would.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialStep {
-    /// Shows a dial between two bounds at a value, with the rest of the line as its label.
     Show {
         lowest: i16,
         highest: i16,
         value: i16,
         label: Label,
     },
-    /// Sets the value of the dial.
-    Set { value: i16 },
-    /// Closes the dial.
+    Set {
+        value: i16,
+    },
     Close,
 }
 
-/// The gauges of a `gauges` line, each a label of one word and a percentage.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GaugeLine {
     gauges: [(Label, u8); GAUGES_LIMIT],
@@ -94,87 +81,53 @@ pub struct GaugeLine {
 }
 
 impl GaugeLine {
-    /// The label and the percentage of each gauge in order.
     #[must_use]
     pub fn gauges(&self) -> &[(Label, u8)] {
         self.gauges.get(..self.count).unwrap_or_default()
     }
 }
 
-/// One step of an event script.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Step {
-    /// Lets time pass.
     Wait { ms: u32 },
-    /// Turns the knob by whole detents.
     Turn { turn: Turn, detents: u32 },
-    /// Presses and releases a side key.
     Press(Key),
-    /// Raises or drops the link to the host.
     Link { up: bool },
-    /// Puts a finger on a point of the panel, or moves it there.
     Touch(Point),
-    /// Lifts the finger.
     Lift,
-    /// Rests a finger on a point for a moment and lifts it.
     Tap(Point),
-    /// Moves a finger from one point to another and lifts it.
     Swipe { from: Point, to: Point, ms: u32 },
-    /// Sets what the power manager states about the battery.
     Battery(PowerInput),
-    /// Turns the motion sensor a quarter turn about its X axis.
     Tilt,
-    /// Gives the frames of the left and the right microphone these sizes from now on.
     Voice { sizes: [i16; 2] },
-    /// Makes a part of the program fail at its start.
     Fail(Part),
-    /// Adds samples that found the queue of the core full.
     Lose { samples: u32 },
-    /// Raises or drops the link of the radio to its host.
     Radio { up: bool },
-    /// Brings the access point of the Wi-Fi network up, or takes it down with the joined link.
     Network { up: bool },
-    /// Types the rest of the line on the console, where each written `\t` stands for a tab.
     Console(String),
-    /// Lets a program on the host arrive on the serial channel or leave it.
     Host { up: bool },
-    /// Lets the program on the host show, set, or close a dial.
     Dial(DialStep),
-    /// Lets the program on the host give its gauges.
     Gauges(GaugeLine),
-    /// Raises the broker of the network or drops it with its connection.
     Broker { up: bool },
-    /// Lets Home Assistant publish its status on the broker.
     Assistant(Status),
 }
 
-/// What a `battery` line sets on the power manager.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerInput {
-    /// A connected battery at a percentage, with what its charger does.
     Connected { percent: u8, charge: Charge },
-    /// No connected battery.
     Absent,
 }
 
-/// Why a script line names no step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reason {
-    /// No command has the first word of the line.
     Unknown,
-    /// The command needs another argument.
     Missing,
-    /// The command takes fewer arguments.
     Surplus,
-    /// An argument is neither a number nor a word that the command knows.
     Malformed,
-    /// A number lies outside the range of its argument.
     Range,
-    /// The script holds more lines than a replay takes.
     Lines,
 }
 
-/// The line of a script that names no step, counted from one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ScriptFault {
     pub line: usize,
@@ -197,14 +150,6 @@ impl fmt::Display for ScriptFault {
 
 impl std::error::Error for ScriptFault {}
 
-/// Reads a script into its steps.
-///
-/// A line holds one command and its arguments between spaces.
-/// An empty line and a line that starts with `#` name no step.
-///
-/// # Errors
-///
-/// Returns the first line that names no step, and no step of the script then counts.
 pub fn parse(text: &str) -> Result<Vec<Step>, ScriptFault> {
     let mut steps = Vec::new();
     for (index, line) in text.lines().enumerate() {
@@ -215,7 +160,6 @@ pub fn parse(text: &str) -> Result<Vec<Step>, ScriptFault> {
         if index >= LINES {
             return Err(fault(Reason::Lines));
         }
-        // A typed line keeps its spaces, so it skips the split into words.
         if let Some(typed) = typed(line) {
             steps.push(Step::Console(typed.replace("\\t", "\t")));
             continue;
@@ -231,7 +175,6 @@ pub fn parse(text: &str) -> Result<Vec<Step>, ScriptFault> {
     Ok(steps)
 }
 
-/// Reads the arguments of one command.
 fn step<'a>(command: &str, words: &mut impl Iterator<Item = &'a str>) -> Result<Step, Reason> {
     if !COMMANDS.contains(&command) {
         return Err(Reason::Unknown);
@@ -342,7 +285,6 @@ fn step<'a>(command: &str, words: &mut impl Iterator<Item = &'a str>) -> Result<
                 let lowest = signed(word(words)?)?;
                 let highest = signed(word(words)?)?;
                 let value = signed(word(words)?)?;
-                // The label takes the rest of the line, so no word of the line is surplus.
                 let rest: Vec<&str> = words.by_ref().collect();
                 if rest.is_empty() {
                     return Err(Reason::Missing);
@@ -369,7 +311,6 @@ fn step<'a>(command: &str, words: &mut impl Iterator<Item = &'a str>) -> Result<
     Ok(step)
 }
 
-/// The text after the word `console` and one space, or an empty text for the word alone.
 fn typed(line: &str) -> Option<&str> {
     let rest = line.trim_start().strip_prefix("console")?;
     match rest.strip_prefix(' ') {
@@ -382,7 +323,6 @@ fn word<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<&'a str, Reason
     words.next().ok_or(Reason::Missing)
 }
 
-/// Reads a number that holds digits alone and lies between two bounds.
 fn number(text: &str, lowest: u32, highest: u32) -> Result<u32, Reason> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(Reason::Malformed);
@@ -393,7 +333,6 @@ fn number(text: &str, lowest: u32, highest: u32) -> Result<u32, Reason> {
         .ok_or(Reason::Range)
 }
 
-/// Reads a 16-bit integer that holds digits alone after an optional minus sign.
 fn signed(text: &str) -> Result<i16, Reason> {
     let digits = text.strip_prefix('-').unwrap_or(text);
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -402,7 +341,6 @@ fn signed(text: &str) -> Result<i16, Reason> {
     text.parse().map_err(|_| Reason::Range)
 }
 
-/// Reads one to four gauges, each a label of one word and a percentage.
 fn gauge_line<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<GaugeLine, Reason> {
     let mut line = GaugeLine {
         gauges: [(Label::new("-").ok_or(Reason::Malformed)?, 0); GAUGES_LIMIT],
@@ -424,7 +362,6 @@ fn gauge_line<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<GaugeLine
     Ok(line)
 }
 
-/// Reads a point of the panel from two numbers.
 fn point<'a>(words: &mut impl Iterator<Item = &'a str>) -> Result<Point, Reason> {
     let last = u32::from(PANEL.diameter - 1);
     let mut axis = || {

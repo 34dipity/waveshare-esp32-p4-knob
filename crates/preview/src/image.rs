@@ -2,7 +2,6 @@ use crate::board::FRAME_BYTES;
 pub use device_ui::canvas::SIDE;
 use std::fmt;
 
-/// A frame that doesn't hold two bytes for each pixel of the panel.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct FrameSize {
     pub bytes: usize,
@@ -20,7 +19,6 @@ impl fmt::Display for FrameSize {
 
 impl std::error::Error for FrameSize {}
 
-/// Why a frame gave no image file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ImageFault {
     Size(FrameSize),
@@ -38,22 +36,15 @@ impl fmt::Display for ImageFault {
 
 impl std::error::Error for ImageFault {}
 
-/// Expands one frame as the panel took it into red, green, and blue bytes in row order.
-///
-/// # Errors
-///
-/// Returns a fault when the frame has another size than the panel's.
 pub fn rgb(frame: &[u8]) -> Result<Vec<u8>, FrameSize> {
     Ok(channels(frame)?.flatten().collect())
 }
 
-/// Spreads a channel of fewer bits over eight bits, so its highest value becomes 255.
 fn widen(value: u16, bits: u32) -> u8 {
     let wide = (value << (8 - bits)) | (value >> (2 * bits - 8));
     u8::try_from(wide).unwrap_or(u8::MAX)
 }
 
-/// The red, green, and blue values of each pixel of one frame.
 fn channels(frame: &[u8]) -> Result<impl Iterator<Item = [u8; 3]> + '_, FrameSize> {
     if frame.len() != FRAME_BYTES {
         return Err(FrameSize { bytes: frame.len() });
@@ -68,22 +59,12 @@ fn channels(frame: &[u8]) -> Result<impl Iterator<Item = [u8; 3]> + '_, FrameSiz
     }))
 }
 
-/// Expands one frame into the pixels of a window, each with red, green, and blue in its low three bytes.
-///
-/// # Errors
-///
-/// Returns a fault when the frame has another size than the panel's.
 pub fn window_pixels(frame: &[u8]) -> Result<Vec<u32>, FrameSize> {
     Ok(channels(frame)?
         .map(|[red, green, blue]| u32::from_be_bytes([0, red, green, blue]))
         .collect())
 }
 
-/// Encodes one frame as an image file with the side of the panel.
-///
-/// # Errors
-///
-/// Returns a fault when the frame has another size than the panel's or the encoder fails.
 pub fn png(frame: &[u8]) -> Result<Vec<u8>, ImageFault> {
     let pixels = rgb(frame).map_err(ImageFault::Size)?;
     let failed = |fault: png::EncodingError| ImageFault::Encoding(fault.to_string());
