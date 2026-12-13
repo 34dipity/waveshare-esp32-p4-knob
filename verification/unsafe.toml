@@ -78,20 +78,5 @@ functions = ["esp_wifi_set_config"]
 
 [[module]]
 path = "firmware/src/ffi/usb.rs"
-reason = "The USB component exposes its device port through C alone."
-functions = [
-  "knob_usb_start",
-  "knob_usb_mounted",
-  "knob_usb_ready",
-  "knob_usb_taken",
-  "knob_usb_downs",
-  "knob_usb_failed",
-  "knob_usb_hid_report",
-  "knob_usb_hid_abandon",
-  "knob_usb_midi_send",
-  "knob_usb_midi_failed",
-  "knob_usb_serial_open",
-  "knob_usb_serial_departures",
-  "knob_usb_serial_read",
-  "knob_usb_serial_write",
-]
+reason = "The USB port sets up the transceiver, waits for the controller, and registers the interrupt through the framework."
+functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]

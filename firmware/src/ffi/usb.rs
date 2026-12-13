@@ -1,145 +1,292 @@
 #![expect(
     unsafe_code,
-    reason = "the USB component exposes its device port through C alone"
+    reason = "the USB transceiver, interrupt, and controller registers belong to the board"
 )]
 
-use device_core::{
-    hid::{Payload, REPORT_DESCRIPTOR, Report},
-    midi::Packets,
+use core::{
+    ffi::c_void,
+    pin::pin,
+    ptr,
+    sync::atomic::{AtomicBool, Ordering},
+};
+use device_core::hid::Report;
+use device_runtime::usb::{Buffers, build};
+use embassy_futures::poll_once;
+use embassy_usb_synopsys_otg::{
+    Config, Driver, OtgInstance, PhyType, StateStorage,
+    otg_v1::{Otg, vals::Dspd},
 };
 use esp_idf_svc::sys::{self, EspError, esp};
-
-const _: () = {
-    assert!(sys::KNOB_USB_HID_REPORT_BYTES as usize == REPORT_DESCRIPTOR.len());
-    assert!(sys::KNOB_USB_REPORT_CAPACITY as usize >= Payload::CAPACITY);
-    assert!(sys::KNOB_USB_MIDI_PACKETS as usize == Packets::MOST);
+pub use p4knob_bsp::usb::SERIAL_CHUNK;
+use p4knob_bsp::usb::{Counts, Event, Usb};
+use std::{
+    sync::{LazyLock, mpsc},
+    thread,
+    time::Duration,
 };
+use usb_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 
-/// The counters of the USB port at one read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Counts {
-    /// The input reports that the host took.
-    pub taken: u32,
-    /// The times that the host left, suspended, or configured the bus.
-    pub downs: u32,
-    /// The input reports that the bus failed to deliver.
-    pub failed: u32,
+const HID: usize = 3;
+static CLAIMED: AtomicBool = AtomicBool::new(false);
+static ENDPOINTS: StateStorage<16> = StateStorage::new(CriticalSectionRawMutex::new());
+static PORT: LazyLock<Mutex<CriticalSectionRawMutex, Port>> =
+    LazyLock::new(|| Mutex::new(Port::default()));
+
+#[derive(Default)]
+struct Port {
+    usb: Usb,
+    blocked: bool,
+    armed: Option<u32>,
 }
 
-/// The bytes of one chunk of the serial interface.
-pub const SERIAL_CHUNK: usize = sys::KNOB_USB_SERIAL_CHUNK as usize;
+impl Port {
+    fn event(&mut self, event: Event) {
+        match event {
+            Event::Reset | Event::Detached | Event::Suspend | Event::Configured => {
+                self.armed = None;
+                self.blocked = event != Event::Configured;
+            }
+            Event::Resume => self.blocked = false,
+            Event::Line(_) => {}
+        }
+        self.usb.event(event);
+    }
 
-/// The composite USB device on the high-speed port.
-///
-/// Each copy names the same started port, whose state the component keeps.
+    fn ready(&self) -> bool {
+        !self.blocked && self.usb.ready()
+    }
+}
+
+fn registers() -> Otg {
+    // SAFETY: the chip maps its high-speed controller here, and the USB task owns that controller.
+    unsafe { Otg::from_ptr(sys::DR_REG_USB2_BASE as *mut ()) }
+}
+
+fn turnaround(_: Dspd) -> u8 {
+    if registers().gusbcfg().read().phyif() {
+        5
+    } else {
+        9
+    }
+}
+
+fn wait_for(condition: impl Fn() -> bool) -> Result<(), EspError> {
+    for _ in 0..10_000 {
+        if condition() {
+            return Ok(());
+        }
+        // SAFETY: the ROM delay takes a count in microseconds and retains no state.
+        unsafe { sys::esp_rom_delay_us(1) };
+    }
+    Err(EspError::from_infallible::<{ sys::ESP_ERR_TIMEOUT }>())
+}
+
+fn configure(r: Otg) -> Result<(), EspError> {
+    if matches!(r.snpsid().read(), 0 | u32::MAX) {
+        return Err(EspError::from_infallible::<{ sys::ESP_ERR_NOT_FOUND }>());
+    }
+    r.gahbcfg().modify(|w| w.set_gint(false));
+    let wide = r.hwcfg4().read().utmi_phy_data_width() != 0;
+    r.gusbcfg().modify(|w| {
+        w.set_physel(false);
+        w.set_ulpi_utmi_sel(false);
+        w.set_phyif(wide);
+    });
+    wait_for(|| r.grstctl().read().ahbidl())?;
+    r.grstctl().write(|w| w.set_csrst(true));
+    wait_for(|| {
+        let status = r.grstctl().read();
+        !status.csrst() || status.csrstdone()
+    })?;
+    r.grstctl().modify(|w| w.set_csrst(false));
+    wait_for(|| r.grstctl().read().ahbidl())?;
+    r.gusbcfg().modify(|w| {
+        w.set_fdmod(true);
+        w.set_trdt(if wide { 5 } else { 9 });
+    });
+    wait_for(|| !r.gintsts().read().cmod())
+}
+
+// The driver clears completion bits before it wakes a writer.
+// Take the input token under the same lock that guards the packet write.
+unsafe extern "C" fn interrupt(_: *mut c_void) {
+    let r = registers();
+    let mask = r.diepmsk().read();
+    r.diepmsk().modify(|w| w.set_xfrcm(false));
+    PORT.lock(|port| {
+        let bus = r.gintsts().read();
+        if bus.usbrst() || bus.usbsusp() || (bus.otgint() && r.gotgint().read().sedet()) {
+            port.blocked = true;
+            port.armed = None;
+        }
+        for index in 0..=4 {
+            let status = r.diepint(index).read();
+            if status.xfrc() {
+                r.diepint(index).write(|w| w.set_xfrc(true));
+            }
+            if index == HID
+                && (status.xfrc() || status.toc() || status.epdisd())
+                && let Some(token) = port.armed.take()
+            {
+                port.usb
+                    .complete(token, status.xfrc() && !status.toc() && !status.epdisd());
+            }
+        }
+    });
+    // SAFETY: the task keeps the endpoint storage and buffers alive for the duration of the interrupt registration.
+    unsafe { embassy_usb_synopsys_otg::on_interrupt(r, &ENDPOINTS.as_state()) };
+    r.diepmsk().write_value(mask);
+}
+
+fn start_controller() -> Result<(), EspError> {
+    let config = sys::usb_phy_config_t {
+        controller: sys::usb_phy_controller_t_USB_PHY_CTRL_OTG,
+        target: sys::usb_phy_target_t_USB_PHY_TARGET_UTMI,
+        otg_mode: sys::usb_otg_mode_t_USB_OTG_MODE_DEVICE,
+        otg_speed: sys::usb_phy_speed_t_USB_PHY_SPEED_HIGH,
+        ext_io_conf: ptr::null(),
+        otg_io_conf: ptr::null(),
+    };
+    let mut phy = ptr::null_mut();
+    // SAFETY: the driver copies the board configuration and returns one transceiver handle.
+    esp!(unsafe { sys::usb_new_phy(&config, &raw mut phy) })?;
+    configure(registers())
+        .and_then(|()| {
+            // SAFETY: the handler uses static state and needs no context pointer.
+            esp!(unsafe {
+                sys::esp_intr_alloc(
+                    sys::periph_interrupt_t_ETS_USB_OTG_INTR_SOURCE as i32,
+                    sys::ESP_INTR_FLAG_LOWMED as i32,
+                    Some(interrupt),
+                    ptr::null_mut(),
+                    ptr::null_mut(),
+                )
+            })
+        })
+        .inspect_err(|_| {
+            // SAFETY: setup failed before an interrupt handler took the transceiver.
+            unsafe { sys::usb_del_phy(phy) };
+        })
+}
+
+fn serve(started: mpsc::SyncSender<Result<(), EspError>>) {
+    let _port = LazyLock::force(&PORT);
+    if let Err(error) = start_controller() {
+        let _ = started.send(Err(error));
+        return;
+    }
+    let regs = registers();
+    let mut receive = [0; 2 * 512 + 64];
+    let instance = OtgInstance {
+        regs,
+        state: ENDPOINTS.as_state(),
+        fifo_depth_words: 1024,
+        phy_type: PhyType::InternalHighSpeed,
+        extra_rx_fifo_words: 30,
+        tx_fifo_count: 8,
+        hclk_gating: false,
+        calculate_trdt_fn: turnaround,
+    };
+    let driver = Driver::new(&mut receive, instance, Config::default());
+    let mut event = |change| PORT.lock(|port| port.event(change));
+    let mut buffers = Buffers::new(&mut event);
+    let mut composite = build(driver, &mut buffers);
+    let mut run = pin!(composite.device.run());
+    let _ = poll_once(run.as_mut());
+    let _ = started.send(Ok(()));
+    loop {
+        // Every endpoint uses the same periodic poll, including the control pipe.
+        let _ = poll_once(run.as_mut());
+        PORT.lock(|port| {
+            if !port.ready() {
+                return;
+            }
+            let endpoint = regs.diepctl(HID).read();
+            let idle = !endpoint.epena() && !endpoint.stall() && !regs.diepint(HID).read().xfrc();
+            if let Some(token) = composite.interfaces.service(&mut port.usb, idle) {
+                port.armed = Some(token);
+            }
+        });
+        thread::sleep(Duration::from_millis(1));
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct UsbDevice(());
 
 impl UsbDevice {
-    /// Starts the device port and its task with the core's report descriptor.
-    ///
-    /// # Errors
-    ///
-    /// Returns the component's error when the transceiver, the stack, or the task fails to start.
     pub fn start() -> Result<Self, EspError> {
-        // SAFETY: the descriptor is a static that outlives the port, and the component reads it alone.
-        esp!(unsafe { sys::knob_usb_start(REPORT_DESCRIPTOR.as_ptr(), REPORT_DESCRIPTOR.len()) })?;
+        if CLAIMED.swap(true, Ordering::AcqRel) {
+            return Err(EspError::from_infallible::<{ sys::ESP_ERR_INVALID_STATE }>());
+        }
+        let (started, result) = mpsc::sync_channel(1);
+        let launched = thread::Builder::new()
+            .name("usb".into())
+            .stack_size(32 * 1024)
+            .spawn(move || serve(started))
+            .map_err(|_| EspError::from_infallible::<{ sys::ESP_ERR_NO_MEM }>())
+            .and_then(|_| {
+                result
+                    .recv()
+                    .unwrap_or(Err(EspError::from_infallible::<{ sys::ESP_FAIL }>()))
+            });
+        launched.inspect_err(|_| CLAIMED.store(false, Ordering::Release))?;
         Ok(Self(()))
     }
 
-    #[must_use]
     pub fn mounted(&self) -> bool {
-        // SAFETY: the function reads the device state and takes no arguments.
-        unsafe { sys::knob_usb_mounted() }
+        PORT.lock(|port| port.usb.mounted())
     }
 
-    /// Reports whether a host has configured the device and the bus runs without a suspend.
-    #[must_use]
     pub fn ready(&self) -> bool {
-        // SAFETY: the function reads the device state and takes no arguments.
-        unsafe { sys::knob_usb_ready() }
+        PORT.lock(|port| port.ready())
     }
 
-    /// The counters of the port, which the link rules of the board crate read.
-    #[must_use]
     pub fn counts(&self) -> Counts {
-        Counts {
-            // SAFETY: the function reads one atomic counter and takes no arguments.
-            taken: unsafe { sys::knob_usb_taken() },
-            // SAFETY: the function reads one atomic counter and takes no arguments.
-            downs: unsafe { sys::knob_usb_downs() },
-            // SAFETY: the function reads one atomic counter and takes no arguments.
-            failed: unsafe { sys::knob_usb_failed() },
-        }
+        PORT.lock(|port| port.usb.counts())
     }
 
-    /// Queues one input report and returns false when the queue is full.
-    ///
-    /// The report carries the count of downs that the caller read, and the port discards it unsent after a later down.
-    #[must_use]
     pub fn report(&self, report: Report, downs: u32) -> bool {
-        let payload = report.payload();
-        let bytes = payload.as_bytes();
-        let Ok(length) = u8::try_from(bytes.len()) else {
-            return false;
-        };
-        // SAFETY: `bytes` stays valid during the call, and the component copies it.
-        unsafe { sys::knob_usb_hid_report(report.id() as u8, bytes.as_ptr(), length, downs) }
+        PORT.lock(|port| {
+            port.ready()
+                && port
+                    .usb
+                    .queue_report(report.id() as u8, report.payload().as_bytes(), downs)
+        })
     }
 
-    /// Abandons the report that the caller counts as lost, so its late outcome counts nowhere and a queued copy leaves no later than the device task takes it.
-    ///
-    /// The device task checks a report before it sends the report, so a report that the caller abandons between the two still reaches the host.
     pub fn abandon(&self) {
-        // SAFETY: the function raises one atomic counter and takes no arguments.
-        unsafe { sys::knob_usb_hid_abandon() }
+        PORT.lock(|port| port.usb.abandon());
     }
 
-    /// Counts the instrument sets that found no host on the interface, no room in the queue, or no room for their first packet.
-    #[must_use]
     pub fn midi_dropped(&self) -> u32 {
-        // SAFETY: the function reads one atomic counter and takes no arguments.
-        unsafe { sys::knob_usb_midi_failed() }
+        PORT.lock(|port| port.usb.midi_dropped())
     }
 
-    /// Queues the event packets of one transition for the instrument interface, every packet or none, and returns false when no host holds the interface or the port refuses them.
-    ///
-    /// The packets carry the count of downs that the caller read, and the port discards them unsent after a later down.
-    #[must_use]
     pub fn midi(&self, packets: &[[u8; 4]], downs: u32) -> bool {
-        // SAFETY: the rows of `packets` lie next to each other and stay valid during the call, and the component copies them.
-        unsafe { sys::knob_usb_midi_send(packets.as_ptr().cast(), packets.len(), downs) }
+        PORT.lock(|port| !port.blocked && port.usb.queue_midi(packets, downs))
     }
 
-    /// Reports whether a program on the host holds the serial interface.
-    #[must_use]
     pub fn serial_open(&self) -> bool {
-        // SAFETY: the function reads one atomic flag and takes no arguments.
-        unsafe { sys::knob_usb_serial_open() }
+        PORT.lock(|port| port.ready() && port.usb.serial_open())
     }
 
-    /// Counts the departures of the program from the serial interface.
-    #[must_use]
     pub fn serial_departures(&self) -> u32 {
-        // SAFETY: the function reads one atomic counter and takes no arguments.
-        unsafe { sys::knob_usb_serial_departures() }
+        PORT.lock(|port| port.usb.departures())
     }
 
-    /// Takes the oldest chunk from the program with the count of departures at its arrival, or none without a chunk.
-    #[must_use]
     pub fn serial_read(&self, chunk: &mut [u8; SERIAL_CHUNK]) -> Option<(usize, u32)> {
-        let mut departures = 0;
-        // SAFETY: both pointers stay valid during the call, and the component writes at most the length that it takes.
-        let count = unsafe {
-            sys::knob_usb_serial_read(chunk.as_mut_ptr(), chunk.len(), &raw mut departures)
-        };
-        (count > 0).then_some((count, departures))
+        PORT.lock(|port| {
+            if port.blocked {
+                return None;
+            }
+            let data = port.usb.read()?;
+            chunk[..data.len()].copy_from_slice(&data);
+            Some((data.len(), port.usb.departures()))
+        })
     }
 
-    /// Queues the bytes for the program that the count of departures names, and returns false when the port refuses them whole.
-    #[must_use]
     pub fn serial_write(&self, bytes: &[u8], departures: u32) -> bool {
-        // SAFETY: `bytes` stays valid during the call, and the component copies it.
-        unsafe { sys::knob_usb_serial_write(bytes.as_ptr(), bytes.len(), departures) }
+        PORT.lock(|port| !port.blocked && port.usb.write(bytes, departures))
     }
 }

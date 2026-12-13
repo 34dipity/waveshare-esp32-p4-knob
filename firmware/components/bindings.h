@@ -4,7 +4,7 @@
 #include "esp_extconn.h"
 #include "knob_card.h"
 #include "knob_guard.h"
-#include "knob_usb.h"
+#include "esp_private/usb_phy.h"
 
 #if defined(CONFIG_BT_ENABLED) && defined(CONFIG_BT_BLUEDROID_ENABLED)
 #include "esp_bt_defs.h"
