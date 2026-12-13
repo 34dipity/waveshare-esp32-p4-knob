@@ -1,15 +1,11 @@
-use esp_idf_svc::{
-    mqtt::client::{EspMqttClient, MqttClientConfiguration},
-    ota::EspOta,
-    sys::EspError,
-};
-use p4knob_firmware::network_time::SntpTime;
+use esp_idf_svc::{ota::EspOta, sys::EspError};
+use p4knob_firmware::{broker::EspBroker, network_time::SntpTime};
 use std::time::Duration;
 const SYNC_LIMIT: Duration = Duration::from_secs(15);
 
 pub struct Services {
     clock: SntpTime,
-    broker: Option<EspMqttClient<'static>>,
+    broker: Option<EspBroker>,
 }
 
 impl Services {
@@ -44,11 +40,7 @@ impl Services {
 
     pub fn broker(&mut self, url: &str) -> Result<(), EspError> {
         self.broker = None;
-        self.broker = Some(EspMqttClient::new_cb(
-            url,
-            &MqttClientConfiguration::default(),
-            |event| println!("mqtt {:?}", event.payload()),
-        )?);
+        self.broker = Some(EspBroker::diagnostic(url)?);
         println!("mqtt client started");
         Ok(())
     }
