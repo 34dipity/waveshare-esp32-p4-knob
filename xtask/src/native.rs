@@ -1,3 +1,4 @@
+pub mod link;
 pub mod packages;
 use std::{
     collections::BTreeSet,

@@ -264,3 +264,37 @@ fn a_transitive_compiler_must_have_a_reviewed_caller() -> std::io::Result<()> {
     assert!(packages::check(&graph, &roots).is_err());
     Ok(())
 }
+
+use xtask::native::link;
+
+#[test]
+fn linked_files_require_a_compiler_entry_or_a_platform_record() {
+    let compiled =
+        std::collections::BTreeSet::from(["usb_phy.c".to_owned(), "vectors.S".to_owned()]);
+    let check_files = |names: &[&str]| link::check(&compiled, names.iter().copied());
+    let known = [
+        "usb_phy.c",
+        "vectors.S.obj",
+        "core.bb5195bea36636d-cgu.00",
+        "3ag54y1jk51c4x208mpozfktc",
+        "dtoa.c",
+        "ieee80211.o",
+    ];
+    assert_eq!(check_files(&known), Ok(()));
+    for name in [
+        "unexpected.c",
+        "foo.cc",
+        "tusb.c.obj",
+        "fake-cgu.0",
+        "unknown.o",
+        "../usb_phy.c",
+        "libc.a",
+        "vectors.S.o",
+        "foo.s",
+        "",
+    ] {
+        assert!(check_files(&["usb_phy.c", name]).is_err(), "{name}");
+    }
+    assert!(check_files(&[]).is_err());
+    assert!(check_files(&["core.bb5195bea36636d-cgu.00"]).is_err());
+}
