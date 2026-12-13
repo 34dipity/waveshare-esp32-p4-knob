@@ -547,6 +547,10 @@ The link has one frame, so the copier writes into the frame that the stream read
 The framework sends a command and a read over the command channel at low power speed.
 A command waits for room in the command queue of the link without a time limit, and that path checks nothing about the stream.
 One start of the coprocessor serves both radio adapters: a start after a successful one returns at once, and a start during another one waits for it.
+The board, diagnostic program, and emulator probe pass both radio pins to `RadioLink::bind`.
+The output helper drives the enable line and boot strap low.
+The same drivers stay in place across retries.
+The board crate times two reset pulses with a second in download mode between them.
 The controller port takes the adapter of `bus.rs`, which holds the shared bus and the reset line of the capacitive controller.
 Each write and each read runs as one bus transfer to the address of the controller in the board crate, and it waits at most 20 ms.
 The board module builds the bus once with the first generation of the bus driver, because the firmware gate forbids the second one.
