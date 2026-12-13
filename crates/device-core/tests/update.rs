@@ -663,7 +663,17 @@ fn an_update_opens_with_a_length_that_holds_the_checked_bytes() -> Result<(), Tr
             "{length}"
         );
     }
-    for length in [288, 600, u32::MAX] {
+    let limit = 7 * 1024 * 1024;
+    for length in [limit + 1, u32::MAX] {
+        assert_eq!(
+            Transfer::open(length),
+            Err(TransferFault::Long {
+                length: limit,
+                end: u64::from(length)
+            })
+        );
+    }
+    for length in [288, 600, limit - 1, limit] {
         let opened = Transfer::open(length)?;
         assert_eq!((opened.length(), opened.taken()), (length, 0), "{length}");
     }
