@@ -292,3 +292,59 @@ fn diagnostics_parse_plain_broker_urls_without_downgrading_secure_ones() -> io::
     }
     Ok(())
 }
+
+#[test]
+fn the_worker_reconnects_after_an_error_and_forgets_the_old_stream() -> io::Result<()> {
+    use device_sockets::broker::Worker;
+    let mut worker = Worker::default();
+    let mut tries = 0;
+    let mut dial = || {
+        tries += 1;
+        if tries == 1 {
+            return Err(io::ErrorKind::ConnectionRefused.into());
+        }
+        let mut socket = Socket::default();
+        socket.incoming.extend([0x20, 2, 0, 0, 0x90, 3, 0, 1, 0]);
+        if tries == 2 {
+            socket.incoming.extend([0x40, 2, 0, 9]);
+        }
+        Session::open(
+            socket,
+            &CONFIG,
+            "status",
+            NOW + Duration::from_secs(10 * (tries - 1)),
+        )
+    };
+    assert_eq!(
+        worker.poll(NOW, &mut dial).err().map(|e| e.kind()),
+        Some(io::ErrorKind::ConnectionRefused)
+    );
+    assert_eq!(
+        worker.poll(NOW + Duration::from_secs(9), || unreachable!())?,
+        None
+    );
+    for delay in [10, 20] {
+        let now = NOW + Duration::from_secs(delay);
+        let mut events = Vec::new();
+        for _ in 0..10 {
+            if let Some(event) = worker.poll(now, &mut dial)? {
+                events.push(event);
+            }
+        }
+        assert_eq!(events, [Event::Connected]);
+        if delay == 10 {
+            worker.publish("t", b"online", true, false, now)?;
+            let mut error = None;
+            for _ in 0..4 {
+                if let Err(e) = worker.poll(now, &mut dial) {
+                    error = Some(e.kind());
+                    break;
+                }
+            }
+            assert_eq!(error, Some(io::ErrorKind::InvalidData));
+            assert!(worker.publish("t", b"stale", false, false, now).is_err());
+        }
+    }
+    assert_eq!(tries, 3);
+    Ok(())
+}

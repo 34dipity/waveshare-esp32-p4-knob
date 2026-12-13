@@ -253,3 +253,18 @@ pub fn diagnostic(url: &str) -> Option<Broker> {
         },
     })
 }
+
+#[derive(Default)]
+pub struct Worker<S>(Option<Session<S>>);
+impl<S: Read + Write> Worker<S> {
+    pub fn poll(
+        &mut self,
+        _: Duration,
+        _: impl FnOnce() -> io::Result<Session<S>>,
+    ) -> io::Result<Option<Event>> {
+        Ok(None)
+    }
+    pub fn publish(&mut self, _: &str, _: &[u8], _: bool, _: bool, _: Duration) -> io::Result<()> {
+        Ok(())
+    }
+}
