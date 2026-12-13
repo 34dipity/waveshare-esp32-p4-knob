@@ -69,3 +69,38 @@ fn the_ring_accumulates_partial_turns_across_the_angle_seam() {
     assert_eq!(drag.start(4, Hit::Ring(0.0)), Some(Gesture::Capture));
     assert_eq!(drag.update(4, None, 17.9999), Some(Gesture::Turn(1)));
 }
+
+#[test]
+fn keys_wheel_and_buttons_drive_the_same_dial_and_link() {
+    use preview_page::{Controls, shortcut};
+    let mut controls = Controls::default();
+    for (key, line) in [
+        ("ArrowRight", "turn cw"),
+        ("ArrowUp", "turn cw"),
+        ("ArrowLeft", "turn ccw"),
+        ("ArrowDown", "turn ccw"),
+        ("b", "press boot"),
+        ("p", "press power"),
+        ("t", "tilt"),
+        ("l", "link"),
+    ] {
+        assert_eq!(shortcut(key, false), Some(line));
+        assert_eq!(shortcut(key, true), None);
+    }
+    assert_eq!(shortcut("Escape", false), None);
+    assert_eq!(controls.press("turn cw"), "turn cw");
+    assert_eq!(controls.degrees(), 18.0);
+    assert_eq!(controls.press("turn ccw"), "turn ccw");
+    assert_eq!(controls.wheel(50.0, 0).as_deref(), Some("wheel -0.500"));
+    assert_eq!(controls.degrees(), -9.0);
+    assert_eq!(controls.wheel(-1.0, 1).as_deref(), Some("wheel 3.000"));
+    assert_eq!(controls.degrees(), 45.0);
+    assert_eq!(controls.wheel(f64::NAN, 0), None);
+    assert_eq!(controls.press("link"), "link down");
+    assert_eq!(controls.press("link"), "link up");
+    assert_eq!(controls.press("tap 9 11"), "tap 9 11");
+    for _ in 0..20 {
+        controls.press("turn cw");
+    }
+    assert_eq!(controls.degrees(), 45.0);
+}

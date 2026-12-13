@@ -92,3 +92,21 @@ impl Drag {
         matches!(hit, Hit::Screen(_)).then_some(Gesture::Lift)
     }
 }
+
+pub fn shortcut(_key: &str, _modified: bool) -> Option<&'static str> {
+    None
+}
+
+#[derive(Clone, Copy, Default)]
+pub struct Controls;
+impl Controls {
+    pub fn degrees(&self) -> f64 {
+        0.0
+    }
+    pub fn press<'a>(&mut self, line: &'a str) -> &'a str {
+        line
+    }
+    pub fn wheel(&mut self, _delta: f64, _mode: u32) -> Option<String> {
+        None
+    }
+}
