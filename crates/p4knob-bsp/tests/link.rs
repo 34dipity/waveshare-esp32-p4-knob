@@ -176,13 +176,16 @@ fn a_departure_and_a_return_between_two_reads_show_as_a_down_and_an_up() {
     assert_eq!(changes(&mut watch, true, 1), [false, true]);
     assert_eq!(watch.downs(), 1);
     assert_eq!(changes(&mut watch, true, 3), [false, true]);
+    assert_eq!(watch.downs(), 3);
     assert_eq!(changes(&mut watch, true, 3), []);
     assert_eq!(
         changes(&mut watch, true, u32::MAX),
         [false, true],
         "the count may wrap"
     );
+    assert_eq!(watch.downs(), u32::MAX);
     assert_eq!(changes(&mut watch, true, 0), [false, true]);
+    assert_eq!(watch.downs(), 0);
 }
 
 #[test]
