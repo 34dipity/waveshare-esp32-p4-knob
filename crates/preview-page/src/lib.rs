@@ -32,3 +32,26 @@ pub fn hit(x: f64, y: f64, left: f64, top: f64, width: f64) -> Option<Hit> {
         .contains(&distance)
         .then(|| Hit::Ring(y.atan2(x).to_degrees()))
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Gesture {
+    Capture,
+    Contact(Position),
+    Move(Position),
+    Lift,
+    Turn(i8),
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct Drag;
+impl Drag {
+    pub fn start(&mut self, _id: i32, _hit: Hit) -> Option<Gesture> {
+        None
+    }
+    pub fn update(&mut self, _id: i32, _point: Option<Position>, _angle: f64) -> Option<Gesture> {
+        None
+    }
+    pub fn release(&mut self, _id: i32) -> Option<Gesture> {
+        None
+    }
+}

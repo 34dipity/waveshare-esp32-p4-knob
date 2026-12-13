@@ -33,3 +33,39 @@ fn screen_coordinates_follow_the_display_scale_and_reject_the_corners() {
         assert_eq!(hit(280.0, 280.0, 0.0, 0.0, width), None);
     }
 }
+
+use preview_page::{Drag, Gesture};
+
+#[test]
+fn a_drag_keeps_its_owner_until_release_or_cancellation() {
+    let mut drag = Drag::default();
+    let here = Position { x: 0, y: 12 };
+    let there = Position { x: 450, y: 50 };
+    assert_eq!(
+        drag.start(1, Hit::Screen(here)),
+        Some(Gesture::Contact(here))
+    );
+    assert_eq!(drag.start(2, Hit::Ring(90.0)), None);
+    assert_eq!(drag.update(2, Some(there), 0.0), None);
+    assert_eq!(drag.release(2), None);
+    assert_eq!(drag.update(1, None, 0.0), None);
+    assert_eq!(drag.update(1, Some(there), 0.0), Some(Gesture::Move(there)));
+    assert_eq!(drag.release(1), Some(Gesture::Lift));
+    assert_eq!(drag.release(1), None);
+    assert_eq!(drag.update(1, Some(there), 0.0), None);
+}
+
+#[test]
+fn the_ring_accumulates_partial_turns_across_the_angle_seam() {
+    let mut drag = Drag::default();
+    assert_eq!(drag.start(3, Hit::Ring(170.0)), Some(Gesture::Capture));
+    assert_eq!(drag.update(3, None, 179.0), None);
+    assert_eq!(drag.update(3, None, -172.0), Some(Gesture::Turn(1)));
+    assert_eq!(drag.update(3, None, -131.0), Some(Gesture::Turn(2)));
+    assert_eq!(drag.update(3, None, -136.0), None);
+    assert_eq!(drag.update(3, None, 170.0), Some(Gesture::Turn(-3)));
+    assert_eq!(drag.release(3), None);
+    assert_eq!(drag.update(3, None, 129.0), None);
+    assert_eq!(drag.start(4, Hit::Ring(0.0)), Some(Gesture::Capture));
+    assert_eq!(drag.update(4, None, 17.9999), Some(Gesture::Turn(1)));
+}
