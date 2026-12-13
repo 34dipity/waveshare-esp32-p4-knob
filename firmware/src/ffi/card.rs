@@ -6,7 +6,6 @@
 use device_core::diagnostics::CardAnswer;
 use esp_idf_svc::sys;
 
-/// The wires and the regulator channel of the card slot, in the layout of the component.
 pub struct CardWiring(sys::knob_card_wiring_t);
 
 impl CardWiring {
@@ -21,9 +20,6 @@ impl CardWiring {
     }
 }
 
-/// Checks the slot through the component and answers what it holds.
-///
-/// The check waits as long as the card needs to answer.
 #[must_use]
 pub fn check(wiring: &CardWiring) -> CardAnswer {
     // SAFETY: `wiring` is a valid structure for the duration of the call, and the component keeps no pointer to it.

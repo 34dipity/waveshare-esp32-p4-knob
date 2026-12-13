@@ -37,7 +37,6 @@ const SILENCE_BLOCKS: usize = 100;
 pub struct DisplayParts {
     pub regulator: LDO3<'static, Adjustable>,
     pub link: DSI<'static>,
-    /// The reset line of the panel, which the output helper built in reset.
     pub reset: PinDriver<'static, Output>,
 }
 
@@ -49,18 +48,15 @@ pub struct CardParts {
     pub data: [AnyIOPin<'static>; 4],
 }
 
-/// Builds the output stream of the audio probe, which binds each wire where the builder takes it.
 pub trait AudioStream: FnOnce() -> Result<I2sDriver<'static, I2sTx>, EspError> {}
 
 impl<F: FnOnce() -> Result<I2sDriver<'static, I2sTx>, EspError>> AudioStream for F {}
 
-/// The format of the output stream of the audio probe.
 #[must_use]
 pub fn audio_format() -> StdConfig {
     StdConfig::philips(SAMPLE_HERTZ, DataBitWidth::Bits16)
 }
 
-/// Peripherals that each probe consumes once per boot.
 pub struct Onboard<A> {
     display: Option<DisplayParts>,
     card: Option<CardParts>,
@@ -76,7 +72,6 @@ impl<A: AudioStream> Onboard<A> {
         }
     }
 
-    /// Powers the panel interface, reads the panel's power mode, and allocates one frame buffer.
     pub fn display(&mut self) -> Result<(), EspError> {
         let Some(parts) = self.display.take() else {
             println!("display probe already ran in this boot");
@@ -106,9 +101,6 @@ impl<A: AudioStream> Onboard<A> {
         Ok(())
     }
 
-    /// Reads the card's capacity and counts the entries of its root directory.
-    ///
-    /// The card host and the radio link share one bus controller, and the probe releases it on return.
     pub fn card(&mut self, radio_started: bool) -> Result<(), EspError> {
         if radio_started {
             println!("card info runs before radio init, because both share one bus controller");
@@ -152,7 +144,6 @@ impl<A: AudioStream> Onboard<A> {
         Ok(())
     }
 
-    /// Runs the audio clocks for one second of silence.
     pub fn audio(&mut self) -> Result<(), EspError> {
         let Some(stream) = self.audio.take() else {
             println!("audio clock already ran in this boot");

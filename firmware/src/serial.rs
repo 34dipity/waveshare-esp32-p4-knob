@@ -1,26 +1,17 @@
-//! The serial interface of the USB port as the byte channel of the host link.
-
 use crate::ffi::usb::{SERIAL_CHUNK, UsbDevice};
 use core::future::pending;
 use device_runtime::ports::{ByteLink, LinkLost};
 use embassy_time::Timer;
 use p4knob_bsp::link::{Backoff, Chunk};
 
-/// The time between two tries to queue bytes while the serial queue stays full.
 const POLL_MICROSECONDS: u64 = 500;
 
-/// The host serial port over the serial interface of the USB component.
-///
-/// A channel without a started port never holds a program.
 pub struct SerialLink {
     device: Option<UsbDevice>,
-    /// The count of departures that the last read reported, which names the program that the replies go to.
     seen: u32,
-    /// A chunk that the port gave and the reader hasn't passed on yet.
     chunk: [u8; SERIAL_CHUNK],
     start: usize,
     end: usize,
-    /// The wait between two reads that found no byte and no departure.
     backoff: Backoff,
 }
 
@@ -73,7 +64,6 @@ impl ByteLink for SerialLink {
                         self.backoff.found();
                         return Err(LinkLost);
                     }
-                    // A departure can count before it empties the queue, so a chunk of the program that left drops unread.
                     Chunk::Stale => {}
                 }
                 continue;

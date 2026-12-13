@@ -1,5 +1,3 @@
-//! Card checks run on a worker while the device tasks poll for an answer.
-
 use crate::ffi::card::{self, CardWiring};
 use device_core::diagnostics::CardAnswer;
 use device_runtime::ports::CardIo;

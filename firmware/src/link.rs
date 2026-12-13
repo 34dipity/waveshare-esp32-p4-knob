@@ -5,16 +5,11 @@ use device_runtime::ports::{HidIo, LinkLost, MidiIo, MidiRefused, UsbWatch};
 use embassy_time::Timer;
 use p4knob_bsp::link::{Backoff, Delivery, LinkWatch, Outcome};
 
-/// The time between two reads of the port while a report waits for its delivery.
 const POLL_MICROSECONDS: u64 = 500;
 
-/// The host link over the USB port.
-///
-/// A link without a started port stays down.
 pub struct UsbLink {
     device: Option<UsbDevice>,
     watch: LinkWatch,
-    /// The wait between two reads that found no change of the link.
     backoff: Backoff,
 }
 
@@ -29,9 +24,6 @@ impl UsbLink {
     }
 }
 
-/// The counters of the USB port.
-///
-/// A watch without a started port reads the counters of a port that no host holds.
 pub struct UsbWatcher {
     device: Option<UsbDevice>,
 }
@@ -59,9 +51,6 @@ impl UsbWatch for UsbWatcher {
     }
 }
 
-/// The instrument interface of the USB port.
-///
-/// An interface without a started port refuses every set of packets.
 pub struct UsbMidi {
     device: Option<UsbDevice>,
 }
@@ -110,7 +99,6 @@ impl HidIo for UsbLink {
             return Err(LinkLost);
         }
         let delivery = Delivery::new(start.taken, start.downs, start.failed);
-        // The clock rule keeps the wait whole while the motor of the same detent steps the timer back.
         let started = time::now();
         loop {
             let now = device.counts();
@@ -118,7 +106,6 @@ impl HidIo for UsbLink {
             match delivery.outcome(device.ready(), now.taken, now.downs, now.failed, waited) {
                 Outcome::Taken => return Ok(()),
                 Outcome::Lost => {
-                    // The host can still take a report that waited past the limit, so the component forgets it first.
                     device.abandon();
                     self.watch.lose();
                     return Err(LinkLost);

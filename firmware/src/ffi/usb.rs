@@ -107,8 +107,6 @@ fn configure(r: Otg) -> Result<(), EspError> {
     wait_for(|| !r.gintsts().read().cmod())
 }
 
-// The driver clears completion bits before it wakes a writer.
-// Take the input token under the same lock that guards the packet write.
 unsafe extern "C" fn interrupt(_: *mut c_void) {
     let r = registers();
     let mask = r.diepmsk().read();
@@ -195,7 +193,6 @@ fn serve(started: mpsc::SyncSender<Result<(), EspError>>) {
     let _ = poll_once(run.as_mut());
     let _ = started.send(Ok(()));
     loop {
-        // Every endpoint uses the same periodic poll, including the control pipe.
         let _ = poll_once(run.as_mut());
         PORT.lock(|port| {
             if !port.ready() {

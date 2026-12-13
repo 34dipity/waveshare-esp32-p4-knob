@@ -4,11 +4,6 @@ use esp_idf_svc::{
 };
 use p4knob_bsp::pins::{Wire, first_level};
 
-/// Builds the output pin of a wire and drives it to the first level that the board crate gives the wire.
-///
-/// # Errors
-///
-/// Returns an invalid argument for a wire without a first level, and the framework's error when the pin takes no level.
 pub fn output(
     pin: impl OutputPin + 'static,
     wire: Wire,

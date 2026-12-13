@@ -1,5 +1,3 @@
-//! Radio payloads extracted from the publisher's unmodified byte arrays.
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Blob {
     Board,

@@ -7,33 +7,17 @@ use core::sync::atomic::{AtomicU8, Ordering};
 use esp_idf_svc::sys::{self, EspError, esp};
 use std::{thread, time::Duration};
 
-/// No start of the coprocessor runs, and none succeeded.
 const OFF: u8 = 0;
-/// A thread starts the coprocessor.
 const STARTING: u8 = 1;
-/// The coprocessor runs its radio firmware.
 const RUNNING: u8 = 2;
-/// How often a thread that waits for the start of another thread looks again.
 const WAIT: Duration = Duration::from_millis(20);
 
-/// The state of the coprocessor, which every radio adapter shares.
 static STATE: AtomicU8 = AtomicU8::new(OFF);
 
-/// Proof that the coprocessor runs its radio firmware.
-///
-/// The Wi-Fi and Bluetooth drivers and the card host borrow this value, because each fails without the link.
 #[derive(Debug)]
 pub struct RadioLink(());
 
 impl RadioLink {
-    /// Loads the radio firmware into the coprocessor and starts both transports, or joins the start of another thread.
-    ///
-    /// One start serves every adapter: a call after a successful start returns at once, and a call during the start of another thread waits for it.
-    /// A failed start leaves the next call to start again.
-    ///
-    /// # Errors
-    ///
-    /// Returns the component's error when the coprocessor doesn't answer or a transport fails to start.
     pub fn start() -> Result<Self, EspError> {
         loop {
             match STATE.compare_exchange(OFF, STARTING, Ordering::AcqRel, Ordering::Acquire) {

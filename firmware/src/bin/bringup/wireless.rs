@@ -205,7 +205,6 @@ impl Wireless {
         }
     }
 
-    /// Answers pairing requests and keeps the input device visible while no host holds it.
     pub fn poll(&mut self) {
         while let Ok(peer) = self.pairing.try_recv() {
             let reply = self.gap.as_ref().map(|gap| gap.security_rsp(peer, true));
@@ -229,7 +228,6 @@ impl Wireless {
         }
     }
 
-    /// Sends the reports to the radio host in order, or returns `None` without a connected host.
     pub fn send(&self, reports: &[Report]) -> Option<Result<(), Refused>> {
         let hid = self.hid.as_ref().filter(|hid| hid.connected())?;
         Some(reports.iter().try_for_each(|report| hid.report(*report)))

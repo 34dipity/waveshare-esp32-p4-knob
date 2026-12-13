@@ -13,7 +13,6 @@ use std::{
 const SYNC_LIMIT: Duration = Duration::from_secs(15);
 const SYNC_POLL: Duration = Duration::from_millis(200);
 
-/// Network services that need a joined network, and the update slots that need none.
 pub struct Services {
     broker: Option<EspMqttClient<'static>>,
 }
@@ -54,7 +53,6 @@ impl Services {
         Ok(())
     }
 
-    /// Connects to a broker and prints every client event until the next call replaces the client.
     pub fn broker(&mut self, url: &str) -> Result<(), EspError> {
         self.broker = None;
         self.broker = Some(EspMqttClient::new_cb(

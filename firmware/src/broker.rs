@@ -1,5 +1,3 @@
-//! The client of the broker for Home Assistant behind the Message Queuing Telemetry Transport (MQTT) client of the framework, which a thread of its own drives.
-
 use crate::order::offer;
 use core::future::pending;
 use device_core::mqtt::{Status, UNAVAILABLE};
@@ -16,16 +14,11 @@ use std::{
     time::Duration,
 };
 
-/// The stack of the broker thread, which subscribes and publishes through the client of the framework.
 const STACK_BYTES: usize = 8_192;
-/// The orders, the reports of the client, and the changes that wait between the port and the thread at most.
 const QUEUE: usize = 8;
-/// The time between two reads of the changes of the thread, which bounds the delay of a change of the client.
 const POLL_MILLISECONDS: u64 = 50;
-/// The longest wait of the thread for an order before it reads the reports of the client.
 const WAIT: Duration = Duration::from_millis(50);
 
-/// What a start hands the thread: the fields of the broker and the topics of the knob, without a debug form.
 struct Start {
     number: u32,
     url: String,
@@ -36,7 +29,6 @@ struct Start {
     status: String,
 }
 
-/// One call of the port, in the order of the calls.
 enum Order {
     Start(Start),
     Stop,
@@ -48,7 +40,6 @@ enum Order {
     },
 }
 
-/// What the callback of a client reports to the thread, with the number of the start of that client.
 #[derive(Clone, Copy)]
 enum Heard {
     Connected(u32),
@@ -66,35 +57,24 @@ impl Heard {
     }
 }
 
-/// The client of the framework that the thread holds, with the number of its start, the status topic, and the topic of its `will` message.
 struct Held {
     client: EspMqttClient<'static>,
     number: u32,
     status: String,
     will: String,
-    /// The client reported a connection and no end since.
     connected: bool,
 }
 
-/// The client of the broker, which a thread of its own starts, stops, and drives.
-///
-/// Each change carries the number of its start, and the port drops a change of an earlier start or of a start before a stop.
-/// A start or a stop that the full queue refused waits in the port and goes to the thread at a later read of the changes.
-/// A port whose thread failed to start refuses each message and reports nothing.
 pub struct EspBroker {
     chip: [u8; 6],
     orders: Option<SyncSender<Order>>,
     changes: Option<Receiver<(u32, BrokerChange)>>,
-    /// The number of the last start or stop.
     number: u32,
-    /// The client of the last start reported a connection and no end since.
     connected: bool,
-    /// The last start or stop that the full queue refused.
     held: HeldOrder<Order>,
 }
 
 impl EspBroker {
-    /// Starts the broker thread for a board whose chip holds this address.
     #[must_use]
     pub fn start(chip: [u8; 6]) -> Self {
         let (orders, taken) = sync_channel(QUEUE);
@@ -129,7 +109,6 @@ impl EspBroker {
         }
     }
 
-    /// Hands a start or a stop to the thread, and holds it while the queue is full.
     fn control(&mut self, order: Order) {
         let orders = self.orders.as_ref();
         match self.held.order(order, |order| offer(orders, order)) {
@@ -139,7 +118,6 @@ impl EspBroker {
         }
     }
 
-    /// Offers the held start or stop to the thread again.
     fn retry(&mut self) {
         let orders = self.orders.as_ref();
         match self.held.retry(|order| offer(orders, order)) {
@@ -218,7 +196,6 @@ impl BrokerIo for EspBroker {
                     }
                     return change;
                 }
-                // A change of an earlier start or of a start before a stop never counts.
                 Ok(_) => {}
                 Err(TryRecvError::Empty) => Timer::after_millis(POLL_MILLISECONDS).await,
                 Err(TryRecvError::Disconnected) => return pending().await,
@@ -227,16 +204,12 @@ impl BrokerIo for EspBroker {
     }
 }
 
-/// Carries out each order as it arrives and passes the reports of the client of the last start to the port.
-///
-/// The thread subscribes to the status topic at each connection before it reports the connection, so the subscription waits on this thread and never on the tasks.
 fn serve(orders: &Receiver<Order>, changes: &SyncSender<(u32, BrokerChange)>) {
     let (reporter, heard) = sync_channel(QUEUE);
     let mut held: Option<Held> = None;
     loop {
         match orders.recv_timeout(WAIT) {
             Ok(Order::Start(start)) => {
-                // The client before ends first, so two clients never hold the node at once.
                 end(held.take());
                 held = connect(start, &reporter);
             }
@@ -263,7 +236,6 @@ fn serve(orders: &Receiver<Order>, changes: &SyncSender<(u32, BrokerChange)>) {
             let Some(current) = held.as_mut() else {
                 continue;
             };
-            // A report of a client that a later start or a stop ended never counts.
             if Heard::number(report) != current.number {
                 continue;
             }
@@ -288,9 +260,6 @@ fn serve(orders: &Receiver<Order>, changes: &SyncSender<(u32, BrokerChange)>) {
     }
 }
 
-/// Drops a client, after the retained `offline` of its `will` message while it holds a connection.
-///
-/// The drop ends the connection with a clean disconnect, on which the broker discards the `will` message.
 fn end(held: Option<Held>) {
     let Some(mut held) = held else {
         return;
@@ -304,7 +273,6 @@ fn end(held: Option<Held>) {
     }
 }
 
-/// Starts a client of the framework whose broker publishes a retained `offline` for it, and wipes the copy of the password once the framework holds its own.
 fn connect(start: Start, reporter: &SyncSender<Heard>) -> Option<Held> {
     let Start {
         number,

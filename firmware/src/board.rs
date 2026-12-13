@@ -44,7 +44,6 @@ use p4knob_bsp::{
     wire,
 };
 
-/// The port types of the board.
 #[derive(Debug, Clone, Copy)]
 pub struct Onboard;
 
@@ -74,39 +73,21 @@ impl Ports for Onboard {
     type Broker = EspBroker;
 }
 
-/// The enable line of the coprocessor, which stays at its inactive level until the first start of the coprocessor drives it.
-///
-/// The radio thread holds the line, and the line returns to its reset state when this value drops.
 pub struct Resting {
     _line: PinDriver<'static, Output>,
 }
 
-/// The board with its ports, its running sampler, and the key levels at its start.
 pub struct Started {
     pub board: Board<Onboard>,
-    /// The sampler, which reads the switches until it drops.
     pub sampler: Sampler,
-    /// Whether the pin of the boot key read high at the start.
     pub boot_key_high: bool,
-    /// Whether the pin of the power key read high at the start.
     pub power_key_high: bool,
-    /// Whether the USB port started, so that the host link can come up.
     pub usb_started: bool,
-    /// Whether the guard of the system timer started, so that the motor can spin.
     pub guard_started: bool,
-    /// Whether the settings store opened its partition, so that a kept setting outlives a restart.
     pub store_opened: bool,
-    /// Whether both channels of the stream started, so that its clocks run for both codecs.
     pub stream_started: bool,
 }
 
-/// Binds the pins of the board to their wires and starts the sampler.
-///
-/// Both side keys take a pull-up, which fits both published levels of the power key.
-///
-/// # Errors
-///
-/// Returns the framework's error when a pin or the sampler fails to start.
 pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
     let pins = peripherals.pins;
     let boot_key = PinDriver::input(wire!(pins.gpio35, BOOT_KEY), Pull::Up)?;
@@ -167,14 +148,12 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
     let store = NvsStore::open(partition.clone());
     let credentials = NvsCredentials::open(partition.clone());
     let brokers = NvsBroker::open(partition.clone());
-    // The radio thread starts after the USB port, so a coprocessor that never answers holds up no part before it.
     let events = EspSystemEventLoop::take()
         .inspect_err(|error| {
             log::warn!("system event loop failed to start, so the device joins no network: {error}")
         })
         .ok();
     let (wifi_modem, bluetooth_modem) = peripherals.modem.split();
-    // The radio thread starts the coprocessor at once, because hosts look for the keyboard before any network joins.
     let radio = RadioHid::start(partition.clone().map(|storage| radio::RadioParts {
         modem: bluetooth_modem,
         storage,

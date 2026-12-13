@@ -12,23 +12,16 @@ use p4knob_bsp::{
     pins::{AMPLIFIER_ENABLED, CONTROLLER_IN_RESET},
 };
 
-/// The longest wait of one bus transfer, so a stuck bus faults instead of holding the thread.
 const TRANSFER_TIMEOUT_MS: u64 = 20;
 
-/// The shared bus with the reset line of the capacitive controller and the amplifier line, which one task owns.
 pub struct Bus {
     bus: I2cDriver<'static>,
     reset: PinDriver<'static, Output>,
     amplifier: PinDriver<'static, Output>,
-    /// Whether the stream clocks run, which each step of the playback codec needs.
     clocked: bool,
 }
 
 impl Bus {
-    /// Takes the shared bus, the reset line of the capacitive controller, and the amplifier line.
-    ///
-    /// The output helper built the reset line in reset and the amplifier line off.
-    /// Without stream clocks, the adapter refuses each transfer of either codec and keeps the amplifier off.
     #[must_use]
     pub const fn new(
         bus: I2cDriver<'static>,
@@ -111,7 +104,6 @@ impl PowerIo for Bus {
     }
 }
 
-/// The input codec, which follows the stream clocks as the playback codec does.
 impl CaptureIo for Bus {
     fn write(&mut self, register: u8, value: u8) -> Result<(), CaptureFault> {
         if !self.clocked {

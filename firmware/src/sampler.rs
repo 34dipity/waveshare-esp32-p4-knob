@@ -15,11 +15,8 @@ use p4knob_bsp::{
 };
 use std::time::Duration;
 
-/// The knob samples that wait for the runtime, which cover a quarter of a second of a turning knob.
 const KNOB_QUEUE: usize = 512;
-/// The side key samples that wait for the runtime.
 const KEY_QUEUE: usize = 32;
-/// The knob reads between two reads of the side keys.
 const KEY_DIVIDER: u32 = KEY_SAMPLE_US / KNOB_SAMPLE_US;
 const _: () = assert!(KEY_SAMPLE_US.is_multiple_of(KNOB_SAMPLE_US) && KEY_DIVIDER > 0);
 
@@ -28,7 +25,6 @@ static KEYS: Channel<CriticalSectionRawMutex, KeySample, KEY_QUEUE> = Channel::n
 static READS: AtomicU32 = AtomicU32::new(0);
 static LOST: AtomicU32 = AtomicU32::new(0);
 
-/// The switch pins that the sampler reads.
 pub struct Switches {
     pub clockwise: PinDriver<'static, Input>,
     pub counterclockwise: PinDriver<'static, Input>,
@@ -36,21 +32,11 @@ pub struct Switches {
     pub power_key: PinDriver<'static, Input>,
 }
 
-/// The timer that reads the knob switches and the side keys.
-///
-/// The reads stop when this value drops.
 pub struct Sampler {
     _timer: EspTimer<'static>,
 }
 
 impl Sampler {
-    /// Starts one periodic callback that stamps and queues the samples of both ports.
-    ///
-    /// A sample enters its queue as the settle rule of the board decides, and a full queue counts its loss.
-    ///
-    /// # Errors
-    ///
-    /// Returns the framework's error when the timer starts no callback.
     pub fn start(switches: Switches) -> Result<Self, EspError> {
         let mut knob = Settle::new(KNOB_SETTLE_SAMPLES);
         let mut keys = Settle::new(KEY_SETTLE_SAMPLES);
@@ -91,20 +77,17 @@ impl Sampler {
         Ok(Self { _timer: timer })
     }
 
-    /// How often the callback has read the switches.
     #[must_use]
     pub fn reads() -> u32 {
         READS.load(Ordering::Relaxed)
     }
 
-    /// How many samples found no room in their queue.
     #[must_use]
     pub fn lost() -> u32 {
         LOST.load(Ordering::Relaxed)
     }
 }
 
-/// The knob port, which gives the samples that the sampler queued.
 #[derive(Debug, Clone, Copy)]
 pub struct Knob;
 
@@ -114,7 +97,6 @@ impl KnobIo for Knob {
     }
 }
 
-/// The side key port, which gives the samples that the sampler queued.
 #[derive(Debug, Clone, Copy)]
 pub struct Keys;
 

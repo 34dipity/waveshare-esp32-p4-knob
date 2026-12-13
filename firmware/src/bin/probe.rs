@@ -33,14 +33,8 @@ const TIMER_MILLISECONDS: u64 = 100;
 const LINK_STACK_BYTES: usize = 8192;
 const LINK_WAIT: Duration = Duration::from_millis(300);
 const RADIO_STACK_BYTES: usize = 8192;
-/// How long the probe waits for the start of the coprocessor before it reports a start that still waits.
-///
-/// Without a coprocessor, the component retries the slave ten times and fails after about 26 seconds on the emulated chip.
 const RADIO_WAIT: Duration = Duration::from_secs(40);
 
-/// Starts the coprocessor on a thread of its own and reports what the start did within its wait, under a name of the statement.
-///
-/// The emulated chip holds no coprocessor, so the outcome shows whether a failed start returns, waits, or stops the program.
 fn radio_start(name: &str) {
     let (outcome, observed) = sync_channel(1);
     let started = thread::Builder::new()
@@ -63,9 +57,6 @@ fn radio_start(name: &str) {
     }
 }
 
-/// Checks the card slot and reports its answer under a name of the statement.
-///
-/// The emulated chip holds no card, so a check between two starts of the coprocessor shows whether the card slot and the coprocessor share the supply of the card host.
 fn card_check(name: &str) {
     let wiring = CardWiring::new(
         CARD_CLOCK.pin.number(),
@@ -81,11 +72,6 @@ fn card_check(name: &str) {
     println!("probe {name} answered {answer}");
 }
 
-/// Starts the display link on the second core and reports whether the driver took the clock source.
-///
-/// The driver stops the program when it rejects the source.
-/// The emulator never reports a locked clock generator, so a call that's still waiting has passed that check.
-/// The waiting call yields without sleeping, so it runs on the core that the main task doesn't use.
 fn display_clock(link: DSI<'static>) -> Result<(), EspError> {
     let (outcome, observed) = sync_channel(1);
     ThreadSpawnConfiguration {

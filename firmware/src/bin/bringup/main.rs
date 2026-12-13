@@ -52,7 +52,6 @@ const VOLUME_STEP: [Report; 2] = [
     Report::released(ReportId::Consumer),
 ];
 
-// The framework crates name the regulator channel in a type, so the build stops when the board names another one.
 const _: () = assert!(LINK.regulator_channel == 3);
 
 struct Bench<A> {
@@ -65,7 +64,6 @@ struct Bench<A> {
     wireless: Wireless,
 }
 
-/// Takes the peripherals and builds the bench, whose audio probe builds its stream when its command runs.
 fn start() -> Result<Bench<impl AudioStream>, EspError> {
     let peripherals = Peripherals::take()?;
     let pins = peripherals.pins;
