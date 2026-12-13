@@ -15,6 +15,63 @@ fn configuration_counts_a_down_before_exposing_the_link() {
     }
 }
 
+const KICK: [[u8; 4]; 2] = [[9, 0x99, 36, 100], [8, 0x89, 36, 64]];
+
+#[test]
+fn a_note_pair_leaves_in_order() {
+    let mut bus = connected();
+    assert!(bus.queue_midi(&KICK, 1));
+    assert_eq!(bus.midi_packets(), KICK);
+    bus.midi_written(1, 2);
+    assert!(bus.midi_packets().is_empty());
+    assert_eq!(bus.midi_dropped(), 0);
+}
+
+#[test]
+fn the_instrument_interface_requires_a_host() {
+    let mut bus = Usb::default();
+    assert!(!bus.queue_midi(&KICK, 0));
+    bus.event(Configured);
+    bus.event(Suspend);
+    assert!(!bus.queue_midi(&KICK, 2));
+    bus.event(Detached);
+    assert!(!bus.queue_midi(&KICK, 3));
+    assert_eq!(bus.midi_dropped(), 3);
+}
+
+#[test]
+fn the_instrument_queue_refuses_malformed_and_excess_sets() {
+    let mut bus = connected();
+    assert!(!bus.queue_midi(&[], 1));
+    assert!(!bus.queue_midi(&[[0; 4]; 3], 1));
+    for _ in 0..16 {
+        assert!(bus.queue_midi(&KICK, 1));
+    }
+    assert!(!bus.queue_midi(&KICK, 1));
+}
+
+#[test]
+fn suspension_counts_every_queued_set_as_dropped() {
+    let mut bus = connected();
+    for _ in 0..3 {
+        assert!(bus.queue_midi(&KICK, 1));
+    }
+    bus.event(Suspend);
+    assert_eq!(bus.midi_dropped(), 3);
+    assert!(bus.midi_packets().is_empty());
+}
+
+#[test]
+fn a_full_instrument_queue_counts_the_dropped_set() {
+    let mut bus = connected();
+    for _ in 0..16 {
+        assert!(bus.queue_midi(&KICK, 1));
+    }
+    assert!(!bus.queue_midi(&KICK, 1));
+    assert_eq!(bus.midi_dropped(), 1);
+    assert_eq!(bus.midi_packets(), KICK);
+}
+
 #[test]
 fn an_abandoned_held_report_cannot_leave() {
     let mut bus = connected();

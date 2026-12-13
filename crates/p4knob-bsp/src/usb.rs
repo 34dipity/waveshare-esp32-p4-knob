@@ -58,6 +58,19 @@ impl Usb {
     }
 }
 
+impl Usb {
+    pub fn queue_midi(&mut self, _packets: &[[u8; 4]], _downs: u32) -> bool {
+        false
+    }
+    pub fn midi_packets(&self) -> &[[u8; 4]] {
+        &[]
+    }
+    pub fn midi_written(&mut self, _downs: u32, _sent: usize) {}
+    pub fn midi_dropped(&self) -> u32 {
+        0
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Transfer {
     pub token: u32,
