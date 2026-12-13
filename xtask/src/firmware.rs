@@ -510,7 +510,7 @@ pub fn forbidden_symbol<'a>(
     symbols: impl IntoIterator<Item = &'a str>,
     forbidden: &[&str],
 ) -> Option<&'a str> {
-    const NATIVE_USB: &[&str] = &[
+    const RETIRED: &[&str] = &[
         "tusb_",
         "tud_",
         "cdcd_",
@@ -523,9 +523,18 @@ pub fn forbidden_symbol<'a>(
         "hidd_xfer_cb",
         "knob_usb_",
         "dcd_",
+        "knob_card_",
+        "ff_diskio_",
+        "esp_vfs_fat_",
+        "f_mkfs",
+        "f_mount",
+        "esp_extconn_",
+        "esp_sip_write_mem",
+        "__wrap_esp_extconn_",
+        "__wrap_sd_pwr_ctrl_",
     ];
     symbols.into_iter().find(|symbol| {
-        forbidden.contains(symbol) || NATIVE_USB.iter().any(|prefix| symbol.starts_with(prefix))
+        forbidden.contains(symbol) || RETIRED.iter().any(|prefix| symbol.starts_with(prefix))
     })
 }
 
