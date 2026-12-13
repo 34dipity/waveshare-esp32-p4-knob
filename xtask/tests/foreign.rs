@@ -337,3 +337,37 @@ fn the_inventory_covers_every_adapter() -> std::io::Result<()> {
     assert!(checked.modules > 0 && checked.functions > 0);
     Ok(())
 }
+
+#[test]
+fn an_interrupt_must_register_the_declared_local_handler() {
+    let path = "firmware/src/ffi/usb.rs";
+    let usb = format!("{USB}\nextern \"C\" fn notify() {{}}\nextern \"C\" fn stop() {{}}\n");
+    let inventory =
+        format!("{RECORD}\ncallbacks = [\"notify\", \"stop\"]\ninterrupts = [\"notify\"]\n");
+    for (registration, extra) in [
+        ("let _ = Callbacks {on_alarm: Some(notify)};", false),
+        (
+            "unsafe {sys::esp_intr_alloc(0,0,Some(notify),context,handle)};",
+            true,
+        ),
+    ] {
+        let mut record = inventory.clone();
+        if extra {
+            record = record.replace(
+                "[\"knob_usb_start\"]",
+                "[\"knob_usb_start\", \"esp_intr_alloc\"]",
+            );
+        }
+        let fixture = |code: &str| format!("{usb}\nfn hook() {{ {code} }}");
+        assert!(check(&sources(&[(path, &fixture(registration))]), &record).is_ok());
+        for wrong in ["Some(stop)", "None", "Some(other::notify)"] {
+            let changed = fixture(&registration.replace("Some(notify)", wrong));
+            assert!(
+                check(&sources(&[(path, &changed)]), &record).is_err(),
+                "{wrong}"
+            );
+        }
+        let no_record = record.replace("interrupts = [\"notify\"]", "");
+        assert!(check(&sources(&[(path, &fixture(registration))]), &no_record).is_err());
+    }
+}
