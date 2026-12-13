@@ -1,12 +1,8 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list at the key row, and the boot key opens the edit page.
 press power
 press boot
-# Two taps on the key More open the function page and then the space page.
 tap 315 343
 tap 315 343
-# A tap on the key Right sends the chord for the space on the right.
 tap 315 123
 wait 100
