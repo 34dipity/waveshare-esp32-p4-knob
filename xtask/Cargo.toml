@@ -25,6 +25,7 @@ object = { version = "=0.41.0", default-features = false, features = [
   "read_core",
   "std",
 ] }
+ocomment-core = "=0.1.0"
 flate2 = "=1.1.11"
 png = "=0.18.1"
 sha2 = "=0.10.9"
