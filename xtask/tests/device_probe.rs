@@ -210,6 +210,25 @@ fn a_second_boot_cannot_hide_a_missing_or_excessive_task_size() {
 }
 
 #[test]
+fn each_started_program_reports_one_pair_of_task_sizes() {
+    let pair = "knob future bytes=2104 shared=1400";
+    let missing = without(pair);
+    assert!(device_verdict(&format!("{COMPLETE}{COMPLETE}"), FUTURE_BOUND).is_ok());
+    for log in [
+        format!("{COMPLETE}{missing}"),
+        format!("{missing}{COMPLETE}"),
+        format!("{COMPLETE}{pair}\n"),
+        format!("{pair}\n{COMPLETE}"),
+    ] {
+        assert_eq!(
+            device_verdict(&log, FUTURE_BOUND),
+            Err(DeviceFault::NoFuture),
+            "{log}"
+        );
+    }
+}
+
+#[test]
 fn too_few_status_statements_fail() {
     assert_eq!(
         device_verdict(
