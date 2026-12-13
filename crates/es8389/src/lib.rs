@@ -1,21 +1,12 @@
-//! The register steps that play a stream through an ES8389 codec.
-//!
-//! The codec follows the clocks of the stream and takes the master clock at 256 times the sample rate.
-//! The steps follow the publisher's driver, and the tests compare them with its recorded trace.
 #![no_std]
 
-/// One step of a sequence.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
-    /// Writes a value to a register.
     Write { register: u8, value: u8 },
-    /// Reads a register, replaces its bits inside the mask with those of the value, and writes the result.
     Update { register: u8, mask: u8, value: u8 },
-    /// Turns the amplifier on or off.
     Amplifier { on: bool },
 }
 
-/// The value that an update writes after it read a register.
 #[must_use]
 pub const fn updated(read: u8, mask: u8, value: u8) -> u8 {
     (read & !mask) | (value & mask)
@@ -33,9 +24,6 @@ const fn update(register: u8, mask: u8, value: u8) -> Step {
     }
 }
 
-/// The steps that open the codec with the amplifier off.
-///
-/// The sequence leaves both output levels at the register value 191 and ends with the analog supply of both paths on.
 pub const OPEN: [Step; 82] = [
     Step::Amplifier { on: false },
     write(0xF3, 0x00),
@@ -121,7 +109,6 @@ pub const OPEN: [Step; 82] = [
     write(0xF0, 0x12),
 ];
 
-/// The steps that select 16-bit samples in the Philips format and turn the analog supply on again.
 pub const FORMAT: [Step; 14] = [
     update(0x20, 0xE0, 0x60),
     update(0x40, 0xE0, 0x60),
@@ -139,10 +126,6 @@ pub const FORMAT: [Step; 14] = [
     write(0x25, 0x0A),
 ];
 
-/// The steps that turn the analog supply on, turn the amplifier on, and end the silence of the output path.
-///
-/// The publisher's driver states that the codec may drop its analog supply while the stream clocks stand still.
-/// The sequence turns that supply on again, so it runs after each such pause.
 pub const START: [Step; 11] = [
     write(0x4D, 0x00),
     update(0x69, 0x20, 0x20),
@@ -157,7 +140,6 @@ pub const START: [Step; 11] = [
     update(0x40, 0x03, 0x00),
 ];
 
-/// The steps that silence the output path, turn the amplifier off, and stop the path.
 pub const STOP: [Step; 4] = [
     update(0x40, 0x03, 0x03),
     Step::Amplifier { on: false },

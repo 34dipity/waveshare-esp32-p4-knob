@@ -3,18 +3,15 @@ use pcf85063::{
     oscillator_stopped, read, write,
 };
 
-/// The offset of Japan Standard Time, nine hours ahead.
 const JAPAN: i16 = 540;
 const DAY_SECONDS: u64 = 86_400;
 
-/// The registers of a reading after a write, with the control registers at their reset values.
 fn registers(written: &[u8; WRITE_BYTES]) -> [u8; READ_BYTES] {
     let mut registers = [0; READ_BYTES];
     registers[3..].copy_from_slice(&written[1..]);
     registers
 }
 
-/// The registers of 2026-11-16 12:34:56 in universal time with the offset of Japan.
 fn kept_registers() -> [u8; READ_BYTES] {
     let written = write(Kept {
         seconds: 1_794_832_496,

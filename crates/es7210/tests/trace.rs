@@ -3,9 +3,7 @@ use std::io;
 use vendor_trace::{CODEC_SECTIONS, Trace};
 
 const TRACE: &str = include_str!("../../../verification/vendor-trace/traces/es7210.trace");
-/// The two values that every register reads as in the harness, with the names of their sections.
 const STATES: [(&str, u8); 2] = [("clear", 0x00), ("set", 0xFF)];
-/// The sequences in the order of the life of the codec, which the harness runs in that order.
 const SEQUENCES: [(&str, &[Step]); 4] = [
     ("open", &OPEN),
     ("format", &FORMAT),
@@ -13,11 +11,8 @@ const SEQUENCES: [(&str, &[Step]); 4] = [
     ("stop", &STOP),
 ];
 
-/// The register that the open sequence keeps and the start sequence restores, which gates the clocks of the codec.
 const CLOCK_OFF: u8 = 0x01;
-/// The two registers that silence the first and the second pair of inputs.
 const SILENCE: [u8; 2] = [0x15, 0x14];
-/// The two bits of each silence register that silence both inputs of its pair.
 const SILENT: u8 = 0x03;
 
 fn section(name: &str) -> io::Result<Vec<&'static str>> {
@@ -26,9 +21,6 @@ fn section(name: &str) -> io::Result<Vec<&'static str>> {
     Ok(trace.section(name).map_err(io::Error::other)?.to_vec())
 }
 
-/// Writes the lines of a step as the harness writes them over registers that read as one value.
-///
-/// The harness uses address `0x40`, and a restore writes the value that the last keep read.
 fn write(lines: &mut Vec<String>, step: Step, read: u8, kept: &mut Option<u8>) -> io::Result<()> {
     match step {
         Step::Write { register, value } => {

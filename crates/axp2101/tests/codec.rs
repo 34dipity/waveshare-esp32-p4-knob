@@ -1,6 +1,5 @@
 use axp2101::{Charge, PowerFault, REGISTERS, Reading, read};
 
-/// Status 1 with a connected battery.
 const CONNECTED: u8 = 1 << 3;
 
 #[test]
