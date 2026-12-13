@@ -49,6 +49,7 @@ pub struct Inventory {
     pub core_harnesses: Vec<String>,
     pub mutation_files: Vec<String>,
     pub mutation_shards: u32,
+    pub mutation_batches: std::collections::BTreeMap<String, u32>,
     pub mutation_base: String,
     pub fuzz_targets: Vec<String>,
     pub miri_tests: Vec<String>,
@@ -111,7 +112,7 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         }
         Ok(names)
     };
-    Ok(Inventory {
+    let list = Inventory {
         nightly: text_of("nightly")?,
         kani: text_of("kani")?,
         cargo_mutants: text_of("cargo_mutants")?,
@@ -120,6 +121,22 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         fuzz_seed: count_of("fuzz_seed")?,
         core_harnesses: list_of("core_harnesses")?,
         mutation_files: list_of("mutation_files")?,
+        mutation_batches: match table.get("mutation_batches") {
+            None => std::collections::BTreeMap::new(),
+            Some(value) => value
+                .as_table()
+                .ok_or(InventoryFault::Value("mutation_batches"))?
+                .iter()
+                .map(|(name, value)| {
+                    let count = value
+                        .as_integer()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|n| *n > 0)
+                        .ok_or(InventoryFault::Value("mutation_batches"))?;
+                    Ok((name.clone(), count))
+                })
+                .collect::<Result<_, InventoryFault>>()?,
+        },
         mutation_shards: count_of("mutation_shards").and_then(|shards| {
             (shards > 0)
                 .then_some(shards)
@@ -132,7 +149,18 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         })?,
         fuzz_targets: list_of("fuzz_targets")?,
         miri_tests: list_of("miri_tests")?,
-    })
+    };
+    let packages = list.mutation_packages();
+    if !(packages.iter().copied().eq([CORE]) && !table.contains_key("mutation_batches"))
+        && (packages.is_empty()
+            || !packages
+                .iter()
+                .copied()
+                .eq(list.mutation_batches.keys().map(String::as_str)))
+    {
+        return Err(InventoryFault::Value("mutation_batches"));
+    }
+    Ok(list)
 }
 
 const COMMIT_HEX_DIGITS: usize = 40;
@@ -188,16 +216,19 @@ fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|&word| word.to_owned()).collect()
 }
 
-fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<String> {
-    let mut words = command(&[
-        "cargo",
-        "mutants",
-        "--package",
-        CORE,
-        "--no-shuffle",
-        "--gitignore",
-        "true",
-    ]);
+fn mutants(
+    inventory: &Inventory,
+    package: Option<&str>,
+    selection: &[&str],
+    output: &str,
+) -> Vec<String> {
+    let mut words = command(&["cargo", "mutants"]);
+    for name in inventory.mutation_packages() {
+        if package.is_none_or(|held| held == name) {
+            words.extend(command(&["--package", name]));
+        }
+    }
+    words.extend(command(&["--no-shuffle", "--gitignore", "true"]));
     words.extend(command(selection));
     words.extend(command(&[
         "--minimum-test-timeout",
@@ -206,7 +237,9 @@ fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<Strin
         output,
     ]));
     for file in &inventory.mutation_files {
-        words.extend(["--file".to_owned(), file.clone()]);
+        if package.is_none_or(|name| file.starts_with(&format!("crates/{name}/src/"))) {
+            words.extend(["--file".to_owned(), file.clone()]);
+        }
     }
     words
 }
@@ -240,8 +273,31 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
                 ])
             })
             .collect(),
+        Suite::Mutations if !inventory.mutation_batches.is_empty() => inventory
+            .mutation_batches
+            .iter()
+            .flat_map(|(package, count)| {
+                (0..*count).map(move |n| {
+                    let part = format!("{n}/{count}");
+                    mutants(
+                        inventory,
+                        Some(package),
+                        &[
+                            "--in-diff",
+                            MUTATION_DIFF,
+                            "--shard",
+                            &part,
+                            "--sharding",
+                            "round-robin",
+                        ],
+                        &format!("{MUTANTS_ROOT}/diff-{package}-{n}"),
+                    )
+                })
+            })
+            .collect(),
         Suite::Mutations => Vec::from([mutants(
             inventory,
+            None,
             &["--in-diff", MUTATION_DIFF],
             &format!("{MUTANTS_ROOT}/diff"),
         )]),
@@ -250,6 +306,7 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
                 let part = format!("{shard}/{}", inventory.mutation_shards);
                 mutants(
                     inventory,
+                    None,
                     &["--shard", &part, "--sharding", "round-robin"],
                     &format!("{MUTANTS_ROOT}/shard-{shard}"),
                 )
