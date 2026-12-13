@@ -651,3 +651,32 @@ fn the_inventory_covers_board_runtime_and_communication_code() {
         assert!(list.miri_tests.iter().any(|name| name == test), "{test}");
     }
 }
+
+#[test]
+fn every_transition_has_a_complete_diff_even_when_the_source_did_not_change() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    let (whole, delta) = list.mutation_scope();
+    for unit in [
+        "device-core/src/input/knob.rs",
+        "device-core/src/input/switch.rs",
+        "device-runtime/src/tasks.rs",
+        "device-runtime/src/serial.rs",
+        "p4knob-bsp/src/usb.rs",
+        "device-core/src/update.rs",
+        "host-link/src/frame.rs",
+        "device-sockets/src/broker.rs",
+    ] {
+        assert!(whole.contains(&format!("crates/{unit}").as_str()), "{unit}");
+    }
+    assert_eq!(whole.len() + delta.len(), list.mutation_files.len());
+    assert!(delta.contains(&"crates/p4knob-bsp/src/display.rs"));
+    let patch = xtask::assurance::whole_diff(
+        "crates/device-core/src/link.rs",
+        "pub mod link;\n\nfn change() {}\n",
+    );
+    assert_eq!(
+        patch,
+        "--- /dev/null\n+++ b/crates/device-core/src/link.rs\n@@ -0,0 +1,3 @@\n+pub mod link;\n+\n+fn change() {}\n"
+    );
+}

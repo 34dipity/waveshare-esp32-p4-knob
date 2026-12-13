@@ -468,3 +468,18 @@ pub fn proved(report: &str) -> bool {
         && verdicts.next() == Some("SUCCESSFUL")
         && verdicts.next().is_none()
 }
+
+impl Inventory {
+    #[must_use]
+    pub fn mutation_scope(&self) -> (Vec<&str>, Vec<&str>) {
+        (
+            Vec::new(),
+            self.mutation_files.iter().map(String::as_str).collect(),
+        )
+    }
+}
+
+#[must_use]
+pub fn whole_diff(_file: &str, _source: &str) -> String {
+    String::new()
+}
