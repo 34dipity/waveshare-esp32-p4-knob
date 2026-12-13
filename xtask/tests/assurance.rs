@@ -469,3 +469,24 @@ fn the_inventory_includes_reconnections_reject_queued_reports() {
             .any(|name| name == "reconnections_reject_queued_reports")
     );
 }
+
+#[test]
+fn the_inventory_includes_power_stays_on_until_the_last_close() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "p4knob-bsp::power_stays_on_until_the_last_close")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/p4knob-bsp/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "power_stays_on_until_the_last_close")
+    );
+}
