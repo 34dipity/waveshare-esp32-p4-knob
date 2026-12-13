@@ -260,7 +260,9 @@ fn a_failed_bluetooth_write_leaves_the_first_credit_and_sequence_available() -> 
         &mut host,
     )?;
     assert_eq!(worker.bluetooth(&[2], &mut buffer), Err(Fault::Bus(42)));
+    assert!(worker.bluetooth_ready());
     assert!(worker.bluetooth(&[3], &mut buffer)?);
+    assert!(!worker.bluetooth_ready());
     assert!(!worker.bluetooth(&[4], &mut buffer)?);
     drop(worker);
     assert_eq!(

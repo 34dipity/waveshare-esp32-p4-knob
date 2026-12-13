@@ -124,6 +124,9 @@ impl<B: Driver> Transport<B> {
         self.session.sent();
         Ok(true)
     }
+    pub fn bluetooth_ready(&self) -> bool {
+        true
+    }
     pub fn bluetooth(&mut self, packet: &[u8], out: &mut [u8]) -> Result<bool, Fault> {
         let mut staged = self.hci.clone();
         let Some(len) = staged.encode(packet, out)? else {
