@@ -321,3 +321,32 @@ fn an_unreadable_volume_leaves_the_slot() {
     assert_eq!(reader.check(|| slot.open()), ANSWER);
     assert_eq!(slot.mounts.get(), 2);
 }
+
+#[test]
+fn read_partition_boot_sectors_within_the_card() -> Result<(), Fault> {
+    let start = 0x1_0080;
+    let mut exact = Card::volume(16, start, 4094);
+    exact.sectors -= 7;
+    let count = exact.sectors - start;
+    Volume::mount(&mut exact)?;
+    assert_eq!(exact.reads, [0, start]);
+
+    for (kind, offset, length) in [
+        (0, start, count),
+        (6, 0, count),
+        (6, start, 0),
+        (6, exact.sectors, 1),
+        (6, exact.sectors + 1, 1),
+        (6, start, count + 1),
+    ] {
+        let mut disk = Card::volume(16, start, 4094);
+        disk.sectors = exact.sectors;
+        let sector = disk.sector(0);
+        sector[450] = kind;
+        sector[454..458].copy_from_slice(&offset.to_le_bytes());
+        sector[458..462].copy_from_slice(&length.to_le_bytes());
+        assert_eq!(Volume::mount(&mut disk).err(), Some(Fault::Unformatted));
+        assert_eq!(disk.reads, [0], "{kind} {offset} {length}");
+    }
+    Ok(())
+}
