@@ -618,3 +618,36 @@ fn runtime_mutants_run_the_whole_suite_with_optimized_rendering() {
         }
     }
 }
+
+#[test]
+fn the_inventory_covers_board_runtime_and_communication_code() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    for path in [
+        "device-core/src/input/knob.rs",
+        "device-core/src/link.rs",
+        "device-core/src/update.rs",
+        "device-runtime/src/tasks.rs",
+        "device-runtime/src/serial.rs",
+        "device-runtime/src/usb.rs",
+        "host-link/src/message.rs",
+        "device-sockets/src/sntp.rs",
+        "device-sockets/src/broker_wire.rs",
+        "p4knob-bsp/src/usb.rs",
+        "p4knob-bsp/src/sdio.rs",
+        "p4knob-bsp/src/card.rs",
+    ] {
+        assert!(
+            list.mutation_files.contains(&format!("crates/{path}")),
+            "{path}"
+        );
+    }
+    for test in [
+        "p4knob-bsp::guard",
+        "p4knob-bsp::usb",
+        "device-sockets::broker_wire",
+        "host-link::frame",
+    ] {
+        assert!(list.miri_tests.iter().any(|name| name == test), "{test}");
+    }
+}
