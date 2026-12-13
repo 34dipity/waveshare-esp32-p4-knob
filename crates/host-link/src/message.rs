@@ -673,7 +673,7 @@ fn mask(filled: Filled) -> u8 {
     filled
         .iter()
         .rev()
-        .fold(0, |mask, &full| (mask << 1) | u8::from(full))
+        .fold(0, |mask, &full| (mask << 1) + u8::from(full))
 }
 
 fn unmask(mask: u8) -> Option<Filled> {
