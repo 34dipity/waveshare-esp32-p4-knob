@@ -421,23 +421,42 @@ fn only_class_requests_to_the_serial_control_interface_read_line_coding() {
 fn pending_serial_input_belongs_to_the_program_that_sent_it() {
     use p4knob_bsp::usb::{Event as Change, Usb};
     for speed in [Speed::Full, Speed::High] {
-        for reconnect in [true, false] {
+        let line = |value| Event::Setup([0x21, 0x22, value, 0, 0, 0, 0, 0]);
+        let address = Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]);
+        let config = |value| Event::Setup([0, 9, value, 0, 0, 0, 0, 0]);
+        for (boundary, reconnect) in [
+            (&[line(0)][..], true),
+            (&[line(3)], false),
+            (&[Event::Suspend, Event::Resume], true),
+            (&[config(0), config(1)], true),
+            (&[Event::Reset(speed), address, config(1)], true),
+            (
+                &[
+                    Event::PowerRemoved,
+                    Event::PowerDetected,
+                    Event::Reset(speed),
+                    address,
+                    config(1),
+                ],
+                true,
+            ),
+        ] {
             let driver = TestDriver::new(Speed::High);
             let io = driver.io();
             let mut answers = Vec::new();
-            let line = |value| Event::Setup([0x21, 0x22, value, 0, 0, 0, 0, 0]);
             let host = Host {
                 driver,
                 events: [
                     Event::PowerDetected,
                     Event::Reset(speed),
-                    Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]),
-                    Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
-                    line(1),
-                    line(if reconnect { 0 } else { 3 }),
+                    address,
+                    config(1),
                     line(1),
                 ]
-                .into(),
+                .into_iter()
+                .chain(boundary.iter().copied())
+                .chain([line(1)])
+                .collect(),
                 answers: &mut answers,
             };
             let bus = std::cell::Cell::new(Usb::default());
@@ -467,7 +486,7 @@ fn pending_serial_input_belongs_to_the_program_that_sent_it() {
             assert_eq!(
                 bus.read().as_deref(),
                 Some(expected.as_slice()),
-                "{speed:?} reconnect={reconnect}"
+                "{speed:?} {boundary:?}"
             );
             composite.interfaces.service(&mut bus, true);
             assert!(bus.read().is_none());
