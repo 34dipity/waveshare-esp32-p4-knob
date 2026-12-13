@@ -42,8 +42,7 @@ impl Usb {
                 self.suspended = false;
             }
         }
-        self.active = None;
-        self.waiting.clear();
+        self.abandon();
         // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
@@ -109,7 +108,10 @@ impl Usb {
         }
     }
 
-    pub fn abandon(&mut self) {}
+    pub fn abandon(&mut self) {
+        self.active = None;
+        self.waiting.clear();
+    }
 
     pub fn complete(&mut self, token: u32, success: bool) {
         if self.active == Some(token) {
