@@ -121,10 +121,11 @@ const CALIBRATION: [u8; 144] = [5; 144];
 fn boot() -> Script {
     Script {
         wifi: VecDeque::from([
-            vec![0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0],
-            vec![
+            [0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0].to_vec(),
+            [
                 0, 1, 28, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 2, 1, 2, 3, 4, 5, 6, 0, 1, 0, 0, 0, 0, 0, 0,
-            ],
+            ]
+            .to_vec(),
         ]),
         credits: 3,
         ..Default::default()
@@ -134,18 +135,20 @@ fn boot() -> Script {
 #[test]
 fn the_worker_loads_the_image_and_serves_both_functions() -> Result<(), Fault> {
     let mut script = boot();
-    let data = vec![1, 0, 16, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 2, 3, 4];
+    let data = [1, 0, 16, 0, 0, 0, 0, 0, 2, 0, 0, 0, 1, 2, 3, 4].to_vec();
     script.wifi.push_back(
         [
             data.clone(),
-            vec![0, 24, 20, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 2, 0, 3, 0, 0, 0],
+            [0, 24, 20, 0, 0, 0, 0, 0, 3, 0, 0, 0, 1, 0, 2, 0, 3, 0, 0, 0].to_vec(),
         ]
         .concat(),
     );
     script
         .bluetooth
-        .push_back(vec![11, 0, 0, 0, 1, 0, 0, 0, 4, 5, 6]);
-    script.bluetooth.push_back(vec![9, 0, 0, 0, 2, 0, 0, 0, 9]);
+        .push_back([11, 0, 0, 0, 1, 0, 0, 0, 4, 5, 6].to_vec());
+    script
+        .bluetooth
+        .push_back([9, 0, 0, 0, 2, 0, 0, 0, 9].to_vec());
     let mut host = Host::default();
     let mut buffer = [0; 2048];
     let mut worker = Transport::start(
@@ -159,7 +162,7 @@ fn the_worker_loads_the_image_and_serves_both_functions() -> Result<(), Fault> {
     worker.poll(&mut buffer, &mut host, 1)?;
     assert_eq!(host.wifi, [data]);
     assert_eq!(host.coexist, [[1, 2, 3]]);
-    assert_eq!(host.bluetooth, [vec![4, 5, 6], vec![9]]);
+    assert_eq!(host.bluetooth, [[4, 5, 6].to_vec(), [9].to_vec()]);
     let command = sip::Wifi::Command {
         code: 10,
         data: &[5; 8],
@@ -180,7 +183,7 @@ fn the_worker_loads_the_image_and_serves_both_functions() -> Result<(), Fault> {
     );
     assert_eq!(
         script.sent[4],
-        (Bluetooth, vec![11, 0, 0, 0, 0, 0, 0, 0, 5, 4, 3, 0])
+        (Bluetooth, [11, 0, 0, 0, 0, 0, 0, 0, 5, 4, 3, 0].to_vec())
     );
     Ok(())
 }

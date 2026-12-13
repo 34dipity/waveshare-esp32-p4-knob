@@ -101,23 +101,28 @@ fn register_windows_have_room_for_the_value_and_address() -> Result<(), Fault> {
     use Function::Wifi;
     let mut trace = Trace::default();
     drop(Link::open(Slot(&mut trace))?);
-    let read = |index| Step::Write(Wifi, 0x84, vec![index, 0x80, 0, 0], false);
+    let read = |index| Step::Write(Wifi, 0x84, [index, 0x80, 0, 0].to_vec(), false);
     let value = || Step::Read(Wifi, 0x64, 4, false);
     assert_eq!(
         &trace.steps[9..],
         &[
             read(0x18),
             value(),
-            Step::Write(Wifi, 0x80, vec![0x61, 0, 0, 0, 0x18, 0xc0, 0, 0], false),
+            Step::Write(
+                Wifi,
+                0x80,
+                [0x61, 0, 0, 0, 0x18, 0xc0, 0, 0].to_vec(),
+                false
+            ),
             read(0x18),
             value(),
             read(0x39),
             value(),
-            Step::Write(Wifi, 0x80, vec![1, 0, 0, 1, 0x39, 0xc0, 0, 0], false),
+            Step::Write(Wifi, 0x80, [1, 0, 0, 1, 0x39, 0xc0, 0, 0].to_vec(), false),
             read(0x39),
             value(),
             Step::Read(Wifi, 0xdc, 4, false),
-            Step::Write(Wifi, 0xdc, vec![1, 0, 0, 2], false),
+            Step::Write(Wifi, 0xdc, [1, 0, 0, 2].to_vec(), false),
         ]
     );
     Ok(())
@@ -154,7 +159,7 @@ fn exhausted_dma_buffers_release_the_slot_before_retry() -> Result<(), Fault> {
 #[test]
 fn firmware_writes_spend_no_credits_and_packets_count_the_final_block() -> Result<(), Fault> {
     let mut trace = Trace {
-        registers: vec![(0x44, 0x1001_ffff)],
+        registers: [(0x44, 0x1001_ffff)].to_vec(),
         ..Default::default()
     };
     let mut link = Link::open(Slot(&mut trace))?;
@@ -172,7 +177,7 @@ fn firmware_writes_spend_no_credits_and_packets_count_the_final_block() -> Resul
             Step::Write(Wifi, 0x1f7f0, vec![7; 16], false),
             Step::Read(Wifi, 0x44, 4, false),
             Step::Write(Wifi, 0x1f5ff, vec![9; 512], true),
-            Step::Write(Wifi, 0x1f5ff, vec![9, 0, 0, 0], false),
+            Step::Write(Wifi, 0x1f5ff, [9, 0, 0, 0].to_vec(), false),
             Step::Read(Wifi, 0x44, 4, false),
             Step::Write(Bluetooth, 0, vec![1; 512], true),
             Step::Read(Wifi, 0x44, 4, false),
@@ -184,7 +189,7 @@ fn firmware_writes_spend_no_credits_and_packets_count_the_final_block() -> Resul
 #[test]
 fn a_short_buffer_or_failed_write_spends_no_credit() -> Result<(), Fault> {
     let mut trace = Trace {
-        registers: vec![(0x44, 0x0005_0000)],
+        registers: [(0x44, 0x0005_0000)].to_vec(),
         fail: Some((22, Fault::Bus(9))),
         ..Default::default()
     };
@@ -206,7 +211,7 @@ fn a_short_buffer_or_failed_write_spends_no_credit() -> Result<(), Fault> {
 #[test]
 fn interrupts_acknowledge_wifi_and_refresh_bluetooth_credit_separately() -> Result<(), Fault> {
     let mut trace = Trace {
-        registers: vec![(0x50, 0x0080_0030), (0x54, 0x0200_0001), (0x70, 3)],
+        registers: [(0x50, 0x0080_0030), (0x54, 0x0200_0001), (0x70, 3)].to_vec(),
         ..Default::default()
     };
     let mut link = Link::open(Slot(&mut trace))?;
@@ -225,14 +230,14 @@ fn interrupts_acknowledge_wifi_and_refresh_bluetooth_credit_separately() -> Resu
         &[
             Step::Read(Wifi, 0x50, 4, false),
             Step::Read(Wifi, 0x54, 4, false),
-            Step::Write(Wifi, 0xd4, vec![0x30, 0, 0x80, 0], false),
-            Step::Write(Wifi, 0xd8, vec![1, 0, 0, 0], false),
+            Step::Write(Wifi, 0xd4, [0x30, 0, 0x80, 0].to_vec(), false),
+            Step::Write(Wifi, 0xd8, [1, 0, 0, 0].to_vec(), false),
             Step::Read(Wifi, 0x70, 4, false),
         ]
     );
     for (status, expected) in [(0, false), (2, false), (1, true)] {
         let mut trace = Trace {
-            registers: vec![(0x50, 0), (0x54, 1), (0x70, status)],
+            registers: [(0x50, 0), (0x54, 1), (0x70, status)].to_vec(),
             ..Default::default()
         };
         assert_eq!(
@@ -251,7 +256,7 @@ fn interrupts_acknowledge_wifi_and_refresh_bluetooth_credit_separately() -> Resu
 fn radio_reads_use_independent_lengths_and_aligned_tails() -> Result<(), Fault> {
     use Function::{Bluetooth, Wifi};
     let mut trace = Trace {
-        registers: vec![(0x60, 0xaaa0_0201), (0x4c, 0x0b00_00ff)],
+        registers: [(0x60, 0xaaa0_0201), (0x4c, 0x0b00_00ff)].to_vec(),
         ..Default::default()
     };
     let mut link = Link::open(Slot(&mut trace))?;

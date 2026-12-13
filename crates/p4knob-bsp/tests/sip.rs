@@ -86,7 +86,7 @@ fn a_transfer_failure_stops_the_download() {
 use sip::{Event, Session};
 
 fn packet(kind: u8, code: u8, seq: u32, data: &[u8]) -> Vec<u8> {
-    let mut bytes = vec![kind, code];
+    let mut bytes = [kind, code].to_vec();
     bytes.extend(((12 + data.len()) as u16).to_le_bytes());
     bytes.extend([0; 4]);
     bytes.extend(seq.to_le_bytes());
