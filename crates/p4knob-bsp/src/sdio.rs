@@ -8,6 +8,7 @@ pub enum Function {
 pub enum Fault {
     Bus(i32),
     NoMemory,
+    Timeout,
     Size,
 }
 

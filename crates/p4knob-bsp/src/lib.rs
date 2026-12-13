@@ -5,6 +5,7 @@ pub mod bus;
 pub mod card;
 pub mod console;
 pub mod contact;
+pub mod coprocessor;
 pub mod display;
 pub mod fat;
 pub mod haptics;
