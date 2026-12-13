@@ -6,6 +6,7 @@ pub mod card;
 pub mod console;
 pub mod contact;
 pub mod display;
+pub mod fat;
 pub mod haptics;
 pub mod link;
 pub mod load;
