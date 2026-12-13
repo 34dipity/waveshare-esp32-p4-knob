@@ -48,7 +48,7 @@ fn the_announcement_of_every_chip_fits_the_buffer_that_the_board_lends() {
 fn each_runtime_test_bounds_pending_frames() -> io::Result<()> {
     use device_preview::board::FRAME_BYTES;
 
-    let limit = 128 * 1024 * 1024 / FRAME_BYTES;
+    let limit = 64 * 1024 * 1024 / FRAME_BYTES;
     bench!(_rig, plain, DESK);
     assert!((1..=limit).contains(&plain.frame_limit));
     bench!(_rig, prepared, DESK, |_| {});
