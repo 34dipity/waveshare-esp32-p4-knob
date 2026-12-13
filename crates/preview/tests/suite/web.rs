@@ -265,3 +265,38 @@ fn the_state_names_each_output_line_and_the_frame_serves_as_an_image() -> io::Re
     assert_eq!(image.body, png(&frame).map_err(io::Error::other)?);
     Ok(())
 }
+
+const WASM: &[u8] = b"\0asm\x01\0\0\0\0\x02\0\xff";
+const GLUE: &str = "generated module";
+
+#[test]
+fn the_page_loads_generated_bindings_and_binary_webassembly() -> io::Result<()> {
+    let mut server = bound()?;
+    let module = ask(&mut server, "GET", "/page_bg.wasm", &[], "")?;
+    assert_eq!(module.status(), "200");
+    assert_eq!(module.header("Content-Type"), Some("application/wasm"));
+    assert_eq!(module.body, WASM);
+    assert_eq!(ask(&mut server, "GET", "/page.js", &[], "")?.text(), GLUE);
+    assert!(
+        ask(&mut server, "GET", "/", &[], "")?
+            .text()
+            .contains(r#"<script type="module" src="/page.js"></script>"#)
+    );
+    assert_eq!(
+        ask(&mut server, "POST", "/page_bg.wasm", &[], "")?.status(),
+        "405"
+    );
+    assert_eq!(
+        ask_as(
+            &mut server,
+            "GET",
+            "/page_bg.wasm",
+            "Host: elsewhere",
+            &[],
+            ""
+        )?
+        .status(),
+        "403"
+    );
+    Ok(())
+}
