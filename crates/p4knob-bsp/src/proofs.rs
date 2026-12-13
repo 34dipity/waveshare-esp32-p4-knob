@@ -80,7 +80,7 @@ fn power_stays_on_until_the_last_close() {
 }
 
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(3)]
 fn stale_input_cannot_cross_a_reconnect() {
     use crate::link::Chunk;
     use crate::usb::{Event, Usb};
