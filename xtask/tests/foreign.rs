@@ -253,3 +253,43 @@ fn the_expectation_can_follow_a_license_and_must_explain_unsafe_code() {
         );
     }
 }
+
+#[test]
+fn the_boundary_tracks_calls_inside_macros_and_skips_text() {
+    let path = "firmware/src/ffi/usb.rs";
+    let split = USB.replace("sys::knob_usb_start()", "sys\n  :: knob_usb_start\n()");
+    let contents = format!(
+        "/* unsafe {{ sys::braced() }} */\n{split}\nconst TEXT: &str = r#\"sys::text()\"#;\n"
+    );
+    assert!(check(&sources(&[(path, &contents)]), RECORD).is_ok());
+    let extra = split.replace("sys\n", "sys::other\n(); sys\n");
+    assert_eq!(
+        check(&sources(&[(path, &extra)]), RECORD),
+        Err(ForeignFault::UnrecordedCall {
+            module: text(path),
+            function: text("other")
+        })
+    );
+}
+
+#[test]
+fn raw_calls_and_foreign_entry_points_stay_in_adapters() {
+    let path = "firmware/src/radio.rs";
+    for code in [
+        "fn start() {sys::bring_up();}",
+        "extern \"C\" fn callback() {}",
+        "fn start() { esp!(sys :: bring_up ()); }",
+        "unsafe extern \"C\" {fn start();}",
+    ] {
+        assert_eq!(
+            check(&sources(&[(path, code)]), RECORD),
+            Err(ForeignFault::Outside {
+                file: text(path),
+                line: 1
+            }),
+            "{code}"
+        );
+    }
+    let harmless = "/* unsafe fn start(){} */\nconst NOTES: &str = \"unsafe fn start\";";
+    assert!(check(&sources(&[(path, harmless)]), RECORD).is_ok());
+}
