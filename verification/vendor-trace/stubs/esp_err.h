@@ -7,7 +7,6 @@
 
 typedef int esp_err_t;
 
-/* The recorder writes results by name, so these values have to differ and nothing else. */
 #define ESP_OK 0
 #define ESP_FAIL (-1)
 #define ESP_ERR_NO_MEM 0x101

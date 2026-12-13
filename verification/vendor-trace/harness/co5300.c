@@ -6,13 +6,11 @@
 #include "esp_lcd_panel_io_interface.h"
 #include "recorder.h"
 
-/* The saved device definition gives the reset pin, its active level, the color order, and the pixel width. */
 #define RESET_PIN 29
 #define RESET_ACTIVE_HIGH 0
 #define BITS_PER_PIXEL 16
 #define PANEL_SIDE 466
 
-/* The driver reads three identity bytes and writes them to its log alone, so the answer is a placeholder. */
 static const uint8_t IDENTITY[3] = {0x00, 0x00, 0x00};
 
 static void stop(const char *reason)
@@ -45,10 +43,6 @@ static esp_lcd_panel_io_t channel = {
 
 static int link_placeholder;
 
-/*
- * The panels live until the program ends, as the device keeps its panel.
- * The release of the display link panel frees the stream twice, so the harness keeps both panels reachable for the leak check.
- */
 static esp_lcd_panel_handle_t kept_panels[2];
 static size_t kept_count;
 
@@ -124,7 +118,6 @@ int main(void)
     printf("display off\n");
     trace_result(serial->disp_on_off(serial, false));
 
-    /* The recorder's panel starts without a display switch, so this line shows whether the driver adds one. */
     trace_section("display switch of the driver on the display link");
     printf("display switch %s\n", panel->disp_on_off == NULL ? "absent" : "present");
 

@@ -43,7 +43,6 @@ typedef struct {
 
 typedef void (*gpio_isr_t)(void *argument);
 
-/* The recorder writes one line for each pin that these functions change. */
 esp_err_t gpio_config(const gpio_config_t *config);
 esp_err_t gpio_set_level(gpio_num_t pin, uint32_t level);
 esp_err_t gpio_reset_pin(gpio_num_t pin);

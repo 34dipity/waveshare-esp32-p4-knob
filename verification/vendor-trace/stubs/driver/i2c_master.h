@@ -16,7 +16,6 @@ typedef struct {
     size_t buffer_size;
 } i2c_master_transmit_multi_buffer_info_t;
 
-/* The recorder writes one line for each transfer on the bus. */
 esp_err_t i2c_master_bus_add_device(i2c_master_bus_handle_t bus, const i2c_device_config_t *config,
                                     i2c_master_dev_handle_t *device);
 esp_err_t i2c_master_bus_rm_device(i2c_master_dev_handle_t device);

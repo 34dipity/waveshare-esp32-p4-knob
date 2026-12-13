@@ -8,13 +8,11 @@
 #include "esp_lcd_touch_cst9217.h"
 #include "recorder.h"
 
-/* The saved device definition gives the two pins, the bus rate, the panel side, and both mirrored axes. */
 #define RESET_PIN 27
 #define INTERRUPT_PIN 26
 #define BUS_HERTZ 400000
 #define PANEL_SIDE 466
 
-/* The saved device definition gives the bus address in its 8-bit form and these channel settings. */
 #define DEFINITION_ADDRESS 0xB4
 #define DEFINITION_CONTROL_PHASE_BYTES 1
 #define DEFINITION_DC_BIT_OFFSET 0
@@ -30,10 +28,6 @@ struct i2c_master_bus_t {
     int unused;
 };
 
-/*
- * The driver writes these three answers to its log alone.
- * The second one holds the panel side twice, and the third one holds the chip number in its upper half.
- */
 static const uint8_t CHECK_CODE[4] = {0x00, 0x00, 0x00, 0x00};
 static const uint8_t RESOLUTION[4] = {0xD2, 0x01, 0xD2, 0x01};
 static const uint8_t PROJECT[4] = {0x00, 0x00, 0x17, 0x92};
@@ -81,7 +75,6 @@ static void release(uint8_t report[REPORT_BYTES])
     report[6] = ACKNOWLEDGE;
 }
 
-/* Writes what the driver stored and what the generic layer returns for it. */
 static void write_state(esp_lcd_touch_handle_t controller)
 {
     esp_lcd_touch_point_data_t returned[1];
@@ -101,7 +94,6 @@ static void write_state(esp_lcd_touch_handle_t controller)
     }
 }
 
-/* Reads one scripted report with the bus lines in the trace. */
 static void read_report(esp_lcd_touch_handle_t controller, const uint8_t report[REPORT_BYTES])
 {
     script_answer(report, REPORT_BYTES);
@@ -110,7 +102,6 @@ static void read_report(esp_lcd_touch_handle_t controller, const uint8_t report[
     write_state(controller);
 }
 
-/* Writes one line with the report bytes, the driver result, and the state, after a release clears the state. */
 static void decode(esp_lcd_touch_handle_t controller, const uint8_t report[REPORT_BYTES])
 {
     uint8_t cleared[REPORT_BYTES];
@@ -181,7 +172,6 @@ int main(void)
 
     trace_section("channel");
     esp_lcd_panel_io_i2c_config_t framing = ESP_LCD_TOUCH_IO_I2C_CST9217_CONFIG();
-    /* The publisher's build frames transfers from the saved device definition, which has to agree with the driver. */
     if (framing.dev_addr != DEFINITION_ADDRESS >> 1 || framing.control_phase_bytes != DEFINITION_CONTROL_PHASE_BYTES ||
         framing.dc_bit_offset != DEFINITION_DC_BIT_OFFSET || framing.lcd_cmd_bits != DEFINITION_COMMAND_BITS ||
         framing.lcd_param_bits != DEFINITION_PARAMETER_BITS ||
