@@ -180,8 +180,30 @@ struct Counters {
 }
 
 impl Counters {
-    fn changed(&self, prior: &Self, _view: View) -> bool {
-        self != prior
+    const START: Self = Self {
+        usb: UsbCounters::UNREAD,
+        link: LinkCounters::START,
+        audio: AudioCounters::START,
+        microphones: MicrophoneReading::START,
+        program: ProgramReading::UNREAD,
+        wifi: WifiReading::START,
+        broker: ClientPhase::Unset,
+        gauges: HostGauges::Unset,
+    };
+    fn changed(&self, prior: &Self, view: View) -> bool {
+        let View::Sheet(sheet) = view else {
+            return false;
+        };
+        match sheet {
+            Sheet::Usb => self.usb != prior.usb,
+            Sheet::Link => self.link != prior.link,
+            Sheet::Audio => self.audio != prior.audio,
+            Sheet::Microphones => self.microphones != prior.microphones,
+            Sheet::Program => self.program != prior.program,
+            Sheet::Wifi => self.wifi != prior.wifi || self.broker != prior.broker,
+            Sheet::Gauges => self.gauges != prior.gauges,
+            Sheet::Bus | Sheet::Card | Sheet::Profiles => false,
+        }
     }
 }
 
@@ -244,16 +266,7 @@ async fn app_task(
         battery: Battery::Unread,
         answers: BusAnswers::UNREAD,
     };
-    let mut counters = Counters {
-        usb: UsbCounters::UNREAD,
-        link: LinkCounters::START,
-        audio: AudioCounters::START,
-        microphones: MicrophoneReading::START,
-        program: ProgramReading::UNREAD,
-        wifi: WifiReading::START,
-        broker: ClientPhase::Unset,
-        gauges: HostGauges::Unset,
-    };
+    let mut counters = Counters::START;
     let mut next_count = Micros(0);
     let mut reads_before: Option<Counted> = None;
     let mut listening = false;
@@ -306,18 +319,7 @@ async fn app_task(
                             broker: system.broker.get(),
                             gauges: system.gauges.get(),
                         };
-                        let view = app.view();
-                        let shown = (read.usb != counters.usb && view == View::Sheet(Sheet::Usb))
-                            || (read.link != counters.link && view == View::Sheet(Sheet::Link))
-                            || (read.audio != counters.audio && view == View::Sheet(Sheet::Audio))
-                            || (read.microphones != counters.microphones
-                                && view == View::Sheet(Sheet::Microphones))
-                            || (read.program != counters.program
-                                && view == View::Sheet(Sheet::Program))
-                            || ((read.wifi != counters.wifi || read.broker != counters.broker)
-                                && view == View::Sheet(Sheet::Wifi))
-                            || (read.gauges != counters.gauges
-                                && view == View::Sheet(Sheet::Gauges));
+                        let shown = read.changed(&counters, app.view());
                         counters = read;
                         if shown {
                             system.scene.signal(scene(
@@ -643,16 +645,7 @@ mod tests {
 
     #[test]
     fn a_counter_refreshes_its_visible_sheet_once() -> Result<(), &'static str> {
-        let start = Counters {
-            usb: UsbCounters::UNREAD,
-            link: LinkCounters::START,
-            audio: AudioCounters::START,
-            microphones: MicrophoneReading::START,
-            program: ProgramReading::UNREAD,
-            wifi: WifiReading::START,
-            broker: ClientPhase::Unset,
-            gauges: HostGauges::Unset,
-        };
+        let start = Counters::START;
         let mut usb = start;
         usb.usb.ready = true;
         let mut link = start;
