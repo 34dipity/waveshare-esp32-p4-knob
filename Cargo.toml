@@ -9,6 +9,7 @@ members = [
   "crates/es7210",
   "crates/device-core",
   "crates/device-runtime",
+  "crates/device-sockets",
   "crates/device-ui",
   "crates/host-link",
   "crates/knobctl",

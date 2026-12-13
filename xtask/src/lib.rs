@@ -1,6 +1,5 @@
 pub mod assets;
 pub mod assurance;
-pub mod broker_wire;
 pub mod comments;
 pub mod decisions;
 pub mod emulator;

@@ -4,6 +4,7 @@ use device_core::{
 };
 use device_preview::board::{Bench, MqttStep, Rig, Turn};
 use device_runtime::ports::Delivery;
+use device_sockets::broker_wire::{self, Connect, Packet};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -14,10 +15,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-use xtask::{
-    broker_wire::{self, Connect, Packet},
-    http,
-};
+use xtask::http;
 
 const BROKER_IMAGE: &str =
     "eclipse-mosquitto@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4";

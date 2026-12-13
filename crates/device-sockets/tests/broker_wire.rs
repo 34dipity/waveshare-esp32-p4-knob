@@ -1,4 +1,4 @@
-use xtask::broker_wire::{
+use device_sockets::broker_wire::{
     Connect, DISCONNECT, PING, Packet, acknowledge, connect, next, publish, remaining_length,
     subscribe,
 };
