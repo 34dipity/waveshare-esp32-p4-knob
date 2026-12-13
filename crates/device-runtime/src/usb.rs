@@ -52,7 +52,7 @@ impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
 }
 
 struct Control<'d> {
-    event: &'d dyn Fn(Event),
+    event: &'d mut dyn FnMut(Event),
     name: Option<StringIndex>,
     coding: [u8; 7],
 }
@@ -156,7 +156,7 @@ pub struct Buffers<'d> {
 }
 
 impl<'d> Buffers<'d> {
-    pub fn new(event: &'d dyn Fn(Event)) -> Self {
+    pub fn new(event: &'d mut dyn FnMut(Event)) -> Self {
         Self {
             hid: hid::State::new(),
             midi: MidiClassState::new(),

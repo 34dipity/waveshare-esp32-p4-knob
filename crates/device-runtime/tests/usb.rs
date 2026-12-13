@@ -7,12 +7,12 @@ use embassy_usb::{
         EndpointError, Event, Speed, Unsupported,
     },
 };
-use std::{cell::RefCell, collections::VecDeque};
+use std::collections::VecDeque;
 
 struct Host<'a> {
     driver: TestDriver,
     events: VecDeque<Event>,
-    answers: &'a RefCell<Vec<Vec<u8>>>,
+    answers: &'a mut Vec<Vec<u8>>,
 }
 
 impl<'a> Driver<'a> for Host<'a> {
@@ -60,12 +60,12 @@ impl Bus for Host<'_> {
         Ok(buf.len())
     }
     async fn control_data_in(&mut self, data: &[u8], _: bool) -> Result<(), EndpointDisabledError> {
-        self.answers.borrow_mut().push(data.to_vec());
+        self.answers.push(data.to_vec());
         Ok(())
     }
     async fn control_accept(&mut self) {}
     async fn control_reject(&mut self) {
-        self.answers.borrow_mut().push(Vec::new());
+        self.answers.push(Vec::new());
     }
     async fn control_accept_set_address(&mut self, _: u8) {}
     async fn endpoint_set_enabled(&mut self, addr: EndpointAddress, enable: bool) {
@@ -89,22 +89,23 @@ fn get(kind: u8, index: u8) -> Event {
 }
 
 fn requests(speed: Speed, commands: &[Event]) -> Vec<Vec<u8>> {
-    let answers = RefCell::new(Vec::new());
+    let mut answers = Vec::new();
     let host = Host {
         driver: TestDriver::new(Speed::High),
         events: [Event::PowerDetected, Event::Reset(speed)]
             .into_iter()
             .chain(commands.iter().copied())
             .collect(),
-        answers: &answers,
+        answers: &mut answers,
     };
-    let mut buffers = Buffers::new(&|_| {});
+    let mut ignore = |_| {};
+    let mut buffers = Buffers::new(&mut ignore);
     block_on(build(host, &mut buffers).device.run_until_suspend());
-    answers.into_inner()
+    answers
 }
 
 fn string(text: &str) -> Vec<u8> {
-    let mut bytes = vec![2 + 2 * text.len() as u8, 3];
+    let mut bytes = Vec::from([2 + 2 * text.len() as u8, 3]);
     bytes.extend(text.encode_utf16().flat_map(u16::to_le_bytes));
     bytes
 }
@@ -224,9 +225,9 @@ fn the_host_can_read_both_configurations_and_the_report_descriptor() {
 #[test]
 fn serial_line_changes_reach_the_queue_even_between_two_polls() {
     use p4knob_bsp::usb::Event as Change;
-    let answers = RefCell::new(Vec::new());
-    let changes = RefCell::new(Vec::new());
-    let changed = |change| changes.borrow_mut().push(change);
+    let mut answers = Vec::new();
+    let mut changes = Vec::new();
+    let mut changed = |change| changes.push(change);
     let host = Host {
         driver: TestDriver::new(Speed::High),
         events: [
@@ -244,19 +245,16 @@ fn serial_line_changes_reach_the_queue_even_between_two_polls() {
             Event::Suspend,
         ]
         .into(),
-        answers: &answers,
+        answers: &mut answers,
     };
-    let mut buffers = Buffers::new(&changed);
+    let mut buffers = Buffers::new(&mut changed);
     block_on(build(host, &mut buffers).device.run_until_suspend());
     assert_eq!(
-        answers.into_inner(),
-        [
-            vec![0, 0xc2, 1, 0, 0, 0, 8],
-            vec![0x80, 0x25, 0, 0, 0, 0, 8]
-        ]
+        answers,
+        [[0, 0xc2, 1, 0, 0, 0, 8], [0x80, 0x25, 0, 0, 0, 0, 8]]
     );
     assert_eq!(
-        changes.into_inner(),
+        changes,
         [
             Change::Reset,
             Change::Configured,
@@ -271,15 +269,16 @@ fn serial_line_changes_reach_the_queue_even_between_two_polls() {
 
 #[test]
 fn the_class_writes_wait_for_a_separate_input_completion() {
-    let answers = RefCell::new(Vec::new());
+    let mut answers = Vec::new();
     let driver = TestDriver::new(Speed::High);
     let io = driver.io();
     let host = Host {
         driver,
         events: VecDeque::new(),
-        answers: &answers,
+        answers: &mut answers,
     };
-    let mut buffers = Buffers::new(&|_| {});
+    let mut ignore = |_| {};
+    let mut buffers = Buffers::new(&mut ignore);
     let mut device = build(host, &mut buffers);
     let mut bus = p4knob_bsp::usb::Usb::default();
     bus.event(p4knob_bsp::usb::Event::Configured);
@@ -294,8 +293,8 @@ fn the_class_writes_wait_for_a_separate_input_completion() {
     assert!(bus.queue_midi(&[[9, 0x99, 36, 100], [8, 0x89, 36, 64]], 1));
     let token = device.interfaces.service(&mut bus, true);
     assert_eq!(io.data(0x82), [b"pong"]);
-    assert_eq!(io.data(0x83), [vec![2, 1, 0]]);
-    assert_eq!(io.data(0x84), [vec![9, 0x99, 36, 100, 8, 0x89, 36, 64]]);
+    assert_eq!(io.data(0x83), [[2, 1, 0]]);
+    assert_eq!(io.data(0x84), [[9, 0x99, 36, 100, 8, 0x89, 36, 64]]);
     assert_eq!(bus.read().as_deref(), Some(&b"ping"[..]));
     assert!(token.is_some());
     assert_eq!(bus.counts().taken, 0);
@@ -309,15 +308,16 @@ fn the_class_writes_wait_for_a_separate_input_completion() {
 
 #[test]
 fn a_busy_input_endpoint_allows_the_serial_interface_to_run() {
-    let answers = RefCell::new(Vec::new());
+    let mut answers = Vec::new();
     let driver = TestDriver::new(Speed::High);
     let io = driver.io();
     let host = Host {
         driver,
         events: VecDeque::new(),
-        answers: &answers,
+        answers: &mut answers,
     };
-    let mut buffers = Buffers::new(&|_| {});
+    let mut ignore = |_| {};
+    let mut buffers = Buffers::new(&mut ignore);
     let mut device = build(host, &mut buffers);
     let mut bus = p4knob_bsp::usb::Usb::default();
     bus.event(p4knob_bsp::usb::Event::Configured);
