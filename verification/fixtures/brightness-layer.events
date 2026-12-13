@@ -1,11 +1,8 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The boot key opens the ring menu, three steps back highlight the brightness layer, and the boot key chooses it.
 press boot
 turn ccw 3
 press boot
-# The knob sends the display usages, and a resting finger selects the function keys.
 turn cw
 turn ccw
 touch 233 233

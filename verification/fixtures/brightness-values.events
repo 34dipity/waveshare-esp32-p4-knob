@@ -1,15 +1,10 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list, one step highlights the settings row, and the boot key opens the settings list.
 press power
 turn cw 1
 press boot
-# The settings list highlights the display row first, and the boot key opens the display list.
 press boot
-# The boot key opens the values of the brightness, which the display list highlights first.
 press boot
-# One step previews the next brightness, and the boot key keeps it.
 turn cw 1
 press boot
 wait 100

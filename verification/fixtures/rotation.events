@@ -1,15 +1,10 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list, one step highlights the settings row, and the boot key opens the settings list.
 press power
 turn cw 1
 press boot
-# The settings list highlights the display row first, and the boot key opens the display list.
 press boot
-# Three steps highlight the rotation row.
 turn cw 3
-# The boot key opens the rotations, one step highlights a quarter turn, and the boot key keeps it.
 press boot
 turn cw 1
 press boot

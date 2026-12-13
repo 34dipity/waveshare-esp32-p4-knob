@@ -1,8 +1,5 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# Two minutes without input cover the dim after 10 s and the dark panel after 60 s of the defaults.
 wait 120000
-# A step wakes the panel and does nothing else.
 turn cw 1
 wait 200
