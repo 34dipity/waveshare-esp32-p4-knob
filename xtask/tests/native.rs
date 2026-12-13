@@ -163,3 +163,69 @@ fn every_build_script_and_native_link_in_the_product_graph_needs_a_record() {
     metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = json!([{"kind":"dev"},{"kind":null}]);
     assert!(check_graph(&metadata).is_err());
 }
+
+fn metadata(platform: &str, firmware: bool) -> std::io::Result<Value> {
+    use std::{io, process::Command};
+    let mut cargo = Command::new(env!("CARGO"));
+    cargo
+        .current_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(".."))
+        .args([
+            "metadata",
+            "--format-version",
+            "1",
+            "--locked",
+            "--filter-platform",
+            platform,
+        ]);
+    if firmware {
+        cargo.args(["--manifest-path", "firmware/Cargo.toml"]);
+    }
+    let output = cargo.output()?;
+    if !output.status.success() {
+        return Err(io::Error::other(
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        ));
+    }
+    Ok(serde_json::from_slice(&output.stdout)?)
+}
+
+#[test]
+fn locked_products_use_reviewed_build_scripts_and_native_links() -> std::io::Result<()> {
+    for platform in [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+        "wasm32-unknown-unknown",
+        "riscv32imafc-esp-espidf",
+    ] {
+        let firmware = platform.ends_with("espidf");
+        let graph = metadata(platform, firmware)?;
+        let products: &[&str] = match platform {
+            "riscv32imafc-esp-espidf" => &["p4knob-firmware"],
+            "wasm32-unknown-unknown" => &["preview-page"],
+            _ => &["knobctl", "native-preview"],
+        };
+        packages::check(&graph, products)
+            .map_err(|error| std::io::Error::other(format!("{platform}: {error}")))?;
+    }
+    Ok(())
+}
+
+#[test]
+fn a_build_script_record_covers_one_version_and_link_name() {
+    let mut data = graph();
+    let check_driver = |data: &Value| packages::check(data, &["knobctl"]);
+    data["packages"][2] = json!({
+        "id":"leaf","name":"embassy-time-driver","version":"0.2.3","links":"embassy-time",
+        "source":"registry+https://github.com/rust-lang/crates.io-index","targets":[{"kind":["custom-build"]}]
+    });
+    assert!(check_driver(&data).is_ok());
+    data["packages"][2]["links"] = json!("different");
+    assert!(check_driver(&data).is_err());
+    data["packages"][2]["links"] = json!("embassy-time");
+    data["packages"][2]["version"] = json!("0.2.4");
+    assert!(check_driver(&data).is_err());
+    data["packages"][2]["version"] = json!("0.2.3");
+    data["packages"][2]["source"] = Value::Null;
+    assert!(check_driver(&data).is_err());
+}
