@@ -349,5 +349,26 @@ pub fn inside(suite: Suite, index: usize) -> Result<(), TaskError> {
         )));
     };
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    if suite == Suite::Proofs {
+        let result = Command::new(program)
+            .args(&arguments)
+            .output()
+            .map_err(|error| TaskError(format!("{program}: {error}")))?;
+        let report = String::from_utf8_lossy(&result.stdout);
+        if !result.status.success() || !assurance::proved(&report) {
+            return Err(TaskError(format!(
+                "proof {index} or its cover properties failed: {report}{}",
+                String::from_utf8_lossy(&result.stderr)
+            )));
+        }
+        println!(
+            "{}\n{}",
+            arguments.join(" "),
+            report
+                .rsplit_once("SUMMARY:")
+                .map_or(&*report, |(_, summary)| summary)
+        );
+        return Ok(());
+    }
     run(program, &arguments)
 }

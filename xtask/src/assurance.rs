@@ -445,5 +445,20 @@ impl Sources<'_> {
 
 #[must_use]
 pub fn proved(report: &str) -> bool {
-    report.contains("VERIFICATION:- SUCCESSFUL")
+    let mut verdicts = report
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix("VERIFICATION:- "));
+    let mut covers = report.lines().map(str::trim).filter_map(|line| {
+        line.strip_prefix("** ")?
+            .strip_suffix(" cover properties satisfied")
+    });
+    let Some((met, total)) = covers.next().and_then(|line| line.split_once(" of ")) else {
+        return false;
+    };
+    met == total
+        && met.parse::<u32>().is_ok_and(|n| n > 0)
+        && covers.next().is_none()
+        && verdicts.next() == Some("SUCCESSFUL")
+        && verdicts.next().is_none()
 }
