@@ -177,13 +177,26 @@ fn unsafe_lines(source: &str) -> Vec<usize> {
 }
 
 fn expects_unsafe_code(source: &str) -> bool {
-    source
-        .trim_start()
-        .strip_prefix("#![expect(")
-        .and_then(|rest| rest.split_once(")]"))
-        .is_some_and(|(attribute, _)| {
-            attribute.contains("unsafe_code") && attribute.contains("reason")
-        })
+    let Ok(file) = syn::parse_file(source) else {
+        return false;
+    };
+    file.attrs.into_iter().any(|attribute| {
+        if !attribute.path().is_ident("expect") {
+            return false;
+        }
+        let mut found = false;
+        let mut explained = false;
+        let parsed = attribute.parse_nested_meta(|item| {
+            if item.path.is_ident("unsafe_code") {
+                found = true;
+            } else if item.path.is_ident("reason") {
+                let reason: syn::LitStr = item.value()?.parse()?;
+                explained = !reason.value().trim().is_empty();
+            }
+            Ok(())
+        });
+        parsed.is_ok() && found && explained
+    })
 }
 
 fn calls(source: &str) -> Vec<&str> {
