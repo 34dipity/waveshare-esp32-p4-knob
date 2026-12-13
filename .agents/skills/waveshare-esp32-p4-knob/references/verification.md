@@ -1296,6 +1296,16 @@ The issue of the owed selection names a case that fails before the change, while
 
 Separate published requirements, executed software checks, and measurements from the delivered unit.
 Keep unrun, failed, inconclusive, and physically unverified checks distinct.
+
+### Rust transport migration
+
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) describe earlier firmware.
+The radio failed on two of 44 first starts across the two runs with a double reset.
+Repeat the startup and consecutive write tests on the board before closing either fault.
+Host checks and the emulator can't measure the physical bus.
+
+### Earlier device checks
+
 Before publication, the steps of the hosted check workflow ran in `ubuntu:24.04` containers from a fresh clone.
 Under amd64 emulation, two command tests saw a missing program as exit status 127, and both passed in a native arm64 container.
 The trace gate then failed on a leak of the panel harness, and it passed once the harness kept its panels.
