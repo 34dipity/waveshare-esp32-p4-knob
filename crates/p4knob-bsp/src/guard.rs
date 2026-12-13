@@ -46,10 +46,10 @@ impl Guard {
     pub fn hold(
         &mut self,
         sample: impl FnOnce() -> Option<Counter>,
-        start: impl FnOnce(Option<Counter>) -> bool,
+        start: impl FnOnce(Counter) -> bool,
     ) -> bool {
         self.until = None;
-        self.running = self.running || start(sample());
+        self.running = self.running || sample().is_some_and(start);
         self.running
     }
     pub fn release(&mut self, now: u64) -> bool {

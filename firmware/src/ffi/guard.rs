@@ -229,7 +229,7 @@ impl Guard {
         driver.schedule.hold(
             || Counter::new(cycles(), snapshot(), driver.per_us),
             |sample| {
-                if !access(|state| *state = sample) {
+                if !access(|state| *state = Some(sample)) {
                     return false;
                 }
                 // SAFETY: The driver holds an enabled idle timer with a fresh sample for the first interrupt.
