@@ -138,6 +138,26 @@ pub fn refused_script(script: &str) -> Vec<String> {
 }
 
 #[must_use]
-pub fn refused_code(_markup: &str) -> Vec<String> {
-    Vec::new()
+pub fn refused_code(markup: &str) -> Vec<String> {
+    const GENERATED: &str = r#"<script type="module" src="/page.js"></script>"#;
+    if !markup.contains(GENERATED) {
+        return vec!["missing generated module".to_owned()];
+    }
+    let rest = markup.replacen(GENERATED, "", 1).to_ascii_lowercase();
+    let mut refused = Vec::new();
+    for element in rest.split('<').skip(1) {
+        let tag = element.split_once('>').map_or(element, |(tag, _)| tag);
+        let event = tag
+            .split('=')
+            .take(tag.matches('=').count())
+            .filter_map(|part| {
+                part.rsplit(|c: char| c.is_whitespace() || c == '/')
+                    .find(|s| !s.is_empty())
+            })
+            .any(|name| name.starts_with("on"));
+        if tag.starts_with("script") || tag.contains("javascript:") || event {
+            refused.push(tag.to_owned());
+        }
+    }
+    refused
 }

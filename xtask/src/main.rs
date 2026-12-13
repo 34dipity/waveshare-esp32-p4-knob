@@ -68,7 +68,7 @@ const SIMULATOR_SCRATCH: &str = "target/sim arguments";
 const SIMULATOR_SCRIPT: &str = "link up\nwait 600\nturn cw\npress boot\nwait 100\n";
 const PAGE_SHEET: &str = "crates/preview/web/page.css";
 const PAGE_MARKUP: &str = "crates/preview/web/index.html";
-const PAGE_SCRIPT: &str = "crates/preview/web/page.js";
+const PAGE_ADAPTER: &str = "crates/preview-page/src";
 const TRACES: &str = "verification/vendor-trace";
 const TRACE_PROGRAMS: &str = "target/vendor-trace";
 const UNSAVED: &str = "target/unsaved-sources";
@@ -923,19 +923,25 @@ fn lint_rules() -> Result<(), TaskError> {
 
 fn page_style() -> Result<(), TaskError> {
     let read = |path: &str| fs::read_to_string(path).map_err(|error| at(Path::new(path), error));
-    let refused: Vec<String> = [
+    let markup = read(PAGE_MARKUP)?;
+    let mut refused: Vec<String> = [
         page_style::refused_sheet(&read(PAGE_SHEET)?),
-        page_style::refused_markup(&read(PAGE_MARKUP)?),
-        page_style::refused_script(&read(PAGE_SCRIPT)?),
+        page_style::refused_markup(&markup),
+        page_style::refused_code(&markup),
     ]
     .concat();
+    let mut files = Vec::new();
+    rust_sources(Path::new(PAGE_ADAPTER), &mut files)?;
+    for file in files {
+        refused.extend(page_style::refused_script(&read(text_path(&file)?)?));
+    }
     if !refused.is_empty() {
         return Err(TaskError(format!(
-            "the simulator page breaks its black and white rule: {}",
+            "the simulator page breaks its style or script rules: {}",
             refused.join("; ")
         )));
     }
-    println!("The simulator page keeps black and white in its sheet, its markup, and its script");
+    println!("The simulator page uses black and white with generated bindings");
     Ok(())
 }
 
