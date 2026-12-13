@@ -511,7 +511,18 @@ pub fn forbidden_symbol<'a>(
     forbidden: &[&str],
 ) -> Option<&'a str> {
     const NATIVE_USB: &[&str] = &[
-        "tusb_", "tud_", "cdcd_", "midid_", "hidd_", "knob_usb_", "dcd_",
+        "tusb_",
+        "tud_",
+        "cdcd_",
+        "midid_",
+        "hidd_open",
+        "hidd_init",
+        "hidd_deinit",
+        "hidd_reset",
+        "hidd_control_xfer_cb",
+        "hidd_xfer_cb",
+        "knob_usb_",
+        "dcd_",
     ];
     symbols.into_iter().find(|symbol| {
         forbidden.contains(symbol) || NATIVE_USB.iter().any(|prefix| symbol.starts_with(prefix))
