@@ -10,6 +10,7 @@ fn the_generated_module_starts_the_browser_adapter() -> io::Result<()> {
     assert!(page.script.contains("wasm.__wbindgen_start()"));
     assert!(page.script.trim_end().ends_with("await __wbg_init();"));
     state_requests(&page);
+    input_requests(&page);
     Ok(())
 }
 
@@ -29,4 +30,27 @@ fn state_requests(page: &device_preview::web::Page) {
     assert!(page.script.contains("fetch("));
     assert!(page.script.contains(".textContent"));
     assert!(page.script.contains("setTimeout("));
+}
+
+fn input_requests(page: &device_preview::web::Page) {
+    for value in [
+        "wheel",
+        "keydown",
+        "button[data-input]",
+        "aria-pressed",
+        "X-Knob-Input",
+        "/input",
+        "POST",
+        "currentColor",
+    ] {
+        assert!(
+            page.wasm
+                .windows(value.len())
+                .any(|bytes| bytes == value.as_bytes()),
+            "the Rust module needs {value}"
+        );
+    }
+    assert!(page.script.contains(".addEventListener("));
+    assert!(page.script.contains(".preventDefault("));
+    assert!(page.script.contains(".createElementNS("));
 }
