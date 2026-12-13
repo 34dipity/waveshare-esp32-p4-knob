@@ -1034,3 +1034,53 @@ fn the_assurance_command_names_each_suite_without_a_receipt_and_passes_receipts_
     );
     Ok(())
 }
+
+#[test]
+fn every_selected_package_contributes_its_sources_and_tests_to_the_digest() -> Checked {
+    let checkout = Checkout::new("peripheral-sources")?;
+    let mut inventory = inventory(INVENTORY).map_err(|fault| format!("{fault:?}"))?;
+    for package in [
+        "p4knob-bsp",
+        "device-runtime",
+        "device-sockets",
+        "host-link",
+    ] {
+        let root = format!("crates/{package}");
+        checkout.write(
+            &format!("{root}/Cargo.toml"),
+            &format!("[package]\nname = \"{package}\"\n"),
+        )?;
+        checkout.write(&format!("{root}/src/lib.rs"), "pub fn send() {}\n")?;
+        checkout.write(
+            &format!("{root}/tests/link.rs"),
+            "#[test]\nfn closes() {}\n",
+        )?;
+        checkout.write(
+            &format!("{root}/tests/suite/epoch.rs"),
+            "fn disconnect() {}\n",
+        )?;
+        inventory.mutation_files.push(format!("{root}/src/lib.rs"));
+        inventory.miri_tests.push(format!("{package}::link"));
+        inventory.core_harnesses.push(format!("{package}::proof"));
+        for suite in [
+            Suite::Proofs,
+            Suite::Mutations,
+            Suite::Campaign,
+            Suite::Miri,
+        ] {
+            let paths = covered(checkout.root(), suite, &inventory).map_err(text)?;
+            assert!(
+                paths.contains(&format!("{root}/src/lib.rs")),
+                "{package} {suite:?}"
+            );
+            assert_eq!(
+                paths.contains(&format!("{root}/tests/link.rs")),
+                suite != Suite::Proofs
+            );
+            if matches!(suite, Suite::Mutations | Suite::Campaign) {
+                assert!(paths.contains(&format!("{root}/tests/suite/epoch.rs")));
+            }
+        }
+    }
+    Ok(())
+}
