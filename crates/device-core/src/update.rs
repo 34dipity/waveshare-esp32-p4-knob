@@ -182,10 +182,17 @@ pub enum TransferFault {
     Short { length: u32, taken: u32 },
 }
 
+pub const SLOT_BYTES: u32 = 7 * 1024 * 1024;
+
 impl Transfer {
     pub const fn open(length: u32) -> Result<Self, TransferFault> {
         if length < PREFIX_BYTES as u32 {
             Err(TransferFault::Prefix { length })
+        } else if length > SLOT_BYTES {
+            Err(TransferFault::Long {
+                length: SLOT_BYTES,
+                end: length as u64,
+            })
         } else {
             Ok(Self { length, taken: 0 })
         }
