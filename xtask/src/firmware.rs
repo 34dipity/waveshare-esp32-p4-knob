@@ -461,3 +461,7 @@ pub fn check_radio_image(variant: Variant, program: &[u8]) -> Result<(), &'stati
     }
     Ok(())
 }
+
+pub fn motor_interrupt<'a>(_symbols: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    true
+}

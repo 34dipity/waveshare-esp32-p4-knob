@@ -622,3 +622,28 @@ fn each_device_image_uses_the_read_only_card_and_rust_radio_driver() {
         None
     );
 }
+
+#[test]
+fn the_motor_interrupt_runs_from_internal_instruction_memory() {
+    use xtask::firmware::motor_interrupt;
+    assert!(motor_interrupt([("p4knob_repair_clock", ".iram0.text")]));
+    for section in [".flash.text", ".dram0.data", ".iram0.data", ""] {
+        assert!(!motor_interrupt([("p4knob_repair_clock", section)]));
+    }
+    assert!(!motor_interrupt([(
+        "p4knob_repair_clock_extra",
+        ".iram0.text"
+    )]));
+    assert!(!motor_interrupt([]));
+}
+#[test]
+fn both_images_exclude_the_retired_guard() {
+    for name in [
+        "knob_guard_init",
+        "knob_guard_hold",
+        "knob_guard_release",
+        "knob_guard_repairs",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
+}
