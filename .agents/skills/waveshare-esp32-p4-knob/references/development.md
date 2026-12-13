@@ -372,8 +372,11 @@ The thread tries a failed start of the coprocessor again after 30 s and doubles 
 A failed worker releases its transfer buffers and its slot before another start.
 The caller joins the worker before the link leaves the starting state.
 A failed first start in a run that power or the reset line began restarts the program once, as `p4knob_bsp::radio::restart_after_failed_start` decides.
-A device failed about a third of its first starts with a time-out of the card bus.
-Neither a bus of 20 MHz nor a longer reset of the coprocessor changed that share.
+Before the double reset, the radio started on the first attempt in 63 of 100 trials.
+A 20 MHz bus and a longer reset pulse gave no clear improvement.
+With the double reset, earlier firmware started the radio on the first attempt in 42 of 44 trials.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) predate the Rust transport.
+The two startup failures and the watchdog reset during consecutive writes still need measurements on the board.
 A run that a restart or a fault began keeps the tries, so a coprocessor that never answers restarts the board once, as the emulator shows.
 The store keeps the record of the hosts in the entry `radio_hosts` of the namespace `knob`.
 The port states that the board holds the Bluetooth part once its thread started with the radio parts.
