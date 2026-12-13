@@ -8,6 +8,7 @@ fuzz_runs = 100000
 fuzz_seed = 104
 
 core_harnesses = [
+  "reconnections_reject_queued_reports",
   "one_closure_survives_clock_rollback_without_a_duplicate",
   "every_count_of_every_encoding_reads_back_clamped",
   "a_moved_minute_stays_in_the_day_and_adds_modulo_the_day",

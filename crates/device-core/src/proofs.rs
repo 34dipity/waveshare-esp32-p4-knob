@@ -152,3 +152,20 @@ fn one_closure_survives_clock_rollback_without_a_duplicate() {
     kani::cover!(counted && clockwise && before_rollback && timing.hold_us > 0);
     kani::cover!(counted && !clockwise && !before_rollback && timing.hold_us > 0);
 }
+
+#[kani::proof]
+#[kani::unwind(3)]
+fn reconnections_reject_queued_reports() {
+    use crate::link::{Generation, Transport, carrier};
+    let queued = Generation(kani::any());
+    let mut live = queued;
+    let target = carrier(kani::any(), kani::any());
+    assert!(live.route(queued, target) == target);
+    live.change();
+    assert!(live.route(queued, target).is_none());
+    live.change();
+    assert!(live.route(queued, target).is_none());
+    assert!(live.route(live, target) == target);
+    kani::cover!(queued.0 == u32::MAX && target == Some(Transport::Usb));
+    kani::cover!(queued.0 == u32::MAX - 1 && target == Some(Transport::Radio));
+}
