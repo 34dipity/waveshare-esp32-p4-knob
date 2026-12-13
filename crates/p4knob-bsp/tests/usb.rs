@@ -565,3 +565,28 @@ fn a_packet_is_read_only_when_every_chunk_has_room() {
         }
     }
 }
+
+#[test]
+fn only_an_open_unblocked_line_has_a_serial_epoch() {
+    for end in [Line(false), Suspend, Reset, Detached, Configured] {
+        let mut bus = connected();
+        assert_eq!(bus.serial_epoch(false), None);
+        bus.line(true);
+        let before = bus.departures();
+        assert_eq!(bus.serial_epoch(false), Some(before));
+        assert_eq!(bus.serial_epoch(true), None);
+        assert_eq!(bus.serial_epoch(false), Some(before));
+        bus.event(end);
+        assert_eq!(bus.serial_epoch(false), None);
+        assert_eq!(bus.serial_epoch(true), None);
+        if end == Suspend {
+            bus.event(Resume);
+        } else if !bus.ready() {
+            bus.event(Configured);
+        }
+        assert_eq!(bus.serial_epoch(false), None);
+        bus.line(true);
+        assert_eq!(bus.serial_epoch(false), Some(before + 1));
+        assert_eq!(bus.serial_epoch(true), None);
+    }
+}
