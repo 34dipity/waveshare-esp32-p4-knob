@@ -3,7 +3,6 @@ status = "in-progress"
 scope = "Checks the agent can execute and assess through interfaces available after device connection."
 prerequisite = "A reachable device interface with an implemented command and an observable result."
 recording = "Add actual commands, observations, firmware identity, and verdicts after a device session."
-# The records keep the serial number and the network addresses of the board out.
 
 [[observation]]
 date = "2026-11-30"
