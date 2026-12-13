@@ -200,3 +200,31 @@ fn an_unconfirmed_slot_release_blocks_another_start() -> Result<(), Claim<Action
     );
     Ok(())
 }
+
+#[test]
+fn a_new_claim_retries_the_last_failed_shutdown_before_starting() -> Result<(), Claim<Action>> {
+    use Action::*;
+    for (a, b) in [(Card, Radio), (Radio, Card)] {
+        let mut host = Controller::new(DriverLog {
+            fail: Some(Stop(false)),
+            ..DriverLog::default()
+        });
+        host.claim(a)?;
+        assert_eq!(host.release(a), Err(Claim::Failed(Stop(false))));
+        host.claim(b)?;
+        assert_eq!(
+            host.driver().log,
+            [
+                Start,
+                Open(a),
+                Close(a),
+                Stop(false),
+                Stop(false),
+                Start,
+                Open(b)
+            ]
+        );
+        host.release(b)?;
+    }
+    Ok(())
+}
