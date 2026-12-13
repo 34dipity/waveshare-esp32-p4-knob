@@ -584,3 +584,56 @@ async fn hid_task(
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::{
+        cell::Cell,
+        future::poll_fn,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    struct Clock {
+        now: Cell<Micros>,
+        next: Cell<Micros>,
+    }
+    impl Timebase for Clock {
+        fn now(&self) -> Micros {
+            self.now.get()
+        }
+        async fn wait_until(&self, at: Micros) {
+            self.next.set(at);
+            poll_fn(|_| {
+                if self.now.get() >= at {
+                    Poll::Ready(())
+                } else {
+                    Poll::Pending
+                }
+            })
+            .await
+        }
+    }
+
+    #[test]
+    fn a_late_tick_skips_missed_periods_and_schedules_from_now() {
+        let system = System::new();
+        let clock = Clock {
+            now: Cell::new(Micros(0)),
+            next: Cell::new(Micros(0)),
+        };
+        let step = u64::from(TICK_US);
+        let mut ticks = pin!(tick_task(&system, &clock));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(ticks.as_mut().poll(&mut context).is_pending());
+        assert_eq!(clock.next.get(), Micros(step));
+        for now in [step, 4 * step + 1, 5 * step + 1] {
+            clock.now.set(Micros(now));
+            assert!(ticks.as_mut().poll(&mut context).is_pending());
+            assert!(matches!(system.events.try_receive(),Ok(Event::Tick(at)) if at==Micros(now)));
+            assert!(system.events.try_receive().is_err());
+            assert_eq!(clock.next.get(), Micros(now + step));
+        }
+    }
+}
