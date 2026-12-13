@@ -41,7 +41,7 @@ pub struct Usb {
 impl Usb {
     pub fn event(&mut self, event: Event) {
         match event {
-            Event::Line(_) => return,
+            Event::Line(open) => return self.line(open),
             Event::Resume => {
                 self.suspended = false;
                 return;

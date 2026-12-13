@@ -7,6 +7,7 @@ use embassy_usb::{
         hid::{HidBootProtocol, HidSubclass, device as hid},
         midi::device::{MidiClass, MidiClassConfig, MidiClassState},
     },
+    control::{InResponse, OutResponse, Recipient, Request, RequestType},
     driver::{Driver, EndpointAllocError, EndpointConfig, Speed},
     types::StringIndex,
 };
@@ -49,12 +50,65 @@ impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
 struct Control<'d> {
     event: &'d dyn Fn(Event),
     name: Option<StringIndex>,
+    coding: [u8; 7],
 }
 
 impl Handler for Control<'_> {
     fn get_string(&mut self, index: StringIndex, _: u16) -> Option<&str> {
         (Some(index) == self.name).then_some("P4 knob host link")
     }
+
+    fn reset(&mut self) {
+        (self.event)(Event::Reset);
+    }
+
+    fn enabled(&mut self, enabled: bool) {
+        if !enabled {
+            (self.event)(Event::Detached);
+        }
+    }
+
+    fn configured(&mut self, configured: bool) {
+        (self.event)(if configured {
+            Event::Configured
+        } else {
+            Event::Detached
+        });
+    }
+
+    fn suspended(&mut self, suspended: bool) {
+        (self.event)(if suspended {
+            Event::Suspend
+        } else {
+            Event::Resume
+        });
+    }
+
+    fn control_in<'a>(&'a mut self, request: Request, _: &'a mut [u8]) -> Option<InResponse<'a>> {
+        if serial_request(&request) && request.request == 0x21 {
+            Some(InResponse::Accepted(&self.coding))
+        } else {
+            None
+        }
+    }
+
+    fn control_out(&mut self, request: Request, bytes: &[u8]) -> Option<OutResponse> {
+        if !serial_request(&request) {
+            return None;
+        }
+        match (request.request, bytes.len()) {
+            (0x20, 7) => self.coding.copy_from_slice(bytes),
+            (0x22, 0) => (self.event)(Event::Line(request.value & 1 != 0)),
+            _ => return Some(OutResponse::Rejected),
+        }
+        Some(OutResponse::Accepted)
+    }
+}
+
+fn serial_request(request: &Request) -> bool {
+    request.request_type == RequestType::Class
+        && request.recipient == Recipient::Interface
+        && request.index == 0
 }
 
 struct Serial<'d, D: Driver<'d>> {
@@ -102,7 +156,11 @@ impl<'d> Buffers<'d> {
         Self {
             hid: hid::State::new(),
             midi: MidiClassState::new(),
-            lines: Control { event, name: None },
+            lines: Control {
+                event,
+                name: None,
+                coding: [0, 0xc2, 1, 0, 0, 0, 8],
+            },
             configuration: [0; 512],
             bos: [0; 64],
             control: [0; 256],
