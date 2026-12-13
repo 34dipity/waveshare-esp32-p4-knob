@@ -5,8 +5,8 @@ commit = "7671170de4f5fe04ae9c9a9273f6b6119eb7fb0b"
 origin_commit = "4a6d93f6be91e68366360f49df11dd0d0eb81451"
 retrieved = "2026-11-16"
 license = "Apache-2.0"
-modified_files = ["src/ext_boot.c", "src/ext_sdio_adapter.c"]
-change = "The publisher's copy carries the station join patch for framework release 6. This tree returns the error of a failed bus host, slot, or slave start in place of stopping the program, and it hands the slot of the link and regulator channel 4 back after a failed start, so that a later start can take them again. The release stops the slot of the link alone, because the card slot shares the bus host. A failed bus start also releases the host that it allocated, so a later start runs the whole start again in place of meeting a stale host. The register window write allocates the 8 bytes that it sends in place of 4, and each failed step of the slave link start frees both of its buffers. The start resets the slave twice with a stay of 1 s in download mode between the resets, because a transfer after one reset of a slave that ran the radio firmware stalled in about a third of the starts."
+modified_files = []
+change = "The tree keeps the publisher's files, including the station join patch for framework release 6."
 
 [[file]]
 path = "CMakeLists.txt"
