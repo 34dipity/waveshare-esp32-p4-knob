@@ -10,6 +10,7 @@ use embassy_usb::{
     driver::{Driver, EndpointAllocError, EndpointConfig, Speed},
     types::StringIndex,
 };
+use p4knob_bsp::usb::Event;
 
 // The two bulk OUT addresses match their IN peers even on drivers that allocate each direction separately.
 pub struct Wiring<D>(D);
@@ -45,12 +46,12 @@ impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
     }
 }
 
-#[derive(Default)]
-struct Control {
+struct Control<'d> {
+    event: &'d dyn Fn(Event),
     name: Option<StringIndex>,
 }
 
-impl Handler for Control {
+impl Handler for Control<'_> {
     fn get_string(&mut self, index: StringIndex, _: u16) -> Option<&str> {
         (Some(index) == self.name).then_some("P4 knob host link")
     }
@@ -64,7 +65,7 @@ struct Serial<'d, D: Driver<'d>> {
 
 fn serial<'d, D: Driver<'d>>(
     builder: &mut Builder<'d, D>,
-    control: &'d mut Control,
+    control: &'d mut Control<'d>,
 ) -> Serial<'d, D> {
     let name = builder.string();
     control.name = Some(name);
@@ -90,18 +91,18 @@ fn serial<'d, D: Driver<'d>>(
 pub struct Buffers<'d> {
     hid: hid::State<'d>,
     midi: MidiClassState<'d>,
-    lines: Control,
+    lines: Control<'d>,
     configuration: [u8; 512],
     bos: [u8; 64],
     control: [u8; 256],
 }
 
-impl Default for Buffers<'_> {
-    fn default() -> Self {
+impl<'d> Buffers<'d> {
+    pub fn new(event: &'d dyn Fn(Event)) -> Self {
         Self {
             hid: hid::State::new(),
             midi: MidiClassState::new(),
-            lines: Control::default(),
+            lines: Control { event, name: None },
             configuration: [0; 512],
             bos: [0; 64],
             control: [0; 256],

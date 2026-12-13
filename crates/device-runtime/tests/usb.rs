@@ -54,6 +54,9 @@ impl Bus for Host<'_> {
         64
     }
     async fn control_data_out(&mut self, buf: &mut [u8]) -> Result<usize, EndpointError> {
+        if buf.len() == 7 {
+            buf.copy_from_slice(&[0x80, 0x25, 0, 0, 0, 0, 8]);
+        }
         Ok(buf.len())
     }
     async fn control_data_in(&mut self, data: &[u8], _: bool) -> Result<(), EndpointDisabledError> {
@@ -95,7 +98,7 @@ fn requests(speed: Speed, commands: &[Event]) -> Vec<Vec<u8>> {
             .collect(),
         answers: &answers,
     };
-    let mut buffers = Buffers::default();
+    let mut buffers = Buffers::new(&|_| {});
     block_on(build(host, &mut buffers).device.run_until_suspend());
     answers.into_inner()
 }
@@ -216,4 +219,52 @@ fn the_host_can_read_both_configurations_and_the_report_descriptor() {
         assert_eq!(data[5], string("P4 knob controller"));
         assert_eq!(data[6], device_core::hid::REPORT_DESCRIPTOR);
     }
+}
+
+#[test]
+fn serial_line_changes_reach_the_queue_even_between_two_polls() {
+    use p4knob_bsp::usb::Event as Change;
+    let answers = RefCell::new(Vec::new());
+    let changes = RefCell::new(Vec::new());
+    let changed = |change| changes.borrow_mut().push(change);
+    let host = Host {
+        driver: TestDriver::new(Speed::High),
+        events: [
+            Event::PowerDetected,
+            Event::Reset(Speed::High),
+            Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]),
+            Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
+            Event::Setup([0xa1, 0x21, 0, 0, 0, 0, 7, 0]),
+            Event::Setup([0x21, 0x20, 0, 0, 0, 0, 7, 0]),
+            Event::Setup([0xa1, 0x21, 0, 0, 0, 0, 7, 0]),
+            Event::Setup([0x21, 0x22, 3, 0, 0, 0, 0, 0]),
+            Event::Setup([0x21, 0x22, 2, 0, 0, 0, 0, 0]),
+            Event::Setup([0x21, 0x22, 1, 0, 0, 0, 0, 0]),
+            Event::Setup([0, 9, 0, 0, 0, 0, 0, 0]),
+            Event::Suspend,
+        ]
+        .into(),
+        answers: &answers,
+    };
+    let mut buffers = Buffers::new(&changed);
+    block_on(build(host, &mut buffers).device.run_until_suspend());
+    assert_eq!(
+        answers.into_inner(),
+        [
+            vec![0, 0xc2, 1, 0, 0, 0, 8],
+            vec![0x80, 0x25, 0, 0, 0, 0, 8]
+        ]
+    );
+    assert_eq!(
+        changes.into_inner(),
+        [
+            Change::Reset,
+            Change::Configured,
+            Change::Line(true),
+            Change::Line(false),
+            Change::Line(true),
+            Change::Detached,
+            Change::Suspend
+        ]
+    );
 }

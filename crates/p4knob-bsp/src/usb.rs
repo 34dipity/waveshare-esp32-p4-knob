@@ -11,8 +11,9 @@ pub struct Counts {
     pub failed: u32,
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Event {
+    Line(bool),
     Configured,
     Detached,
     Reset,
@@ -40,6 +41,7 @@ pub struct Usb {
 impl Usb {
     pub fn event(&mut self, event: Event) {
         match event {
+            Event::Line(_) => return,
             Event::Resume => {
                 self.suspended = false;
                 return;
