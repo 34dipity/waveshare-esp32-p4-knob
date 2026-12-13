@@ -224,3 +224,19 @@ impl Outbox {
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen(start)]
 pub fn start() {}
+
+pub struct Update {
+    pub lines: Vec<String>,
+    pub frame: Option<String>,
+}
+
+#[derive(Default)]
+pub struct Feed;
+impl Feed {
+    pub fn address(&self) -> String {
+        "/state?from=0".into()
+    }
+    pub fn read(&mut self, _text: &str) -> Option<Update> {
+        None
+    }
+}

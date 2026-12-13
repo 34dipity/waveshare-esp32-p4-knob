@@ -154,3 +154,34 @@ fn a_lift_and_a_second_contact_wait_for_the_first_reply() {
     assert_eq!(lines.finish(), None);
     assert_eq!(lines.submit("lift".into()).as_deref(), Some("lift"));
 }
+
+#[test]
+fn a_page_reads_the_latest_lines_and_refreshes_only_a_changed_frame() -> Result<(), &'static str> {
+    use preview_page::Feed;
+    let mut feed = Feed::default();
+    assert_eq!(feed.address(), "/state?from=0");
+    assert!(feed.read("{}").is_none());
+    let update = feed
+        .read(r#"{"next":9,"frame":8,"lines":["<span>","two\nlines"]}"#)
+        .ok_or("expected a state")?;
+    assert_eq!(update.lines, ["<span>", "two\nlines"]);
+    assert_eq!(update.frame.as_deref(), Some("/frame.png?frame=8"));
+    assert_eq!(feed.address(), "/state?from=9");
+    assert!(feed.read(r#"{"next":10,"lines":[]}"#).is_none());
+    assert_eq!(feed.address(), "/state?from=9");
+    assert!(
+        feed.read(r#"{"next":11,"frame":8,"lines":["a","b"]}"#)
+            .is_some_and(|u| u.frame.is_none())
+    );
+    let history = (0..400)
+        .map(|n| format!("\"{n}\""))
+        .collect::<Vec<_>>()
+        .join(",");
+    let state = format!(r#"{{"next":411,"frame":9,"lines":[{history}]}}"#);
+    let lines = feed.read(&state).map(|u| u.lines).unwrap_or_default();
+    assert_eq!(lines.len(), 300);
+    assert_eq!(lines[0], "100");
+    assert_eq!(lines[299], "399");
+    assert_eq!(feed.address(), "/state?from=411");
+    Ok(())
+}
