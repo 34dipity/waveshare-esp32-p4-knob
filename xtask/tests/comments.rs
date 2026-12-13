@@ -70,3 +70,48 @@ fn preserve_required_notices_safety_arguments_and_literal_data() {
         assert_eq!(violation(name, source), None, "{name}: {source}");
     }
 }
+
+#[test]
+fn project_sources_contain_only_required_comments() -> std::io::Result<()> {
+    use std::{fs, io, path::Path, process::Command};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let paths = Command::new("git")
+        .args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ])
+        .current_dir(&root)
+        .output()?;
+    if !paths.status.success() {
+        return Err(io::Error::other(String::from_utf8_lossy(&paths.stderr)));
+    }
+    let mut checked = 0;
+    let mut problems = Vec::new();
+    for name in std::str::from_utf8(&paths.stdout)
+        .map_err(io::Error::other)?
+        .split_terminator('\0')
+    {
+        if xtask::comments::language(name).is_none() {
+            continue;
+        }
+        let path = root.join(name);
+        if !path.exists() {
+            continue;
+        }
+        if let Some(line) = violation(name, &fs::read_to_string(path)?) {
+            problems.push(format!("{name}:{line}"));
+        }
+        checked += 1;
+    }
+    assert!(checked > 0);
+    assert!(
+        problems.is_empty(),
+        "Optional comment or invalid source in {} files\n{}",
+        problems.len(),
+        problems.join("\n")
+    );
+    Ok(())
+}
