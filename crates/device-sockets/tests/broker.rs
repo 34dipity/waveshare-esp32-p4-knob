@@ -48,7 +48,7 @@ fn connect_subscribe_and_acknowledge_with_a_single_byte_per_read() -> io::Result
     socket.incoming.extend([0x20, 2, 0, 0, 0x90, 3, 0, 1, 0]);
     socket
         .incoming
-        .extend(broker_wire::publish("other", b"online", Some(12), false));
+        .extend(broker_wire::publish("other", b"offline", Some(12), false));
     socket
         .incoming
         .extend(broker_wire::publish("status", b"unknown", None, false));
@@ -262,6 +262,12 @@ fn diagnostics_parse_plain_broker_urls_without_downgrading_secure_ones() -> io::
     use device_sockets::broker::diagnostic;
     for (url, user, password, port) in [
         ("mqtt://desk", None, None, 1883),
+        (
+            "mqtt://a%2Bz:ex%61mple@desk",
+            Some("a+z"),
+            Some("example"),
+            1883,
+        ),
         ("mqtt://me@desk:1890/", Some("me"), None, 1890),
         (
             "mqtt://me:example%40a@desk:1884",
@@ -413,5 +419,52 @@ fn a_complete_publication_can_fill_the_last_available_byte() -> io::Result<()> {
             Some(io::ErrorKind::InvalidInput)
         );
     }
+    Ok(())
+}
+
+#[test]
+fn publications_and_ping_replies_require_the_matching_state() -> io::Result<()> {
+    for input in [
+        broker_wire::publish("status", b"online", Some(2), false),
+        vec![0xd0, 0],
+    ] {
+        let length = input.len();
+        let mut socket = Socket {
+            incoming: input.into(),
+            sent: Vec::new(),
+        };
+        let mut session = Session::open(&mut socket, &CONFIG, "status", NOW)?;
+        for _ in 1..length {
+            assert_eq!(session.poll(NOW)?, None);
+        }
+        assert_eq!(
+            session.poll(NOW).err().map(|e| e.kind()),
+            Some(io::ErrorKind::InvalidData)
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn a_connection_reset_reaches_the_worker() -> io::Result<()> {
+    struct Reset;
+    impl Read for Reset {
+        fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+            Err(io::ErrorKind::ConnectionReset.into())
+        }
+    }
+    impl Write for Reset {
+        fn write(&mut self, packet: &[u8]) -> io::Result<usize> {
+            Ok(packet.len())
+        }
+        fn flush(&mut self) -> io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut session = Session::open(Reset, &CONFIG, "status", NOW)?;
+    assert_eq!(
+        session.poll(NOW).err().map(|e| e.kind()),
+        Some(io::ErrorKind::ConnectionReset)
+    );
     Ok(())
 }
