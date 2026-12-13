@@ -1,4 +1,8 @@
-use std::time::Duration;
+use std::{
+    io,
+    net::{SocketAddr, ToSocketAddrs, UdpSocket},
+    time::Duration,
+};
 
 const EPOCH: u64 = 2_208_988_800;
 pub struct Query([u8; 48]);
@@ -38,10 +42,65 @@ impl Query {
     }
 }
 
+fn remaining(deadline: Duration, now: Duration) -> io::Result<Duration> {
+    deadline
+        .checked_sub(now)
+        .filter(|time| !time.is_zero())
+        .ok_or(io::ErrorKind::TimedOut.into())
+}
+
+fn exchange(
+    remote: SocketAddr,
+    deadline: Duration,
+    now: &impl Fn() -> Duration,
+) -> io::Result<Duration> {
+    let socket = UdpSocket::bind(if remote.is_ipv4() {
+        "0.0.0.0:0"
+    } else {
+        "[::]:0"
+    })?;
+    socket.connect(remote)?;
+    let start = now();
+    let token = (start.as_nanos() as u64)
+        .wrapping_add(u64::from(socket.local_addr()?.port()))
+        .max(1);
+    let query = Query::new(token).ok_or(io::ErrorKind::InvalidInput)?;
+    socket.set_write_timeout(Some(remaining(deadline, start)?))?;
+    if socket.send(query.bytes())? != query.bytes().len() {
+        return Err(io::ErrorKind::WriteZero.into());
+    }
+    let mut data = [0; 512];
+    for _ in 0..16 {
+        socket.set_read_timeout(Some(remaining(deadline, now())?))?;
+        let n = socket.recv(&mut data)?;
+        if let Some(time) = query.answer(&data[..n]) {
+            remaining(deadline, now())?;
+            return Ok(time);
+        }
+    }
+    Err(io::ErrorKind::InvalidData.into())
+}
+
 pub fn synchronize(
-    _: &[(&str, u16)],
-    _: Duration,
-    _: impl Fn() -> Duration,
-) -> std::io::Result<Duration> {
-    Err(std::io::ErrorKind::Unsupported.into())
+    servers: &[(&str, u16)],
+    budget: Duration,
+    now: impl Fn() -> Duration,
+) -> io::Result<Duration> {
+    let deadline = now().saturating_add(budget);
+    for (host, port) in servers.iter().copied() {
+        remaining(deadline, now())?;
+        if port == 0 {
+            continue;
+        }
+        let Ok(addresses) = (host, port).to_socket_addrs() else {
+            continue;
+        };
+        for remote in addresses.take(2) {
+            let until = deadline.min(now().saturating_add(Duration::from_secs(3)));
+            if let Ok(time) = exchange(remote, until, &now) {
+                return Ok(time);
+            }
+        }
+    }
+    Err(io::ErrorKind::TimedOut.into())
 }
