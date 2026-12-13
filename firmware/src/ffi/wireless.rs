@@ -230,7 +230,14 @@ unsafe extern "C" fn register(callbacks: *const sys::esp_bluedroid_hci_driver_ca
     sys::ESP_OK
 }
 
-pub(super) fn attach() -> Result<(), EspError> {
+static MAC: OnceLock<[u8; 6]> = OnceLock::new();
+
+#[unsafe(no_mangle)]
+extern "C" fn esp_extconn_get_mac() -> *mut u8 {
+    MAC.get().unwrap_or(&[0; 6]).as_ptr().cast_mut()
+}
+
+pub(super) fn attach(address: [u8; 6]) -> Result<(), EspError> {
     let ops = sys::esp_bluedroid_hci_driver_operations_t {
         send: Some(send),
         check_send_available: Some(available),
@@ -244,6 +251,7 @@ pub(super) fn attach() -> Result<(), EspError> {
     unsafe { sys::sip_register_tx_data_cb(Some(data)) };
     // SAFETY: The callback has no context and always reports both enabled functions.
     unsafe { sys::sip_register_get_coex_status_cb(Some(coexist)) };
+    let _address = MAC.get_or_init(|| address);
     Ok(())
 }
 

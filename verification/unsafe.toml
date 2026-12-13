@@ -70,8 +70,7 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/extconn.rs"
-callbacks = ["esp_extconn_get_mac"]
-reason = "The radio worker drives reset and supplies the device address to the Wi-Fi stack."
+reason = "The radio worker drives reset."
 functions = ["gpio_config", "gpio_set_level"]
 
 [[module]]
@@ -126,7 +125,15 @@ functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]
 
 [[module]]
 path = "firmware/src/ffi/wireless.rs"
-callbacks = ["available", "coexist", "command", "data", "register", "send"]
+callbacks = [
+  "available",
+  "coexist",
+  "command",
+  "data",
+  "esp_extconn_get_mac",
+  "register",
+  "send",
+]
 reason = "The Wi-Fi and Bluetooth libraries exchange descriptors and packet buffers through callbacks."
 functions = [
   "esf_buf_recycle",

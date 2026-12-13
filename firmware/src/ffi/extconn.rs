@@ -1,6 +1,6 @@
 #![expect(
     unsafe_code,
-    reason = "the board controls the radio pins and publishes the address to the Wi-Fi stack"
+    reason = "the radio worker controls reset through the board pins"
 )]
 
 use crate::ffi::{
@@ -14,24 +14,14 @@ use p4knob_bsp::{
     pins::{RADIO_BOOT_STRAP, RADIO_ENABLE, RADIO_ENABLED},
     sdio::Fault,
 };
-use std::{
-    sync::{OnceLock, mpsc::sync_channel},
-    thread,
-    time::Duration,
-};
+use std::{sync::mpsc::sync_channel, thread, time::Duration};
 
 const OFF: u8 = 0;
 const STARTING: u8 = 1;
 const RUNNING: u8 = 2;
 const IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/radio.bin"));
 const CALIBRATION: &[u8; 144] = include_bytes!(concat!(env!("OUT_DIR"), "/calibration.bin"));
-static MAC: OnceLock<[u8; 6]> = OnceLock::new();
 static STATE: AtomicU8 = AtomicU8::new(OFF);
-
-#[unsafe(no_mangle)]
-extern "C" fn esp_extconn_get_mac() -> *mut u8 {
-    MAC.get().unwrap_or(&[0; 6]).as_ptr().cast_mut()
-}
 
 fn reset() -> Result<(), EspError> {
     let strap = RADIO_BOOT_STRAP.pin.number() as sys::gpio_num_t;
@@ -85,8 +75,7 @@ impl Worker {
         thread::sleep(Duration::from_millis(
             100_000 / u64::from(sys::CONFIG_FREERTOS_HZ),
         ));
-        wireless::attach()?;
-        let _address = MAC.get_or_init(|| link.address());
+        wireless::attach(link.address())?;
         Ok(Self { link, rx, tx })
     }
 }
