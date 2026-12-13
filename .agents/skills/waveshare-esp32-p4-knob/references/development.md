@@ -613,6 +613,9 @@ The serial adapter polls at intervals from 500 µs to 8 ms and retries a full qu
 Each queue holds 64-byte chunks.
 The task reserves enough space for a complete incoming packet before reading it.
 A program that drops its line state or a bus that goes down counts as a departure, which empties both queues and the buffers of the interface.
+A reset interrupt can block the port between a line check and a read of the departure count.
+The adapter reads both values under one lock.
+The update worker requires the same open connection before it opens a slot and before it activates a verified image.
 Each chunk carries the count of departures at its production, and the device task discards an outgoing chunk of an earlier program before the bus takes it.
 A write that finds no program or too little room for every chunk fails whole, so the bus never takes part of a frame.
 The adapter reports a departure once before the bytes of the next program, and a reply after a departure that the reader hasn't reported fails.
