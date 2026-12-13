@@ -10,6 +10,12 @@ publish.workspace = true
 device-core = { path = "../device-core", version = "=0.1.0" }
 device-preview = { path = "../preview", version = "=0.1.0" }
 minifb = "=0.29.0"
+winit = { version = "=0.30.13", default-features = false, features = [
+  "rwh_06",
+  "x11",
+  "wayland",
+  "wayland-dlopen",
+] }
 
 [lints]
 workspace = true

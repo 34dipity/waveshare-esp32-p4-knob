@@ -48,3 +48,36 @@ fn an_empty_or_incomplete_surface_takes_no_pixels_or_contact() {
     assert!(!view.draw(&[], &mut [0]));
     assert!(!view.draw(&[0; 1], &mut []));
 }
+
+#[test]
+fn arrows_repeat_and_buttons_change_state_once_per_press() {
+    use device_preview::board::{Key, Turn};
+    use native_preview::{Input, shortcut};
+    use winit::keyboard::KeyCode::*;
+    for (code, input, repeats) in [
+        (ArrowRight, Input::Turn(Turn::Clockwise), true),
+        (ArrowLeft, Input::Turn(Turn::Counterclockwise), true),
+        (KeyB, Input::Press(Key::Boot), false),
+        (KeyP, Input::Press(Key::Power), false),
+        (KeyL, Input::Link, false),
+        (KeyT, Input::Tilt, false),
+        (Escape, Input::Close, false),
+    ] {
+        assert_eq!(shortcut(code, false), Some(input));
+        assert_eq!(shortcut(code, true), repeats.then_some(input));
+    }
+    assert_eq!(shortcut(Enter, false), None);
+}
+
+#[test]
+fn wheel_lines_and_precise_pixels_keep_the_direction_and_fraction() {
+    use native_preview::vertical;
+    use winit::{dpi::PhysicalPosition, event::MouseScrollDelta::*};
+    assert_eq!(vertical(LineDelta(1.5, -0.75), 2.0), -0.75);
+    for scale in [1.0, 1.25, 2.0] {
+        assert_eq!(
+            vertical(PixelDelta(PhysicalPosition::new(10.0, 50.0 * scale)), scale),
+            0.5
+        );
+    }
+}

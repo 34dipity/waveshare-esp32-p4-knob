@@ -60,3 +60,23 @@ impl Viewport {
         true
     }
 }
+
+use device_preview::board::{Key, Turn};
+use winit::{event::MouseScrollDelta, keyboard::KeyCode};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Input {
+    Turn(Turn),
+    Press(Key),
+    Link,
+    Tilt,
+    Close,
+}
+
+pub fn shortcut(_code: KeyCode, _repeat: bool) -> Option<Input> {
+    None
+}
+
+pub fn vertical(_delta: MouseScrollDelta, _scale: f64) -> f32 {
+    0.0
+}
