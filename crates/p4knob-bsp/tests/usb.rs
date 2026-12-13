@@ -490,3 +490,13 @@ fn a_serial_reply_reaches_the_present_program_in_order() {
     }
     assert!(bus.outgoing().is_none());
 }
+
+#[test]
+fn a_suspended_device_stays_configured_until_reset() {
+    let mut bus = connected();
+    bus.event(Suspend);
+    assert!(bus.mounted());
+    assert!(!bus.ready());
+    bus.event(Reset);
+    assert!(!bus.mounted());
+}

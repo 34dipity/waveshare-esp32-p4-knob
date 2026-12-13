@@ -67,6 +67,10 @@ impl Usb {
         self.counts
     }
 
+    pub fn mounted(&self) -> bool {
+        self.ready()
+    }
+
     pub fn ready(&self) -> bool {
         self.configured && !self.suspended
     }
