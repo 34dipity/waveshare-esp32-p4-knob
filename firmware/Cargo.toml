@@ -44,6 +44,7 @@ p4knob-bsp = { path = "../crates/p4knob-bsp", version = "=0.1.0" }
 
 [build-dependencies]
 embuild = "=0.33.7"
+sha2 = "=0.10.9"
 
 [package.metadata.esp-idf-sys]
 esp_idf_version = "tag:v5.5.6"

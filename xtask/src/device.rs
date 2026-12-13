@@ -244,6 +244,7 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
         .arg(&target_directory)
         .args(rest)
         .current_dir(&workspace)
+        .env("P4KNOB_VARIANT", variant.name())
         .env(SOURCE_VARIABLE, image::source_mark(&source()?))
         .env("RUSTUP_TOOLCHAIN", toolchain)
         .env("ESP_IDF_VERSION", variant.framework())
