@@ -81,6 +81,27 @@ fn hostless_frame() -> io::Result<Vec<u8>> {
 }
 
 #[test]
+fn a_stable_host_choice_draws_no_extra_layer_frames() -> io::Result<()> {
+    bench!(_rig, bench, DESK);
+    bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
+    for (radio, usb) in [
+        (false, false),
+        (true, false),
+        (true, true),
+        (false, true),
+        (false, false),
+    ] {
+        bench.radio(radio)?;
+        bench.link(usb)?;
+        bench.advance_us(100_000)?;
+        let presented = bench.frames.len();
+        bench.advance_us(300_000)?;
+        assert_eq!(bench.frames.len(), presented, "radio={radio} usb={usb}");
+    }
+    Ok(())
+}
+
+#[test]
 fn the_layer_view_shows_the_clock_until_a_host_takes_reports() -> io::Result<()> {
     bench!(_rig, bench, DESK);
     bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
