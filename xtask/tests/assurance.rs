@@ -448,3 +448,24 @@ fn core_proofs_cover_rollback_during_a_held_detent() {
             .any(|name| name == "one_closure_survives_clock_rollback_without_a_duplicate")
     );
 }
+
+#[test]
+fn the_inventory_includes_reconnections_reject_queued_reports() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "reconnections_reject_queued_reports")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/device-core/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "reconnections_reject_queued_reports")
+    );
+}
