@@ -32,6 +32,7 @@ pub struct Usb {
     sent: usize,
     waiting: Deque<Transfer, 16>,
     active: Option<u32>,
+    discard: u8,
     configured: bool,
     suspended: bool,
 }
@@ -52,6 +53,11 @@ impl Usb {
         }
         self.line(false);
         self.abandon();
+        self.discard = if event == Event::Suspend {
+            (1 << 2) | (1 << 3) | (1 << 4)
+        } else {
+            0
+        };
         self.dropped = self.dropped.wrapping_add(self.midi.len() as u32);
         self.midi.clear();
         self.sent = 0;
@@ -161,7 +167,9 @@ impl Usb {
     }
 
     pub fn abandon(&mut self) {
-        self.active = None;
+        if self.active.take().is_some() {
+            self.discard |= 1 << 3;
+        }
         self.waiting.clear();
     }
 
@@ -202,6 +210,7 @@ impl Usb {
     pub fn line(&mut self, open: bool) {
         if self.open && !open {
             self.departures = self.departures.wrapping_add(1);
+            self.discard |= 1 << 2;
             self.rx.clear();
             self.tx.clear();
         }
@@ -244,7 +253,13 @@ impl Usb {
 }
 
 impl Usb {
-    pub fn discard_pending(&mut self, _: impl FnMut(usize) -> bool) -> bool {
-        true
+    pub fn discard_pending(&mut self, mut release: impl FnMut(usize) -> bool) -> bool {
+        for index in 2..=4 {
+            let bit = 1 << index;
+            if self.discard & bit != 0 && release(index) {
+                self.discard &= !bit;
+            }
+        }
+        self.discard == 0
     }
 }

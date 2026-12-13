@@ -81,6 +81,40 @@ fn wait_for(condition: impl Fn() -> bool) -> Result<(), EspError> {
     Err(EspError::from_infallible::<{ sys::ESP_ERR_TIMEOUT }>())
 }
 
+fn discard(r: Otg, index: usize) -> bool {
+    let ctl = r.diepctl(index);
+    let status = r.diepint(index);
+    let fifo = ctl.read().txfnum();
+    if fifo == 0 || r.grstctl().read().txfflsh() {
+        return false;
+    }
+    if ctl.read().epena() {
+        ctl.modify(|w| w.set_snak(true));
+        if !(0..128).any(|_| status.read().inepne() || !ctl.read().epena()) {
+            return false;
+        }
+        if ctl.read().epena() {
+            ctl.modify(|w| {
+                w.set_snak(true);
+                w.set_epdis(true);
+            });
+            if !(0..128).any(|_| status.read().epdisd() || !ctl.read().epena()) {
+                return false;
+            }
+        }
+    }
+    status.write(|w| {
+        w.set_epdisd(true);
+        w.set_xfrc(true);
+        w.set_toc(true);
+    });
+    r.grstctl().write(|w| {
+        w.set_txfnum(fifo);
+        w.set_txfflsh(true);
+    });
+    (0..128).any(|_| !r.grstctl().read().txfflsh())
+}
+
 fn configure(r: Otg) -> Result<(), EspError> {
     if matches!(r.snpsid().read(), 0 | u32::MAX) {
         return Err(EspError::from_infallible::<{ sys::ESP_ERR_NOT_FOUND }>());
@@ -195,7 +229,7 @@ fn serve(started: mpsc::SyncSender<Result<(), EspError>>) {
     loop {
         let _ = poll_once(run.as_mut());
         PORT.lock(|port| {
-            if !port.ready() {
+            if !port.usb.discard_pending(|index| discard(regs, index)) || !port.ready() {
                 return;
             }
             let endpoint = regs.diepctl(HID).read();
@@ -253,7 +287,10 @@ impl UsbDevice {
     }
 
     pub fn abandon(&self) {
-        PORT.lock(|port| port.usb.abandon());
+        PORT.lock(|port| {
+            port.armed = None;
+            port.usb.abandon();
+        });
     }
 
     pub fn midi_dropped(&self) -> u32 {
