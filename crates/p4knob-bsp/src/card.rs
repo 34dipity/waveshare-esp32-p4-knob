@@ -27,19 +27,47 @@ pub enum Claim<E> {
 
 pub struct Controller<D> {
     driver: D,
+    held: [bool; 2],
 }
 
 impl<D: Driver> Controller<D> {
     pub const fn new(driver: D) -> Self {
-        Self { driver }
+        Self {
+            driver,
+            held: [false; 2],
+        }
     }
     pub fn driver(&self) -> &D {
         &self.driver
     }
-    pub fn claim(&mut self, _slot: Slot) -> Result<(), Claim<D::Error>> {
+
+    pub fn claim(&mut self, slot: Slot) -> Result<(), Claim<D::Error>> {
+        if self.held[slot as usize] {
+            return Err(Claim::Busy);
+        }
+        let first = self.held == [false; 2];
+        if first {
+            self.driver.start().map_err(Claim::Failed)?;
+        }
+        if let Err(error) = self.driver.open(slot) {
+            if first {
+                self.driver.stop(true).map_err(Claim::Failed)?;
+            }
+            return Err(Claim::Failed(error));
+        }
+        self.held[slot as usize] = true;
         Ok(())
     }
-    pub fn release(&mut self, _slot: Slot) -> Result<(), Claim<D::Error>> {
+
+    pub fn release(&mut self, slot: Slot) -> Result<(), Claim<D::Error>> {
+        if !self.held[slot as usize] {
+            return Err(Claim::Busy);
+        }
+        self.driver.close(slot).map_err(Claim::Failed)?;
+        self.held[slot as usize] = false;
+        if self.held == [false; 2] {
+            self.driver.stop(false).map_err(Claim::Failed)?;
+        }
         Ok(())
     }
 }
