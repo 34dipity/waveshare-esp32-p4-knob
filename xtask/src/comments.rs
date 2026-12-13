@@ -1,6 +1,7 @@
 use ocomment_core::{CommentKind, Language, ScanOptions, detect_language, scan};
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use std::path::Path;
+use syn::ext::IdentExt;
 
 #[derive(Default)]
 struct Markers {
@@ -20,7 +21,7 @@ impl Markers {
                         self.operations.push(name.span().start().line);
                     }
                 }
-                TokenTree::Ident(name) if attribute && name == "doc" => {
+                TokenTree::Ident(name) if attribute && name.unraw() == "doc" => {
                     if matches!(tokens.peek(),Some(TokenTree::Punct(equal)) if equal.as_char()=='=')
                     {
                         let value=tokens.clone().take_while(|token| !matches!(token, TokenTree::Punct(sep) if sep.as_char()==',')).collect::<TokenStream>();
