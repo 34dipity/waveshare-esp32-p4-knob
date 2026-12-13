@@ -169,3 +169,62 @@ fn a_ping_response_permits_the_next_ping() -> io::Result<()> {
     assert!(socket.sent.ends_with(&[0xc0, 0, 0xc0, 0]));
     Ok(())
 }
+
+#[test]
+fn publication_ids_require_matching_replies() -> io::Result<()> {
+    let mut socket = Socket::default();
+    socket
+        .incoming
+        .extend([0x20, 2, 0, 0, 0x40, 2, 0, 1, 0x40, 2, 0, 2]);
+    let mut session = diagnostic(&mut socket)?;
+    session.publish("t", b"first", true, true, NOW)?;
+    session.publish("t", b"second", false, false, NOW)?;
+    session.publish("t", b"third", true, false, NOW)?;
+    for _ in 0..8 {
+        assert_eq!(session.poll(NOW)?, None);
+    }
+    assert_eq!(session.poll(NOW + Duration::from_secs(10))?, None);
+    session.disconnect()?;
+    assert!(
+        socket.sent.ends_with(
+            &[
+                broker_wire::publish("t", b"first", Some(1), true),
+                broker_wire::publish("t", b"second", None, false),
+                broker_wire::publish("t", b"third", Some(2), false),
+                broker_wire::DISCONNECT.to_vec()
+            ]
+            .concat()
+        )
+    );
+    Ok(())
+}
+#[test]
+fn the_session_bounds_pending_replies_and_publication_bytes() -> io::Result<()> {
+    let mut socket = Socket::default();
+    let mut session = Session::open(&mut socket, &CONFIG, "status", NOW)?;
+    assert!(session.publish("t", b"x", true, false, NOW).is_err());
+    socket.incoming.extend([0x20, 2, 0, 0]);
+    let mut session = diagnostic(&mut socket)?;
+    for topic in ["", "wild/+", "wild/#", "a\0b"] {
+        assert!(session.publish(topic, b"", false, false, NOW).is_err());
+    }
+    assert!(session.publish("t", &[0; 4094], false, false, NOW).is_err());
+    for _ in 0..8 {
+        session.publish("t", b"x", true, false, NOW)?;
+    }
+    assert_eq!(
+        session
+            .publish("t", b"x", true, false, NOW)
+            .err()
+            .map(|e| e.kind()),
+        Some(io::ErrorKind::WouldBlock)
+    );
+    assert_eq!(
+        session
+            .poll(NOW + Duration::from_secs(10))
+            .err()
+            .map(|e| e.kind()),
+        Some(io::ErrorKind::TimedOut)
+    );
+    Ok(())
+}

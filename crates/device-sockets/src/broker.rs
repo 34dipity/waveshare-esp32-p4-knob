@@ -134,3 +134,12 @@ impl<S: Read + Write> Session<S> {
         Ok(Some(Event::Connected))
     }
 }
+
+impl<S: Read + Write> Session<S> {
+    pub fn publish(&mut self, _: &str, _: &[u8], _: bool, _: bool, _: Duration) -> io::Result<()> {
+        Ok(())
+    }
+    pub fn disconnect(self) -> io::Result<()> {
+        Ok(())
+    }
+}
