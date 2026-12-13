@@ -142,3 +142,26 @@ impl Session {
         Ok((event, rest))
     }
 }
+
+#[derive(Clone, Copy)]
+pub enum Wifi<'a> {
+    Command {
+        code: u32,
+        data: &'a [u8],
+    },
+    Data {
+        ampdu: bool,
+        tid: u8,
+        ac: u8,
+        crypto: u8,
+        key: u8,
+        data: &'a [u8],
+    },
+}
+
+impl Session {
+    pub fn encode(&self, _wifi: Wifi<'_>, _buffer: &mut [u8]) -> Result<usize, Fault> {
+        Ok(0)
+    }
+    pub fn sent(&mut self) {}
+}

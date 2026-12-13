@@ -185,3 +185,61 @@ fn a_short_frame_or_duplicate_cannot_advance_the_sequence() -> Result<(), Fault>
     assert!(session.receive(&mut valid).is_err());
     Ok(())
 }
+
+use sip::Wifi;
+
+#[test]
+fn station_data_and_commands_share_the_sequence_after_calibration() -> Result<(), Fault> {
+    let mut session = started()?;
+    let mut buffer = [0xff; 2048];
+    let payload = Wifi::Command {
+        code: 11,
+        data: &[6; 13],
+    };
+    for _ in 0..2 {
+        assert_eq!(session.encode(payload, &mut buffer)?, 512);
+        assert_eq!(&buffer[..12], &[0, 4, 25, 0, 11, 0, 0, 0, 1, 0, 0, 0]);
+        assert_eq!(&buffer[12..25], &[6; 13]);
+        assert_eq!(&buffer[25..512], &[0; 487]);
+        assert_eq!(buffer[512], 255);
+    }
+    session.sent();
+    for (ampdu, kind, seq) in [(true, 2, 2), (false, 1, 3)] {
+        let packet = Wifi::Data {
+            ampdu,
+            tid: 7,
+            ac: 1,
+            crypto: 3,
+            key: 9,
+            data: &[5; 501],
+        };
+        assert_eq!(session.encode(packet, &mut buffer)?, 1024);
+        assert_eq!(&buffer[..12], &[kind, 4, 1, 2, 7, 1, 6, 9, seq, 0, 0, 0]);
+        assert_eq!(&buffer[12..513], &[5; 501]);
+        assert_eq!(&buffer[513..1024], &[0; 511]);
+        session.sent();
+    }
+    Ok(())
+}
+
+#[test]
+fn packet_size_and_readiness_are_checked_before_writing_to_the_bus() -> Result<(), Fault> {
+    let mut buffer = [0xff; 2048];
+    let command = |data| Wifi::Command { code: 29, data };
+    assert_eq!(
+        Session::default().encode(command(&[]), &mut buffer),
+        Err(Fault::Size)
+    );
+    let session = started()?;
+    assert_eq!(
+        session.encode(command(&[0; 2037]), &mut buffer),
+        Err(Fault::Size)
+    );
+    assert_eq!(
+        session.encode(command(&[0; 5]), &mut buffer[..511]),
+        Err(Fault::Size)
+    );
+    assert_eq!(buffer, [0xff; 2048]);
+    assert_eq!(session.encode(command(&[0; 2036]), &mut buffer)?, 2048);
+    Ok(())
+}
