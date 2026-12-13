@@ -134,20 +134,34 @@ fn opens_wire(text: &str) -> bool {
 
 #[must_use]
 pub fn unhelped_outputs(source: &str) -> Vec<usize> {
-    const BUILDERS: [&str; 3] = [
-        "PinDriver::output(",
-        "PinDriver::output_od(",
-        "PinDriver::input_output",
-    ];
-    source
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            let code = line.find("//").map_or(*line, |comment| &line[..comment]);
-            BUILDERS.iter().any(|builder| code.contains(builder))
-        })
-        .map(|(index, _)| index + 1)
-        .collect()
+    fn inspect(stream: proc_macro2::TokenStream, lines: &mut Vec<usize>) {
+        use proc_macro2::TokenTree::{Group, Ident, Punct};
+        let tokens = stream.into_iter().collect::<Vec<_>>();
+        for (index, token) in tokens.iter().enumerate() {
+            if let Group(body) = token {
+                inspect(body.stream(), lines);
+            } else if let Ident(name) = token {
+                let raw = matches!(
+                    name.to_string().as_str(),
+                    "gpio_config" | "gpio_set_direction" | "gpio_reset_pin"
+                );
+                let builder = name == "PinDriver"
+                    && matches!(&tokens[index+1..],
+                    [Punct(first), Punct(second), Ident(method), ..] if first.as_char() == ':' && second.as_char() == ':' && matches!(method.to_string().as_str(),"output"|"output_od"|"input_output"|"input_output_od"));
+                if raw || builder {
+                    lines.push(name.span().start().line);
+                }
+            }
+        }
+    }
+    let mut lines = Vec::new();
+    match source.parse() {
+        Ok(tokens) => inspect(tokens, &mut lines),
+        Err(_) => lines.push(1),
+    }
+    lines.sort_unstable();
+    lines.dedup();
+    lines
 }
 
 #[must_use]
