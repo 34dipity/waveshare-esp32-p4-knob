@@ -159,3 +159,17 @@ fn a_payload_that_fills_the_capacity_frames_and_decodes() {
     let mut short = vec![0; frame.len() - 1];
     assert_eq!(encode(&[0x01; 8], &mut short[..4]), Err(host_link::Room));
 }
+
+#[test]
+fn the_frame_reserves_a_delimiter_and_rejects_a_checksum_without_a_payload() {
+    use host_link::frame::capacity;
+    for (payload, room) in [(0, 6), (1, 7), (249, 255), (250, 257), (2051, 2065)] {
+        assert_eq!(capacity(payload), room);
+    }
+    let mut stream = framed(&[]);
+    stream.extend(framed(b"new"));
+    assert_eq!(
+        fed(&mut [0; 16], &stream),
+        [Seen::Fault(FrameFault::Short), Seen::Frame(b"new".to_vec())]
+    );
+}
