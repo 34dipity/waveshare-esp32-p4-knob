@@ -362,3 +362,23 @@ fn the_table_must_cover_the_two_reserved_entries_and_every_data_cluster() -> Res
     }
     Ok(())
 }
+
+#[test]
+fn mirrored_and_independent_tables_select_the_right_copy() -> Result<(), Fault> {
+    for (flags, sector) in [(0, 1), (1, 1), (0x80, 1), (0x81, 513)] {
+        let mut disk = Card::volume(32, 0, 65534);
+        disk.sectors += 512;
+        let boot = disk.sector(0);
+        boot[16] = 2;
+        boot[32..36].copy_from_slice(&132093u32.to_le_bytes());
+        boot[40] = flags;
+        disk.sector(sector)[8..12].fill(255);
+        let volume = Volume::mount(&mut disk)?;
+        assert_eq!(volume.free(&mut disk)?, 65533 * 1024);
+        assert_eq!(disk.reads[1], sector);
+        assert_eq!(disk.reads.last(), Some(&(sector + 511)));
+        disk.sector(0)[40] = 0x82;
+        assert_eq!(Volume::mount(&mut disk).err(), Some(Fault::Unformatted));
+    }
+    Ok(())
+}
