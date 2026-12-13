@@ -93,20 +93,61 @@ impl Drag {
     }
 }
 
-pub fn shortcut(_key: &str, _modified: bool) -> Option<&'static str> {
-    None
+#[must_use]
+pub fn shortcut(key: &str, modified: bool) -> Option<&'static str> {
+    if modified {
+        return None;
+    }
+    Some(match key {
+        "ArrowRight" | "ArrowUp" => "turn cw",
+        "ArrowLeft" | "ArrowDown" => "turn ccw",
+        "b" => "press boot",
+        "p" => "press power",
+        "t" => "tilt",
+        "l" => "link",
+        _ => return None,
+    })
 }
 
 #[derive(Clone, Copy, Default)]
-pub struct Controls;
+pub struct Controls {
+    degrees: f64,
+    detached: bool,
+}
 impl Controls {
+    #[must_use]
     pub fn degrees(&self) -> f64 {
-        0.0
+        self.degrees
+    }
+    fn rotate(&mut self, steps: f64) {
+        self.degrees = (self.degrees + steps * DETENT) % 360.0;
     }
     pub fn press<'a>(&mut self, line: &'a str) -> &'a str {
+        match line {
+            "turn cw" => self.rotate(1.0),
+            "turn ccw" => self.rotate(-1.0),
+            "link" => {
+                self.detached = !self.detached;
+                return if self.detached {
+                    "link down"
+                } else {
+                    "link up"
+                };
+            }
+            _ => {}
+        }
         line
     }
-    pub fn wheel(&mut self, _delta: f64, _mode: u32) -> Option<String> {
-        None
+    pub fn wheel(&mut self, delta: f64, mode: u32) -> Option<String> {
+        let movement = if mode == 0 {
+            -delta / 100.0
+        } else {
+            -delta * 3.0
+        };
+        if !(movement as f32).is_finite() {
+            return None;
+        }
+        self.rotate(movement);
+        Some(format!("wheel {movement:.3}"))
     }
 }
