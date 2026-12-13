@@ -305,3 +305,17 @@ fn calibration_requires_a_power_of_two_between_four_and_2048_bytes() -> Result<(
     }
     Ok(())
 }
+
+#[test]
+fn a_bluetooth_frame_fits_its_exact_word_capacity() -> Result<(), Fault> {
+    for len in [1, 3, 4, 5, 1024, 1026usize] {
+        let mut hci = Hci::default();
+        let size = (len + 8).next_multiple_of(4);
+        let mut buffer = vec![0; size];
+        let data = vec![9; len];
+        assert_eq!(hci.encode(&data, &mut buffer[..size - 1]), Err(Fault::Size));
+        assert_eq!(hci.encode(&data, &mut buffer)?, Some(len + 8));
+        assert_eq!(Hci::receive(&mut buffer[..len + 8])?, data);
+    }
+    Ok(())
+}
