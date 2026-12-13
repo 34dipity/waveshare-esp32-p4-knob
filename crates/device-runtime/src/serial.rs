@@ -134,12 +134,12 @@ impl<U: UpdateIo> Updating<U> {
         let Some(transfer) = self.open else {
             return refused(Kind::Finish, Refusal::Closed);
         };
-        if let Err(fault) = transfer.finish() {
-            return refused(Kind::Finish, reason(fault));
-        }
-        if self.port.verify().await.is_err()
-            || !serial.current()
-            || self.port.activate().await.is_err()
+        let complete = match transfer.finish() {
+            Ok(complete) => complete,
+            Err(fault) => return refused(Kind::Finish, reason(fault)),
+        };
+        let verified = self.port.verify().await.is_ok();
+        if !complete.can_activate(verified, serial.current()) || self.port.activate().await.is_err()
         {
             self.abandon().await;
             return refused(Kind::Finish, Refusal::Store);
