@@ -336,3 +336,14 @@ fn a_wait_count_that_stands_still_fails() {
         "one status between two waits of the tasks shows no stand still"
     );
 }
+
+#[test]
+fn a_task_watchdog_report_stops_the_probe_even_if_other_tasks_run() {
+    let line = "E (5364) task_wdt: Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:";
+    let transcript = format!("{line}\n{COMPLETE}");
+    assert_eq!(
+        device_verdict(&transcript, FUTURE_BOUND),
+        Err(DeviceFault::Crashed(line.to_owned()))
+    );
+    assert!(device_settled(line));
+}
