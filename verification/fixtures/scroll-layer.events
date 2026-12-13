@@ -1,14 +1,10 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The boot key opens the ring menu, one step highlights the scroll layer, and the boot key chooses it.
 press boot
 turn cw
 press boot
-# Three quick steps scroll one line and then four lines each, and one step back scrolls one line.
 turn cw 3
 turn ccw
-# A resting finger turns the next step into a pan.
 touch 233 233
 wait 100
 turn cw

@@ -1,9 +1,6 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The knob turns the volume up twice and down once.
 turn cw 2
 turn ccw
-# One tap mutes once the wait for a second tap has passed.
 tap 233 233
 wait 400
