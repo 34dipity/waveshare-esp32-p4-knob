@@ -230,13 +230,38 @@ pub struct Update {
     pub frame: Option<String>,
 }
 
+pub const SHOWN_LINES: usize = 300;
+
+#[derive(serde::Deserialize)]
+struct State {
+    next: u64,
+    frame: u64,
+    lines: Vec<String>,
+}
+
 #[derive(Default)]
-pub struct Feed;
+pub struct Feed {
+    next: u64,
+    frame: u64,
+}
 impl Feed {
+    #[must_use]
     pub fn address(&self) -> String {
-        "/state?from=0".into()
+        format!("/state?from={}", self.next)
     }
-    pub fn read(&mut self, _text: &str) -> Option<Update> {
-        None
+    pub fn read(&mut self, text: &str) -> Option<Update> {
+        let State {
+            next,
+            frame,
+            mut lines,
+        } = serde_json::from_str(text).ok()?;
+        self.next = next;
+        let changed = frame != self.frame;
+        self.frame = frame;
+        lines.drain(..lines.len().saturating_sub(SHOWN_LINES));
+        Some(Update {
+            lines,
+            frame: changed.then(|| format!("/frame.png?frame={frame}")),
+        })
     }
 }
