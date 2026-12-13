@@ -231,8 +231,50 @@ struct Foreign {
     invalid_interrupt: bool,
 }
 
+fn hidden_binding(tree: &syn::UseTree, in_sys: bool) -> bool {
+    use syn::UseTree;
+    let module = |name: &syn::Ident| name == "sys" || name == "esp_idf_sys";
+    match tree {
+        UseTree::Path(path) => hidden_binding(&path.tree, in_sys || module(&path.ident)),
+        UseTree::Group(group) => group.items.iter().any(|item| hidden_binding(item, in_sys)),
+        UseTree::Glob(_) => in_sys,
+        UseTree::Rename(rename) => in_sys || module(&rename.ident),
+        UseTree::Name(name) => {
+            in_sys
+                && name.ident != "self"
+                && name.ident != "esp"
+                && !name.ident.to_string().starts_with(char::is_uppercase)
+        }
+    }
+}
+
+#[derive(Default)]
+struct Imports {
+    hidden: bool,
+}
+
+impl<'ast> syn::visit::Visit<'ast> for Imports {
+    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
+        self.hidden |= hidden_binding(&item.tree, false);
+    }
+
+    fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
+        self.hidden |= item.ident == "esp_idf_sys" && item.rename.is_some();
+    }
+}
+
 impl Foreign {
     fn read(source: &str) -> Result<Self, ForeignFault> {
+        use syn::visit::Visit;
+        let mut imports = Imports::default();
+        let file =
+            syn::parse_file(source).map_err(|error| ForeignFault::Syntax(error.to_string()))?;
+        imports.visit_file(&file);
+        if imports.hidden {
+            return Err(ForeignFault::Syntax(
+                "use sys:: paths for foreign functions".into(),
+            ));
+        }
         let mut found = Self::default();
         found.visit(
             source
