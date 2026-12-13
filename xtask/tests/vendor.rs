@@ -170,3 +170,15 @@ fn a_listed_modification_differs_and_every_other_file_matches() {
         })
     );
 }
+
+#[test]
+fn the_radio_tree_keeps_the_publisher_files_without_local_driver_changes() -> Result<(), RecordFault>
+{
+    let record = Record::parse(include_str!("../../vendor/esp-extconn/UPSTREAM.toml"))?;
+    assert!(
+        record.modified_files().is_empty(),
+        "{:?}",
+        record.modified_files()
+    );
+    Ok(())
+}
