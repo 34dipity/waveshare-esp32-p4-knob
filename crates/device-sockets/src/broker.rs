@@ -254,17 +254,62 @@ pub fn diagnostic(url: &str) -> Option<Broker> {
     })
 }
 
-#[derive(Default)]
-pub struct Worker<S>(Option<Session<S>>);
+pub struct Worker<S> {
+    session: Option<Session<S>>,
+    retry: Duration,
+}
+
+impl<S> Default for Worker<S> {
+    fn default() -> Self {
+        Self {
+            session: None,
+            retry: Duration::ZERO,
+        }
+    }
+}
+
 impl<S: Read + Write> Worker<S> {
+    fn failed(&mut self, now: Duration) {
+        self.session = None;
+        self.retry = now.saturating_add(Duration::from_secs(10));
+    }
     pub fn poll(
         &mut self,
-        _: Duration,
-        _: impl FnOnce() -> io::Result<Session<S>>,
+        now: Duration,
+        dial: impl FnOnce() -> io::Result<Session<S>>,
     ) -> io::Result<Option<Event>> {
-        Ok(None)
+        if now < self.retry {
+            return Ok(None);
+        }
+        let session = match self.session.as_mut() {
+            Some(current) => current,
+            None => match dial() {
+                Ok(s) => self.session.insert(s),
+                Err(e) => {
+                    self.failed(now);
+                    return Err(e);
+                }
+            },
+        };
+        let result = session.poll(now);
+        if result.is_err() {
+            self.failed(now);
+        }
+        result
     }
-    pub fn publish(&mut self, _: &str, _: &[u8], _: bool, _: bool, _: Duration) -> io::Result<()> {
-        Ok(())
+    pub fn publish(
+        &mut self,
+        topic: &str,
+        payload: &[u8],
+        once: bool,
+        retain: bool,
+        now: Duration,
+    ) -> io::Result<()> {
+        let current = self.session.as_mut().ok_or(io::ErrorKind::NotConnected)?;
+        let result = current.publish(topic, payload, once, retain, now);
+        if result.is_err() {
+            self.failed(now);
+        }
+        result
     }
 }
