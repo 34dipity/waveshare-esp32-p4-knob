@@ -47,7 +47,8 @@ pub fn language(name: &str) -> Option<Language> {
     if file == "Cargo.lock" {
         return Some(Language::Toml);
     }
-    if file.starts_with("sdkconfig.defaults")
+    if file.ends_with(".events")
+        || file.starts_with("sdkconfig.defaults")
         || file.starts_with("partitions") && file.ends_with(".csv")
         || matches!(
             file,
@@ -66,6 +67,12 @@ pub fn language(name: &str) -> Option<Language> {
 
 pub fn violation(name: &str, source: &str) -> Option<usize> {
     let language = language(name)?;
+    if name.ends_with(".events") {
+        return source
+            .lines()
+            .position(|line| line.trim_start().starts_with('#'))
+            .map(|index| index + 1);
+    }
     let adapter = name.starts_with("firmware/src/ffi/") && name.ends_with(".rs");
     let mut markers = Markers::default();
     if language == Language::Rust
