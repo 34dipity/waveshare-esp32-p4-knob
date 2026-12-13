@@ -491,7 +491,22 @@ fn later_waits(transcript: &str) -> Option<u32> {
 
 fn task_sizes(transcript: &str, bound: u32) -> Result<(u32, u32), DeviceFault> {
     let mut measured = None;
-    for fields in device_statements(transcript).filter_map(|line| line.strip_prefix("future ")) {
+    let mut awaiting_sizes = false;
+    for statement in device_statements(transcript) {
+        if statement.starts_with("started ") {
+            if awaiting_sizes {
+                return Err(DeviceFault::NoFuture);
+            }
+            awaiting_sizes = true;
+            continue;
+        }
+        let Some(fields) = statement.strip_prefix("future ") else {
+            continue;
+        };
+        if !awaiting_sizes {
+            return Err(DeviceFault::NoFuture);
+        }
+        awaiting_sizes = false;
         let size = |name| {
             field::<u32>(fields, name)
                 .filter(|&bytes| bytes > 0)
@@ -504,6 +519,9 @@ fn task_sizes(transcript: &str, bound: u32) -> Result<(u32, u32), DeviceFault> {
             return Err(DeviceFault::Future { bytes, bound });
         }
         measured = Some((future, shared));
+    }
+    if awaiting_sizes {
+        return Err(DeviceFault::NoFuture);
     }
     measured.ok_or(DeviceFault::NoFuture)
 }
