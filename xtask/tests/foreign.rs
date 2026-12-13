@@ -236,3 +236,20 @@ fn a_record_names_its_path_its_reason_and_its_functions() {
         Err(ForeignFault::Syntax(_))
     ));
 }
+
+#[test]
+fn the_expectation_can_follow_a_license_and_must_explain_unsafe_code() {
+    let path = "firmware/src/ffi/usb.rs";
+    let licensed = format!("/* SPDX-License-Identifier: Apache-2.0 */\n{USB}");
+    assert!(check(&sources(&[(path, &licensed)]), RECORD).is_ok());
+    for invalid in [
+        USB.replace("unsafe_code,", "unused, unsafe_code_like,"),
+        USB.replace("the USB component exposes its port through C alone", " "),
+        USB.replace("unsafe_code, reason", "unsafe_code, other_reason"),
+    ] {
+        assert_eq!(
+            check(&sources(&[(path, &invalid)]), RECORD),
+            Err(ForeignFault::NoExpectation(text(path)))
+        );
+    }
+}
