@@ -114,6 +114,39 @@ fn registered(package: &Value) -> Result<(), String> {
     Ok(())
 }
 
+fn feature_set(package: &str, node: &Value) -> Result<(), String> {
+    let features = list(&node["features"])?;
+    let active = |feature: &str| features.iter().any(|name| name == feature);
+    match package {
+        "wayland-backend" if active("log") => Err("Wayland logging builds C shims".into()),
+        "wayland-sys" | "tiny-xlib" if !active("dlopen") => {
+            Err(format!("{package} must load system libraries dynamically"))
+        }
+        _ => Ok(()),
+    }
+}
+
+fn compiler(parent: &str, child: &str, firmware: bool) -> Result<(), String> {
+    let valid = match child {
+        "cc" => {
+            if firmware {
+                parent == "cmake"
+            } else {
+                parent == "wayland-backend"
+            }
+        }
+        "cmake" => firmware && matches!(parent, "embuild" | "esp-idf-sys"),
+        "bindgen" => firmware && parent == "embuild",
+        "pkg-config" => !firmware && matches!(parent, "tiny-xlib" | "x11-dl" | "wayland-sys"),
+        _ => true,
+    };
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("unregistered dependency from {parent} to {child}"))
+    }
+}
+
 pub fn check(metadata: &Value, roots: &[&str]) -> Result<(), String> {
     let packages = indexed(&metadata["packages"])?;
     let nodes = indexed(&metadata["resolve"]["nodes"])?;
@@ -141,10 +174,21 @@ pub fn check(metadata: &Value, roots: &[&str]) -> Result<(), String> {
             .get(id)
             .ok_or_else(|| format!("missing dependency graph for {id}"))?;
         registered(package)?;
+        let parent = name(&package["name"])?;
+        feature_set(parent, node)?;
         for dep in list(&node["deps"])? {
             let kinds = list(&dep["dep_kinds"])?;
             if kinds.iter().any(|kind| kind["kind"] != "dev") {
-                pending.push(name(&dep["pkg"])?);
+                let child = name(&dep["pkg"])?;
+                let target = packages
+                    .get(child)
+                    .ok_or_else(|| format!("missing package {child}"))?;
+                compiler(
+                    parent,
+                    name(&target["name"])?,
+                    roots.contains(&"p4knob-firmware"),
+                )?;
+                pending.push(child);
             }
         }
     }
