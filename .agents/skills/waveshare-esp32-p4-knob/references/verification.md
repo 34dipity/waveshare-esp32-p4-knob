@@ -1091,6 +1091,11 @@ Each runtime test now limits pending frame data to 64 MiB.
 The bench reports a full queue before adding a frame to the log and frees space when the test collects the frames.
 A separate test checks idle ticks as hosts connect and disconnect.
 
+A mutation replaced multiplication with addition in the audio frame size.
+The two channels each carry two bytes, so both calculations gave four bytes.
+The board now uses the size of the stereo sample array.
+A test packs and unpacks a stream with room for zero through fifteen bytes and checks that an incomplete frame changes no sample.
+
 ### Proof bounds
 
 The [board harnesses](../../../../crates/p4knob-bsp/src/proofs.rs) check reconnection and the shared supply.
