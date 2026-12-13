@@ -381,3 +381,27 @@ fn an_empty_terminator_does_not_cross_a_serial_departure() {
     device.interfaces.service(&mut bus, true);
     assert_eq!(io.data(0x82), [vec![0xaa; 64]]);
 }
+
+#[test]
+fn only_class_requests_to_the_serial_control_interface_read_line_coding() {
+    for speed in [Speed::Full, Speed::High] {
+        let responses = requests(
+            speed,
+            &[
+                Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]),
+                Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
+                Event::Setup([0xa0, 0x21, 0, 0, 0, 0, 7, 0]),
+                Event::Setup([0xc1, 0x21, 0, 0, 0, 0, 7, 0]),
+                Event::Setup([0xa1, 0x21, 0, 0, 1, 0, 7, 0]),
+                Event::Setup([0xa1, 0x21, 0, 0, 0, 1, 7, 0]),
+                Event::Setup([0xa1, 0x23, 0, 0, 0, 0, 7, 0]),
+                Event::Setup([0x21, 0x20, 0, 0, 0, 0, 6, 0]),
+                Event::Setup([0x21, 0x22, 1, 0, 1, 0, 0, 0]),
+                Event::Setup([0xa1, 0x21, 0, 0, 0, 0, 7, 0]),
+            ],
+        );
+        assert_eq!(responses.len(), 8);
+        assert!(responses[..7].iter().all(Vec::is_empty), "{responses:?}");
+        assert_eq!(responses[7], [0, 0xc2, 1, 0, 0, 0, 8]);
+    }
+}
