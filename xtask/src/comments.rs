@@ -4,7 +4,7 @@ use std::path::Path;
 
 #[derive(Default)]
 struct Markers {
-    documents: Vec<usize>,
+    documents: Vec<(usize, String)>,
     operations: Vec<usize>,
 }
 
@@ -23,7 +23,9 @@ impl Markers {
                 TokenTree::Ident(name) if attribute && name == "doc" => {
                     if matches!(tokens.peek(),Some(TokenTree::Punct(equal)) if equal.as_char()=='=')
                     {
-                        self.documents.push(name.span().start().line);
+                        let value=tokens.clone().take_while(|token| !matches!(token, TokenTree::Punct(sep) if sep.as_char()==',')).collect::<TokenStream>();
+                        self.documents
+                            .push((name.span().start().line, value.to_string()));
                     }
                 }
                 TokenTree::Group(group) => self.visit(
@@ -137,6 +139,14 @@ fn interpreter(name: &str, token: &str) -> bool {
         )
 }
 
+fn line_at(source: &str, start: usize) -> usize {
+    source.as_bytes()[..start]
+        .iter()
+        .filter(|&&b| b == b'\n')
+        .count()
+        + 1
+}
+
 pub fn violation(name: &str, source: &str) -> Option<usize> {
     let language = language(name)?;
     const GUARD_NOTICE: &str = "/*\n * SPDX-FileCopyrightText: 2026 Waveshare\n * SPDX-License-Identifier: Apache-2.0\n */";
@@ -158,7 +168,7 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
             return Some(1);
         };
         markers.visit(stream, false);
-        if let Some(line) = markers.documents.first() {
+        if let Some((line, _)) = markers.documents.first() {
             return Some(*line);
         }
     }
@@ -169,11 +179,7 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
     for comment in report.comments {
         let range = comment.span.start..comment.span.end;
         let token = &source[range.clone()];
-        let line = source.as_bytes()[..range.start]
-            .iter()
-            .filter(|&&b| b == b'\n')
-            .count()
-            + 1;
+        let line = line_at(source, range.start);
         if Path::new(name)
             .file_name()
             .is_some_and(|file| file == "Cargo.lock")
@@ -225,6 +231,41 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
     }
 }
 
-pub fn patch_violation(_name: &str, _original: &str, _changed: &str) -> Option<usize> {
+fn patch_comments(language: Language, source: &str) -> Option<Vec<(usize, String)>> {
+    let report = scan(source.as_bytes(), language, ScanOptions::default());
+    if !report.valid {
+        return None;
+    }
+    let mut items = Vec::new();
+    for comment in report.comments {
+        let token = &source[comment.span.start..comment.span.end];
+        if comment.kind == CommentKind::License && notice(token) {
+            continue;
+        }
+        items.push((line_at(source, comment.span.start), token.to_owned()));
+    }
+    if language == Language::Rust {
+        let mut markers = Markers::default();
+        markers.visit(source.parse().ok()?, false);
+        items.extend(markers.documents);
+        items.sort_by_key(|(line, _)| *line);
+    }
+    Some(items)
+}
+
+pub fn patch_violation(name: &str, original: &str, changed: &str) -> Option<usize> {
+    let language = language(name)?;
+    let (Some(saved), Some(local)) = (
+        patch_comments(language, original),
+        patch_comments(language, changed),
+    ) else {
+        return Some(1);
+    };
+    let mut saved = saved.into_iter();
+    for (line, token) in local {
+        if !saved.any(|(_, item)| item == token) {
+            return Some(line);
+        }
+    }
     None
 }
