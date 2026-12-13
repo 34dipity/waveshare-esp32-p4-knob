@@ -71,3 +71,96 @@ fn a_failed_transfer_counts_once_and_never_as_delivered() {
     assert_eq!(bus.counts().failed, 1);
     assert_eq!(bus.counts().taken, 0);
 }
+
+fn queued(bus: &mut Usb, id: u8) -> u32 {
+    assert!(bus.queue_report(id, &[1, 0], bus.counts().downs));
+    let Some(report) = bus.offer() else {
+        unreachable!()
+    };
+    report.token
+}
+
+#[test]
+fn a_departure_empties_a_queued_report() {
+    let mut bus = connected();
+    queued(&mut bus, 2);
+    bus.event(Detached);
+    bus.event(Configured);
+    assert!(bus.offer().is_none());
+    assert_eq!(bus.counts().downs, 3);
+}
+
+#[test]
+fn a_report_from_a_departed_host_cannot_enter_without_a_host() {
+    let mut bus = connected();
+    bus.event(Detached);
+    assert!(!bus.queue_report(2, &[1, 0], 1));
+    assert!(!bus.queue_report(2, &[1, 0], 2));
+}
+
+#[test]
+fn a_report_from_before_a_suspend_never_leaves_after_resume() {
+    let mut bus = connected();
+    queued(&mut bus, 2);
+    bus.event(Suspend);
+    bus.event(Resume);
+    assert!(bus.offer().is_none());
+    assert!(!bus.queue_report(2, &[1, 0], 1));
+}
+
+#[test]
+fn a_late_sender_cannot_queue_a_report_after_a_quick_return() {
+    let mut bus = connected();
+    bus.event(Detached);
+    bus.event(Configured);
+    assert!(!bus.queue_report(2, &[1, 0], 1));
+    assert!(bus.offer().is_none());
+}
+
+#[test]
+fn a_current_report_behind_a_stale_one_reaches_the_endpoint() {
+    let mut bus = connected();
+    queued(&mut bus, 2);
+    bus.event(Reset);
+    bus.event(Configured);
+    queued(&mut bus, 3);
+    assert_eq!(bus.offer().map(|tx| tx.packet()[0]), Some(3));
+}
+
+#[test]
+fn a_bus_reset_cancels_the_endpoint_and_counts_one_loss_on_configuration() {
+    let mut bus = connected();
+    let old = queued(&mut bus, 2);
+    bus.armed(old);
+    bus.event(Reset);
+    bus.complete(old, true);
+    bus.event(Configured);
+    assert_eq!(bus.counts().downs, 2);
+    assert_eq!(bus.counts().taken, 0);
+    assert_eq!(bus.counts().failed, 0);
+    assert!(bus.offer().is_none());
+}
+
+#[test]
+fn late_completions_cannot_acknowledge_a_report_on_another_connection() {
+    for loss in [Reset, Detached, Suspend] {
+        for success in [false, true] {
+            let mut bus = connected();
+            let old = queued(&mut bus, 2);
+            bus.armed(old);
+            bus.event(loss);
+            bus.event(if matches!(loss, Suspend) {
+                Resume
+            } else {
+                Configured
+            });
+            let new = queued(&mut bus, 2);
+            bus.armed(new);
+            bus.complete(old, success);
+            assert_eq!(bus.counts().taken, 0);
+            assert_eq!(bus.counts().failed, 0);
+            bus.complete(new, true);
+            assert_eq!(bus.counts().taken, 1);
+        }
+    }
+}
