@@ -75,16 +75,18 @@ pub enum Input {
 
 #[must_use]
 pub fn shortcut(code: KeyCode, repeat: bool) -> Option<Input> {
-    Some(match code {
-        KeyCode::ArrowRight => Input::Turn(Turn::Clockwise),
-        KeyCode::ArrowLeft => Input::Turn(Turn::Counterclockwise),
-        _ if repeat => return None,
-        KeyCode::KeyB => Input::Press(Key::Boot),
-        KeyCode::KeyP => Input::Press(Key::Power),
-        KeyCode::KeyL => Input::Link,
-        KeyCode::KeyT => Input::Tilt,
-        KeyCode::Escape => Input::Close,
-        _ => return None,
+    [
+        (KeyCode::ArrowRight, Input::Turn(Turn::Clockwise)),
+        (KeyCode::ArrowLeft, Input::Turn(Turn::Counterclockwise)),
+        (KeyCode::KeyB, Input::Press(Key::Boot)),
+        (KeyCode::KeyP, Input::Press(Key::Power)),
+        (KeyCode::KeyL, Input::Link),
+        (KeyCode::KeyT, Input::Tilt),
+        (KeyCode::Escape, Input::Close),
+    ]
+    .into_iter()
+    .find_map(|(key, input)| {
+        (key == code && (!repeat || matches!(input, Input::Turn(_)))).then_some(input)
     })
 }
 

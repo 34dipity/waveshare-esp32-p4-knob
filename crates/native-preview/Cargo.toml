@@ -9,7 +9,12 @@ publish.workspace = true
 [dependencies]
 device-core = { path = "../device-core", version = "=0.1.0" }
 device-preview = { path = "../preview", version = "=0.1.0" }
-minifb = "=0.29.0"
+softbuffer = { version = "=0.4.8", default-features = false, features = [
+  "x11",
+  "x11-dlopen",
+  "wayland",
+  "wayland-dlopen",
+] }
 winit = { version = "=0.30.13", default-features = false, features = [
   "rwh_06",
   "x11",
