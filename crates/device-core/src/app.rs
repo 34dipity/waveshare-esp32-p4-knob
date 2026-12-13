@@ -1433,7 +1433,7 @@ impl App {
 
     #[must_use]
     pub fn holdings_event(self, observed: Holdings) -> Option<Event> {
-        Some(Event::Holdings(observed))
+        (self.holdings != observed).then_some(Event::Holdings(observed))
     }
 
     #[must_use]

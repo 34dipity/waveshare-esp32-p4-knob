@@ -254,8 +254,8 @@ async fn app_task(
     let mut owed: Option<u8> = None;
     loop {
         let held = Holdings::of(system.gauges.get(), system.wifi.get().station);
-        let (event, selected) = if held != app.holdings() {
-            (Event::Holdings(held), false)
+        let (event, selected) = if let Some(event) = app.holdings_event(held) {
+            (event, false)
         } else if let Some(slot) = owed.take() {
             active = slot;
             system.active.set(slot);
