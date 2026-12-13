@@ -259,12 +259,12 @@ impl Chunk {
     /// Sorts a chunk by the count of departures at its arrival, the count that the reader holds, and the present count.
     #[must_use]
     pub const fn sort(seen: u32, arrival: u32, departures: u32) -> Self {
-        if arrival == seen {
-            Self::Current
-        } else if arrival == departures {
-            Self::Later
-        } else {
+        if arrival != departures {
             Self::Stale
+        } else if arrival == seen {
+            Self::Current
+        } else {
+            Self::Later
         }
     }
 }

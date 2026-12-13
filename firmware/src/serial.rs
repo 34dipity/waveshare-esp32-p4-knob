@@ -44,6 +44,14 @@ impl ByteLink for SerialLink {
             return pending().await;
         };
         loop {
+            let departures = device.serial_departures();
+            if departures != self.seen {
+                self.seen = departures;
+                self.start = 0;
+                self.end = 0;
+                self.backoff.found();
+                return Err(LinkLost);
+            }
             if self.start < self.end {
                 let count = (self.end - self.start).min(buffer.len());
                 if let (Some(into), Some(from)) = (
@@ -55,12 +63,6 @@ impl ByteLink for SerialLink {
                 self.start += count;
                 self.backoff.found();
                 return Ok(count);
-            }
-            let departures = device.serial_departures();
-            if departures != self.seen {
-                self.seen = departures;
-                self.backoff.found();
-                return Err(LinkLost);
             }
             if let Some((count, arrival)) = device.serial_read(&mut self.chunk) {
                 match Chunk::sort(self.seen, arrival, device.serial_departures()) {
