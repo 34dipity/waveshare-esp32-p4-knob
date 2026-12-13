@@ -382,3 +382,23 @@ fn mirrored_and_independent_tables_select_the_right_copy() -> Result<(), Fault> 
     }
     Ok(())
 }
+
+#[test]
+fn the_last_cluster_can_start_or_continue_the_root_directory() -> Result<(), Fault> {
+    let mut disk = Card::volume(32, 0, 65534);
+    for sector in [513, 514] {
+        for record in disk.sector(sector).as_chunks_mut::<32>().0 {
+            record[0] = 65;
+        }
+    }
+    *disk.sector(513 + 65533 * 2) = directory();
+    disk.sector(1)[8..12].copy_from_slice(&65535u32.to_le_bytes());
+    assert_eq!(Volume::mount(&mut disk)?.root_entries(&mut disk)?, 34);
+    disk.sector(0)[44..48].copy_from_slice(&65535u32.to_le_bytes());
+    assert_eq!(Volume::mount(&mut disk)?.root_entries(&mut disk)?, 2);
+    for invalid in [1u32, 65536] {
+        disk.sector(0)[44..48].copy_from_slice(&invalid.to_le_bytes());
+        assert_eq!(Volume::mount(&mut disk).err(), Some(Fault::Unformatted));
+    }
+    Ok(())
+}
