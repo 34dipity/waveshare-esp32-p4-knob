@@ -1,6 +1,7 @@
 #include "sdkconfig.h"
 
 #include "esp_chip_info.h"
+#include "soc/interrupts.h"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
 #include "esp_private/sdmmc_common.h"
