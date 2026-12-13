@@ -4,7 +4,7 @@ use xtask::native::check_commands;
 fn check(paths: &[&str]) -> Result<(), String> {
     let entries = paths
         .iter()
-        .map(|file| serde_json::json!({"file":file}))
+        .map(|file| serde_json::json!({"file":file, "command":format!("gcc -c {file}")}))
         .collect::<Vec<_>>();
     check_commands(
         &serde_json::Value::Array(entries).to_string(),
@@ -312,7 +312,7 @@ fn linked_files_require_a_compiler_entry_or_a_platform_record() {
 #[test]
 fn only_the_compiled_source_names_are_eligible_at_link_time() -> Result<(), String> {
     let inputs = check_commands(
-        r#"[{"file":"/idf/components/usb/usb_phy.c"},{"file":"/idf/components/hal/start.S"}]"#,
+        r#"[{"file":"/idf/components/usb/usb_phy.c","command":"gcc -c /idf/components/usb/usb_phy.c"},{"file":"/idf/components/hal/start.S","command":"gcc -c /idf/components/hal/start.S"}]"#,
         Path::new("/idf/components"),
         Path::new("/out"),
     )?;
@@ -338,4 +338,30 @@ fn an_anonymous_file_before_the_linker_symbols_is_a_marker() {
         assert_eq!(link::files([driver, marker, other].into_iter())[1], "");
     }
     assert_eq!(link::files([driver, marker].into_iter()), ["usb_phy.c", ""]);
+}
+
+#[test]
+fn compiler_commands_name_the_registered_translation_unit() {
+    let check = |entry| {
+        check_commands(
+            &serde_json::Value::Array(vec![entry]).to_string(),
+            Path::new("/idf/components"),
+            Path::new("/out"),
+        )
+    };
+    let file = "/idf/components/usb/usb_phy.c";
+    for entry in [
+        serde_json::json!({"file":file}),
+        serde_json::json!({"file":file, "command":false}),
+        serde_json::json!({"file":file, "command":"gcc -c /external/other.c"}),
+        serde_json::json!({"file":file, "command":format!("gcc -c {file} /external/other.c")}),
+        serde_json::json!({"file":file, "command":format!("gcc /external/other.S -c {file}")}),
+        serde_json::json!({"file":file, "command":format!("gcc -c /external/other.cpp -c {file}")}),
+    ] {
+        assert!(check(entry.clone()).is_err(), "{entry}");
+    }
+    for input in [file.to_owned(), format!("\"{file}\"")] {
+        let entry = serde_json::json!({"file": file, "command": format!("gcc -o usb_phy.c.obj -c {input}")});
+        assert!(check(entry).is_ok());
+    }
 }
