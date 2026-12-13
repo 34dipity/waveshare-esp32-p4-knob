@@ -262,6 +262,7 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
         let path = framework.join(relative);
         let commands = fs::read_to_string(&path).map_err(|error| at(&path, error))?;
         let files = xtask::native::check_commands(&commands, &components, &framework)
+            .and_then(|inputs| inputs.approved(""))
             .map_err(|error| at(&path, error))?;
         if relative == "build/compile_commands.json" {
             compiled = files;

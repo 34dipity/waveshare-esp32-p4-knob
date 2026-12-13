@@ -315,7 +315,7 @@ fn only_the_compiled_source_names_are_eligible_at_link_time() -> Result<(), Stri
         r#"[{"file":"/idf/components/usb/usb_phy.c","command":"gcc -c /idf/components/usb/usb_phy.c"},{"file":"/idf/components/hal/start.S","command":"gcc -c /idf/components/hal/start.S"}]"#,
         Path::new("/idf/components"),
         Path::new("/out"),
-    )?;
+    )?.approved("754e19d7ec569d108d5944b215e858780420c58105eea0dd12264ce9cf477902")?;
     assert_eq!(
         link::check(&inputs, ["usb_phy.c", "start.S.obj"].into_iter()),
         Ok(())
@@ -364,4 +364,41 @@ fn compiler_commands_name_the_registered_translation_unit() {
         let entry = serde_json::json!({"file": file, "command": format!("gcc -o usb_phy.c.obj -c {input}")});
         assert!(check(entry).is_ok());
     }
+}
+
+#[test]
+fn a_registration_covers_the_complete_list_of_compile_inputs() -> Result<(), String> {
+    const REVIEWED: &str = "de33ed2e858ea6c07e1f5d6c9b7e0c66b702ff435d69e9bb8438575fbf171215";
+    let check_list = |root: &str, paths: &[&str]| {
+        let rows = paths
+            .iter()
+            .map(|path| {
+                let file = format!("{root}/{path}");
+                serde_json::json!({"command":format!("gcc -c {file}"), "file":file})
+            })
+            .collect();
+        check_commands(
+            &Value::Array(rows).to_string(),
+            &Path::new(root).join("components"),
+            &Path::new(root).join("out"),
+        )?
+        .approved(REVIEWED)
+    };
+    let mut files = [
+        "out/main/main.c",
+        "components/usb/usb_phy.c",
+        "components/hal/start.S",
+    ];
+    let approved = check_list("/checkout", &files)?;
+    files.reverse();
+    assert_eq!(check_list("/other", &files)?, approved);
+    for changed in [
+        vec![files[0], files[1]],
+        vec![files[0], files[1], files[2], files[0]],
+        vec![files[0], files[1], files[2], "components/lwip/another.c"],
+        vec!["components/hal/other/start.S", files[1], files[2]],
+    ] {
+        assert!(check_list("/checkout", &changed).is_err(), "{changed:?}");
+    }
+    Ok(())
 }

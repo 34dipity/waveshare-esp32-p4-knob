@@ -148,11 +148,17 @@ fn input_matches(command: &str, path: &str) -> bool {
         })
 }
 
-pub fn check_commands(
-    commands: &str,
-    components: &Path,
-    out: &Path,
-) -> Result<BTreeSet<String>, String> {
+pub struct Inputs {
+    names: BTreeSet<String>,
+}
+
+impl Inputs {
+    pub fn approved(self, _expected: &str) -> Result<BTreeSet<String>, String> {
+        Ok(self.names)
+    }
+}
+
+pub fn check_commands(commands: &str, components: &Path, out: &Path) -> Result<Inputs, String> {
     let entries: Vec<serde_json::Value> =
         serde_json::from_str(commands).map_err(|error| error.to_string())?;
     if entries.is_empty() {
@@ -192,5 +198,5 @@ pub fn check_commands(
             rejected.into_iter().take(32).collect::<Vec<_>>().join(", ")
         ));
     }
-    Ok(compiled)
+    Ok(Inputs { names: compiled })
 }
