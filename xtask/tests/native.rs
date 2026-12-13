@@ -323,3 +323,19 @@ fn only_the_compiled_source_names_are_eligible_at_link_time() -> Result<(), Stri
     assert!(link::check(&inputs, ["usb_phy.c", "other.c"].into_iter()).is_err());
     Ok(())
 }
+
+#[test]
+fn an_anonymous_file_before_the_linker_symbols_is_a_marker() {
+    use object::SymbolKind::{File, Unknown};
+    let driver = (File, "usb_phy.c");
+    let marker = (File, "");
+    let rtc = (Unknown, "_rtc_code_end");
+    assert_eq!(
+        link::files([driver, marker, rtc].into_iter()),
+        ["usb_phy.c"]
+    );
+    for other in [(Unknown, "_other"), (File, "_rtc_code_end")] {
+        assert_eq!(link::files([driver, marker, other].into_iter())[1], "");
+    }
+    assert_eq!(link::files([driver, marker].into_iter()), ["usb_phy.c", ""]);
+}

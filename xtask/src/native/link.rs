@@ -158,3 +158,9 @@ pub fn check<'a>(
     }
     Ok(())
 }
+
+pub fn files<'a>(symbols: impl Iterator<Item = (object::SymbolKind, &'a str)>) -> Vec<&'a str> {
+    symbols
+        .filter_map(|(kind, name)| (kind == object::SymbolKind::File).then_some(name))
+        .collect()
+}
