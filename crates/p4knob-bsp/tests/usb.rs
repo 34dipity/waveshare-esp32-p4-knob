@@ -16,6 +16,72 @@ fn configuration_counts_a_down_before_exposing_the_link() {
 }
 
 #[test]
+fn an_abandoned_held_report_cannot_leave() {
+    let mut bus = connected();
+    let old = queued(&mut bus, 2);
+    bus.abandon();
+    assert!(bus.offer().is_none());
+    bus.armed(old);
+    bus.complete(old, true);
+    assert_eq!(bus.counts().taken, 0);
+}
+
+#[test]
+fn clearing_a_halt_releases_the_endpoint_for_the_next_report() {
+    let mut bus = connected();
+    let first = queued(&mut bus, 2);
+    bus.armed(first);
+    bus.abandon();
+    let next = queued(&mut bus, 3);
+    assert_ne!(first, next);
+    assert!(bus.ready());
+    assert_eq!(bus.counts().failed, 0);
+}
+
+#[test]
+fn a_refusal_cannot_assign_the_previous_completion_to_the_held_report() {
+    let mut bus = connected();
+    let old = queued(&mut bus, 2);
+    bus.armed(old);
+    bus.abandon();
+    let held = queued(&mut bus, 2);
+    bus.complete(old, true);
+    assert_eq!(bus.counts().taken, 0);
+    assert_eq!(bus.offer().map(|tx| tx.token), Some(held));
+}
+
+#[test]
+fn a_late_completion_of_an_abandoned_report_counts_nowhere() {
+    let mut bus = connected();
+    let first = queued(&mut bus, 2);
+    bus.armed(first);
+    bus.abandon();
+    let second = queued(&mut bus, 2);
+    bus.armed(second);
+    bus.complete(first, true);
+    bus.complete(first, false);
+    assert_eq!(bus.counts().taken, 0);
+    assert_eq!(bus.counts().failed, 0);
+    bus.complete(second, true);
+    assert_eq!(bus.counts().taken, 1);
+}
+
+#[test]
+fn abandonment_keeps_the_queue_available_behind_a_busy_endpoint() {
+    let mut bus = connected();
+    let first = queued(&mut bus, 2);
+    bus.armed(first);
+    for _ in 0..32 {
+        assert!(bus.queue_report(2, &[1, 0], 1));
+        bus.abandon();
+    }
+    bus.complete(first, true);
+    assert_eq!(bus.counts().taken, 0);
+    assert!(bus.offer().is_none());
+    queued(&mut bus, 2);
+}
+
+#[test]
 fn a_refusal_holds_the_report_until_the_bus_takes_it() {
     let mut bus = connected();
     let token = queued(&mut bus, 2);

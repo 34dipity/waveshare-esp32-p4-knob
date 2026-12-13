@@ -109,6 +109,8 @@ impl Usb {
         }
     }
 
+    pub fn abandon(&mut self) {}
+
     pub fn complete(&mut self, token: u32, success: bool) {
         if self.active == Some(token) {
             self.active = None;
