@@ -94,3 +94,36 @@ pub fn pair(radio: &mut Radio, host: RadioHost) -> Steps {
     }
     steps
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use device_core::radio::Advertisement;
+
+    #[test]
+    fn replacing_an_advertisement_preserves_other_commands_in_order() {
+        let announce = |discoverable| {
+            RadioAsk::Advertise(Advertisement {
+                address: [1; 6],
+                discoverable,
+            })
+        };
+        let mut steps = Steps::new();
+        for ask in [
+            RadioAsk::Link(true),
+            announce(false),
+            RadioAsk::Accept(false),
+            announce(true),
+        ] {
+            steps.take(ask);
+        }
+        assert_eq!(
+            steps.as_slice(),
+            &[
+                RadioAsk::Link(true),
+                RadioAsk::Accept(false),
+                announce(true)
+            ]
+        );
+    }
+}
