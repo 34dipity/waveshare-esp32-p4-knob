@@ -58,7 +58,7 @@ const EMULATED_FLASH: Flash = Flash {
 const PARTITION_TABLE_OFFSET: usize = 0x8000;
 const LOWEST_REVISION: u16 = 300;
 const FORBIDDEN_SYMBOLS: [&str; 2] = ["i2c_acquire_bus_handle", "esp_bt_controller_init"];
-const REQUIRED_SYMBOLS: [&str; 20] = [
+const REQUIRED_SYMBOLS: [&str; 19] = [
     "esp_extconn_get_mac",
     "esp_wifi_init",
     "esp_wifi_scan_start",
@@ -78,7 +78,6 @@ const REQUIRED_SYMBOLS: [&str; 20] = [
     "sdmmc_read_sectors",
     "i2s_channel_init_std_mode",
     "esp_ota_get_running_partition",
-    "esp_mqtt_client_init",
 ];
 const TRANSPORT_SYMBOLS: [&str; 5] = [
     "sd_pwr_ctrl_new_on_chip_ldo",
@@ -176,13 +175,10 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
         .parent()
         .ok_or_else(|| at(&workspace, "firmware workspace has no parent"))?;
     let components = workspace.join(COMPONENTS);
-    let description = components_manifest(
-        variant.registry_components(),
-        &ComponentInputs {
-            local: text(&components)?,
-            bindings: text(&components.join(BINDINGS_HEADER))?,
-        },
-    );
+    let description = components_manifest(&ComponentInputs {
+        local: text(&components)?,
+        bindings: text(&components.join(BINDINGS_HEADER))?,
+    });
     let mut sources = Vec::new();
     files(&components, &mut sources)?;
     let mut inputs = Vec::from([(

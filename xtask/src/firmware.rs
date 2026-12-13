@@ -4,25 +4,6 @@ const DIGEST_CHARACTERS: usize = 16;
 const BOARD_DEFAULTS: &str = "sdkconfig.defaults";
 const NEWLIB_DEFAULTS: &str = "sdkconfig.defaults.newlib";
 const EMULATOR_DEFAULTS: &str = "sdkconfig.defaults.emulator";
-const MESSAGE_CLIENT: RegistryComponent = RegistryComponent {
-    name: "espressif/mqtt",
-    version: "1.1.0",
-};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RegistryComponent {
-    pub name: &'static str,
-    pub version: &'static str,
-}
-
-impl RegistryComponent {
-    fn entry(self) -> String {
-        format!(
-            "[[extra_components]]\nremote_component = {{ name = {:?}, version = {:?} }}\n\n",
-            self.name, self.version
-        )
-    }
-}
 
 #[derive(Debug, Clone, Copy)]
 pub struct ComponentInputs<'a> {
@@ -30,10 +11,9 @@ pub struct ComponentInputs<'a> {
     pub bindings: &'a str,
 }
 
-pub fn components_manifest(registry: &[RegistryComponent], inputs: &ComponentInputs<'_>) -> String {
-    let registry: String = registry.iter().map(|component| component.entry()).collect();
+pub fn components_manifest(inputs: &ComponentInputs<'_>) -> String {
     format!(
-        "{registry}[[extra_components]]\ncomponent_dirs = [{:?}]\nbindings_header = {:?}\n",
+        "[[extra_components]]\ncomponent_dirs = [{:?}]\nbindings_header = {:?}\n",
         inputs.local, inputs.bindings
     )
 }
@@ -81,13 +61,6 @@ impl Variant {
         match self {
             Self::RadioA | Self::RadioB | Self::Emulator => "v5.5.6",
             Self::Idf61 => "v6.1",
-        }
-    }
-
-    pub fn registry_components(self) -> &'static [RegistryComponent] {
-        match self {
-            Self::RadioA | Self::RadioB | Self::Emulator => &[],
-            Self::Idf61 => &[MESSAGE_CLIENT],
         }
     }
 
@@ -429,6 +402,9 @@ pub fn forbidden_symbol<'a>(
         "knob_usb_",
         "dcd_",
         "knob_guard_",
+        "esp_mqtt_",
+        "mqtt_",
+        "mqtt5_",
         "esp_sntp_",
         "sntp_",
         "esp_netif_sntp_",

@@ -299,20 +299,15 @@ const INPUTS: ComponentInputs<'static> = ComponentInputs {
 
 #[test]
 fn the_components_manifest_excludes_both_native_radio_drivers() -> Result<(), toml::de::Error> {
-    for variant in [
-        Variant::RadioA,
-        Variant::RadioB,
-        Variant::Idf61,
-        Variant::Emulator,
-    ] {
-        let source = components_manifest(variant.registry_components(), &INPUTS);
-        assert!(!source.contains("esp-extconn"), "{variant:?} {source}");
+    {
+        let source = components_manifest(&INPUTS);
+        assert!(!source.contains("esp-extconn"), "{source}");
         let manifest = source.parse::<toml::Table>()?;
         let components = manifest["extra_components"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        assert_eq!(components.len(), variant.registry_components().len() + 1);
+        assert_eq!(components.len(), 1);
         let local = &components[components.len() - 1];
         assert_eq!(local["bindings_header"].as_str(), Some(INPUTS.bindings));
         assert_eq!(local["component_dirs"][0].as_str(), Some(INPUTS.local));
@@ -393,7 +388,6 @@ fn the_emulator_variant_stays_out_of_device_selections() {
     assert_eq!(Selection::parse("emulator"), None);
     assert_eq!(Variant::Emulator.name(), "emulator");
     assert_eq!(Variant::Emulator.framework(), Variant::RadioA.framework());
-    assert_eq!(Variant::Emulator.registry_components(), []);
 
     let device = Variant::RadioA.sdkconfig_defaults();
     let emulator = Variant::Emulator.sdkconfig_defaults();
@@ -500,15 +494,7 @@ fn every_missing_required_symbol_is_reported_in_order() {
 
 #[test]
 fn all_frameworks_use_the_local_component_directory() {
-    for variant in [
-        Variant::RadioA,
-        Variant::RadioB,
-        Variant::Idf61,
-        Variant::Emulator,
-    ] {
-        let manifest = components_manifest(variant.registry_components(), &INPUTS);
-        assert!(!manifest.contains("remote_component"), "{variant:?}");
-    }
+    assert!(!components_manifest(&INPUTS).contains("remote_component"));
 }
 
 #[test]
