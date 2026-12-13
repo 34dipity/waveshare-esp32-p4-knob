@@ -28,11 +28,12 @@ pub trait Bus {
 
 pub struct Link<B> {
     bus: B,
+    sent: u32,
 }
 
 impl<B: Bus> Link<B> {
     pub fn open(bus: B) -> Result<Self, Fault> {
-        let mut link = Self { bus };
+        let mut link = Self { bus, sent: 0 };
         link.bus.idle()?;
         link.bus.control(2, Some(6))?;
         link.bus.control(4, Some(7))?;
@@ -82,19 +83,63 @@ impl<B: Bus> Link<B> {
     }
 }
 
+const END: u32 = 0x1f800;
+const BLOCK: usize = 512;
+
 impl<B: Bus> Link<B> {
     pub fn credits(&mut self) -> Result<u32, Fault> {
-        Ok(0)
+        Ok((self.register(0x44)? >> 16).wrapping_sub(self.sent) & 0xfff)
     }
+
+    pub fn download(&mut self, bytes: &mut [u8]) -> Result<(), Fault> {
+        if bytes.is_empty() || bytes.len() > 256 || !bytes.len().is_multiple_of(4) {
+            return Err(Fault::Size);
+        }
+        self.bus
+            .transfer(Function::Wifi, END - bytes.len() as u32, true, false, bytes)
+    }
+
     pub fn send(
         &mut self,
-        _function: Function,
-        _buffer: &mut [u8],
-        _length: usize,
+        function: Function,
+        buffer: &mut [u8],
+        length: usize,
     ) -> Result<(), Fault> {
+        self.packet(function, buffer, length, true)?;
+        if function == Function::Wifi {
+            self.sent = self.sent.wrapping_add(length.div_ceil(BLOCK) as u32);
+        }
         Ok(())
     }
-    pub fn download(&mut self, _bytes: &mut [u8]) -> Result<(), Fault> {
+
+    fn packet(
+        &mut self,
+        function: Function,
+        buffer: &mut [u8],
+        length: usize,
+        write: bool,
+    ) -> Result<(), Fault> {
+        if length == 0 || length > END as usize {
+            return Err(Fault::Size);
+        }
+        let data = buffer
+            .get_mut(..length.next_multiple_of(4))
+            .ok_or(Fault::Size)?;
+        data[length..].fill(0);
+        let (blocks, tail) = data.split_at_mut(length / BLOCK * BLOCK);
+        let mut address = match function {
+            Function::Wifi => END - length as u32,
+            Function::Bluetooth => 0,
+        };
+        if !blocks.is_empty() {
+            self.bus.transfer(function, address, write, true, blocks)?;
+            if !write && function == Function::Wifi {
+                address += blocks.len() as u32;
+            }
+        }
+        if !tail.is_empty() {
+            self.bus.transfer(function, address, write, false, tail)?;
+        }
         Ok(())
     }
 }
