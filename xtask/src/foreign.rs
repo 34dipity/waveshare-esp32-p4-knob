@@ -29,7 +29,7 @@ impl fmt::Display for ForeignFault {
             }
             Self::Outside { file, line } => write!(
                 formatter,
-                "{file}:{line} uses unsafe outside {FOREIGN_DIRECTORY}"
+                "{file}:{line} uses foreign code outside {FOREIGN_DIRECTORY}"
             ),
             Self::NoExpectation(module) => write!(
                 formatter,
@@ -85,23 +85,27 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
             .ok_or_else(|| missing("functions"))?;
         recorded.push((path, functions));
     }
-    for (path, source) in sources {
-        if path.starts_with(FOREIGN_DIRECTORY) {
-            continue;
-        }
-        if let Some(line) = unsafe_lines(source).first() {
-            return Err(ForeignFault::Outside {
-                file: (*path).to_owned(),
-                line: *line,
-            });
-        }
-    }
+    let parsed = sources
+        .iter()
+        .map(|&(path, source)| {
+            let found = Foreign::read(source)?;
+            if let Some(line) = found.first
+                && !path.starts_with(FOREIGN_DIRECTORY)
+            {
+                return Err(ForeignFault::Outside {
+                    file: path.to_owned(),
+                    line,
+                });
+            }
+            Ok((path, source, found))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
     let mut coverage = Coverage {
         modules: 0,
         functions: 0,
     };
-    for (path, source) in sources {
-        if !path.starts_with(FOREIGN_DIRECTORY) || unsafe_lines(source).is_empty() {
+    for (path, source, found) in &parsed {
+        if found.first.is_none() {
             continue;
         }
         let module = (*path).to_owned();
@@ -111,14 +115,20 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         let Some((_, functions)) = recorded.iter().find(|(recorded, _)| recorded == path) else {
             return Err(ForeignFault::UnrecordedModule(module));
         };
-        let called = calls(source);
-        if let Some(function) = called.iter().find(|call| !functions.contains(call)) {
+        let called = &found.calls;
+        if let Some(function) = called
+            .iter()
+            .find(|call| !functions.contains(&call.as_str()))
+        {
             return Err(ForeignFault::UnrecordedCall {
                 module,
                 function: (*function).to_owned(),
             });
         }
-        if let Some(function) = functions.iter().find(|function| !called.contains(function)) {
+        if let Some(function) = functions
+            .iter()
+            .find(|function| !called.contains(**function))
+        {
             return Err(ForeignFault::StaleCall {
                 module,
                 function: (*function).to_owned(),
@@ -128,9 +138,9 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         coverage.functions += functions.len();
     }
     if let Some((path, _)) = recorded.iter().find(|(path, _)| {
-        !sources
+        !parsed
             .iter()
-            .any(|(source_path, source)| source_path == path && !unsafe_lines(source).is_empty())
+            .any(|(source_path, _, found)| source_path == path && found.first.is_some())
     }) {
         return Err(ForeignFault::StaleModule((*path).to_owned()));
     }
@@ -144,36 +154,55 @@ fn text<'a>(entry: &'a toml::Value, field: &str) -> Option<&'a str> {
         .filter(|value| !value.is_empty())
 }
 
-fn is_name(character: char) -> bool {
-    character.is_alphanumeric() || character == '_'
+#[derive(Default)]
+struct Foreign {
+    first: Option<usize>,
+    calls: std::collections::BTreeSet<String>,
 }
 
-fn code(line: &str) -> &str {
-    line.find("//").map_or(line, |comment| &line[..comment])
-}
+impl Foreign {
+    fn read(source: &str) -> Result<Self, ForeignFault> {
+        let mut found = Self::default();
+        found.visit(
+            source
+                .parse()
+                .map_err(|error: proc_macro2::LexError| ForeignFault::Syntax(error.to_string()))?,
+        );
+        Ok(found)
+    }
 
-fn unsafe_lines(source: &str) -> Vec<usize> {
-    const KEYWORD: &str = "unsafe";
-    source
-        .lines()
-        .enumerate()
-        .filter(|(_, line)| {
-            let code = code(line);
-            let mut quoted = false;
-            let mut previous = ' ';
-            code.char_indices().any(|(at, character)| {
-                if character == '"' && previous != '\\' {
-                    quoted = !quoted;
-                }
-                previous = character;
-                !quoted
-                    && code[at..].starts_with(KEYWORD)
-                    && !code[..at].ends_with(is_name)
-                    && !code[at + KEYWORD.len()..].starts_with(is_name)
-            })
-        })
-        .map(|(index, _)| index + 1)
-        .collect()
+    fn visit(&mut self, stream: proc_macro2::TokenStream) {
+        use proc_macro2::{
+            Delimiter,
+            TokenTree::{Group, Ident, Punct},
+        };
+        let tokens: Vec<_> = stream.into_iter().collect();
+        for (offset, token) in tokens.iter().enumerate() {
+            if let Group(group) = token {
+                self.visit(group.stream());
+                continue;
+            }
+            let Ident(name) = token else {
+                continue;
+            };
+            let next = &tokens[offset + 1..];
+            if name == "unsafe"
+                || (name == "extern" && !matches!(next.first(),Some(Ident(what)) if what=="crate"))
+            {
+                self.first.get_or_insert(name.span().start().line);
+            }
+            if (name == "sys" || name == "esp_idf_sys")
+                && let [Punct(a), Punct(b), Ident(function), Group(args), ..] = next
+                && a.as_char() == ':'
+                && b.as_char() == ':'
+                && args.delimiter() == Delimiter::Parenthesis
+                && function != "link_patches"
+            {
+                self.first.get_or_insert(name.span().start().line);
+                self.calls.insert(function.to_string());
+            }
+        }
+    }
 }
 
 fn expects_unsafe_code(source: &str) -> bool {
@@ -197,24 +226,4 @@ fn expects_unsafe_code(source: &str) -> bool {
         });
         parsed.is_ok() && found && explained
     })
-}
-
-fn calls(source: &str) -> Vec<&str> {
-    const PREFIX: &str = "sys::";
-    let mut called = Vec::new();
-    for line in source.lines().map(code) {
-        let mut rest = line;
-        while let Some(found) = rest.find(PREFIX) {
-            let after = &rest[found + PREFIX.len()..];
-            let name_end = after
-                .find(|character| !is_name(character))
-                .unwrap_or(after.len());
-            let name = &after[..name_end];
-            if !name.is_empty() && after[name_end..].starts_with('(') && !called.contains(&name) {
-                called.push(name);
-            }
-            rest = after;
-        }
-    }
-    called
 }
