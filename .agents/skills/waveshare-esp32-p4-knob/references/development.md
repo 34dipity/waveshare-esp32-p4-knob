@@ -584,6 +584,9 @@ It drives the second input first, so a change from brake to coast passes no reve
 The adapter spins the motor only after the timer guard confirms that it runs, so a guard that failed to start leaves the motor silent.
 The Rust interrupt handler in `firmware/src/ffi/guard.rs` samples both system timer counters every 500 µs.
 The board crate uses elapsed processor cycles to correct a counter that moved back.
+The timer needs a valid clock sample before the motor can start.
+An earlier check accepted the lock even if the sample had no counter.
+Tests now reject zero and out-of-range scales before the timer starts and exercise a retry with a valid scale.
 The handler runs in internal instruction memory and calls no external functions.
 The guard runs during each spin and for 200 ms after the motor stops.
 The stop callback checks the most recent deadline, so an earlier callback can't stop a later spin.
