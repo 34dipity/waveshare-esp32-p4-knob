@@ -56,8 +56,8 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/extconn.rs"
-reason = "The coprocessor component starts the radio link through C alone."
-functions = ["esp_extconn_init"]
+reason = "The radio worker drives reset and supplies the device address to the Wi-Fi stack."
+functions = ["gpio_config", "gpio_set_level"]
 
 [[module]]
 path = "firmware/src/ffi/guard.rs"
@@ -95,3 +95,20 @@ functions = ["esp_wifi_set_config"]
 path = "firmware/src/ffi/usb.rs"
 reason = "The USB port sets up the transceiver, waits for the controller, and registers the interrupt through the framework."
 functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]
+
+[[module]]
+path = "firmware/src/ffi/wireless.rs"
+reason = "The Wi-Fi and Bluetooth libraries exchange descriptors and packet buffers through callbacks."
+functions = [
+  "esf_buf_recycle",
+  "esp_wifi_is_tx_callback",
+  "net80211_en_txdq",
+  "esp_sip_txd_post",
+  "esp_sip_recycle",
+  "esp_bluedroid_attach_hci_driver",
+  "sip_register_tx_cmd_cb",
+  "sip_register_tx_data_cb",
+  "sip_register_get_coex_status_cb",
+  "sip_rx_process",
+  "coex_schm_status_set",
+]

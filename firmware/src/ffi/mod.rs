@@ -7,3 +7,4 @@ pub mod guard;
 pub mod hid;
 pub mod station;
 pub mod usb;
+mod wireless;
