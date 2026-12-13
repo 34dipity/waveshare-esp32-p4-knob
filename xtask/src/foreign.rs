@@ -150,6 +150,11 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
             continue;
         }
         let module = (*path).to_owned();
+        if found.declaration {
+            return Err(ForeignFault::Syntax(format!(
+                "use the registered bindings in {module}"
+            )));
+        }
         if !expects_unsafe_code(source) {
             return Err(ForeignFault::NoExpectation(module));
         }
@@ -229,6 +234,7 @@ struct Foreign {
     callbacks: BTreeSet<String>,
     interrupts: BTreeSet<String>,
     invalid_interrupt: bool,
+    declaration: bool,
 }
 
 fn hidden_binding(tree: &syn::UseTree, in_sys: bool) -> bool {
@@ -332,16 +338,20 @@ impl Foreign {
             {
                 self.first.get_or_insert(name.span().start().line);
             }
-            if name == "extern"
-                && let [
-                    proc_macro2::TokenTree::Literal(_),
-                    Ident(keyword),
-                    Ident(handler),
-                    ..,
-                ] = next
-                && keyword == "fn"
-            {
-                self.callbacks.insert(handler.to_string());
+            if name == "extern" {
+                let signature = match next {
+                    [proc_macro2::TokenTree::Literal(_), signature @ ..] => signature,
+                    _ => next,
+                };
+                match signature {
+                    [Ident(keyword), Ident(handler), ..] if keyword == "fn" => {
+                        self.callbacks.insert(handler.to_string());
+                    }
+                    [Group(body), ..] if body.delimiter() == Delimiter::Brace => {
+                        self.declaration = true
+                    }
+                    _ => {}
+                }
             }
             if (name == "sys" || name == "esp_idf_sys")
                 && let [Punct(a), Punct(b), Ident(function), rest @ ..] = next
