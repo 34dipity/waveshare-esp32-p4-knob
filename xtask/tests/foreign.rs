@@ -401,3 +401,35 @@ fn the_wireless_queue_is_free_while_the_bus_or_host_may_block() -> Result<(), sy
     assert_eq!(checked, 2);
     Ok(())
 }
+
+#[test]
+fn indirect_foreign_functions_need_records_for_their_adapters() {
+    let path = "firmware/src/ffi/usb.rs";
+    for value in [
+        "Some(sys::transfer)",
+        "esp_idf_sys::transfer",
+        "register!(Some(esp_idf_svc::sys::transfer))",
+        "(sys::transfer)(1)",
+        "sys::transfer as Handler",
+    ] {
+        let source = format!("{USB}\nfn install() {{ let _dispatch = {value}; }}");
+        let inputs = sources(&[(path, &source)]);
+        assert_eq!(
+            check(&inputs, RECORD),
+            Err(ForeignFault::UnrecordedCall {
+                module: text(path),
+                function: text("transfer")
+            }),
+            "{value}"
+        );
+        let recorded = RECORD.replace("[\"knob_usb_start\"]", "[\"knob_usb_start\", \"transfer\"]");
+        assert!(check(&inputs, &recorded).is_ok());
+    }
+    let external = "fn handler() { let _transfer = Some(sys::transfer); }";
+    assert!(matches!(
+        check(&sources(&[("firmware/src/io.rs", external)]), RECORD),
+        Err(ForeignFault::Outside { line: 1, .. })
+    ));
+    let values = "fn handler(status: sys::esp_err_t) { let _error = sys::ESP_FAIL; let _mode = sys::gpio_mode_t_GPIO_MODE_OUTPUT; }";
+    assert!(check(&sources(&[("firmware/src/io.rs", values)]), RECORD).is_ok());
+}
