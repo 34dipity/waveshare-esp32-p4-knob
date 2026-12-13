@@ -87,3 +87,40 @@ fn the_usb_driver_stops_at_the_physical_interface() {
         assert!(check(&[&format!("/idf/components/usb/{file}")]).is_err());
     }
 }
+
+#[test]
+fn the_preview_uses_the_same_rust_window_stack_on_desktop_targets() -> std::io::Result<()> {
+    for platform in [
+        "aarch64-apple-darwin",
+        "x86_64-unknown-linux-gnu",
+        "x86_64-pc-windows-msvc",
+    ] {
+        let tree = std::process::Command::new(env!("CARGO"))
+            .args([
+                "tree",
+                "--locked",
+                "--package",
+                "native-preview",
+                "--edges",
+                "normal,build",
+                "--prefix",
+                "none",
+                "--target",
+                platform,
+            ])
+            .output()?;
+        assert!(
+            tree.status.success(),
+            "{}",
+            String::from_utf8_lossy(&tree.stderr)
+        );
+        let text = String::from_utf8_lossy(&tree.stdout);
+        let has = |name| {
+            text.lines()
+                .any(|line| line.split_whitespace().next() == Some(name))
+        };
+        assert!(!has("minifb"), "{platform} compiles native window code");
+        assert!(has("winit") && has("softbuffer"), "{platform}");
+    }
+    Ok(())
+}
