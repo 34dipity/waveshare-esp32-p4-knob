@@ -226,13 +226,16 @@ impl Guard {
         let Some(driver) = driver.as_mut() else {
             return false;
         };
-        driver.schedule.hold(|| {
-            if !access(|state| *state = Counter::new(cycles(), snapshot(), driver.per_us)) {
-                return false;
-            }
-            // SAFETY: The driver holds an enabled idle timer with a fresh sample for the first interrupt.
-            unsafe { sys::gptimer_start(driver.timer) == sys::ESP_OK }
-        })
+        driver.schedule.hold(
+            || Counter::new(cycles(), snapshot(), driver.per_us),
+            |sample| {
+                if !access(|state| *state = sample) {
+                    return false;
+                }
+                // SAFETY: The driver holds an enabled idle timer with a fresh sample for the first interrupt.
+                unsafe { sys::gptimer_start(driver.timer) == sys::ESP_OK }
+            },
+        )
     }
     pub fn release(&self) {
         let mut driver = driver();

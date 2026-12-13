@@ -43,9 +43,13 @@ pub struct Guard {
     until: Option<u64>,
 }
 impl Guard {
-    pub fn hold(&mut self, start: impl FnOnce() -> bool) -> bool {
+    pub fn hold(
+        &mut self,
+        sample: impl FnOnce() -> Option<Counter>,
+        start: impl FnOnce(Option<Counter>) -> bool,
+    ) -> bool {
         self.until = None;
-        self.running = self.running || start();
+        self.running = self.running || start(sample());
         self.running
     }
     pub fn release(&mut self, now: u64) -> bool {

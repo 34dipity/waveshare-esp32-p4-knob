@@ -26,21 +26,22 @@ fn every_backward_counter_uses_the_processor_elapsed_time_even_across_a_wrap() {
 #[test]
 fn the_motor_requires_a_running_timer_and_stale_stops_cannot_shorten_a_tail() {
     assert_eq!(TAIL_US, 200_000);
+    let sample = || Counter::new(0, [0, 0], 400);
     let mut guard = Guard::default();
     let mut calls = 0;
-    assert!(!guard.hold(|| {
+    assert!(!guard.hold(sample, |_| {
         calls += 1;
         false
     }));
     assert!(!guard.release(5));
     assert!(!guard.stop(300_000, || unreachable!()));
-    assert!(guard.hold(|| {
+    assert!(guard.hold(sample, |_| {
         calls += 1;
         true
     }));
     assert!(guard.release(30));
     assert!(!guard.stop(200_029, || unreachable!()));
-    assert!(guard.hold(|| unreachable!()));
+    assert!(guard.hold(sample, |_| unreachable!()));
     assert!(!guard.stop(200_030, || unreachable!()));
     assert!(guard.release(220_000));
     assert!(!guard.stop(220_000, || unreachable!()));
@@ -48,7 +49,7 @@ fn the_motor_requires_a_running_timer_and_stale_stops_cannot_shorten_a_tail() {
     assert!(!guard.stop(420_000, || false));
     assert!(guard.stop(420_001, || true));
     assert!(!guard.stop(430_000, || unreachable!()));
-    assert!(guard.hold(|| {
+    assert!(guard.hold(sample, |_| {
         calls += 1;
         true
     }));
