@@ -1,4 +1,7 @@
-use std::fmt;
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fmt,
+};
 
 pub const FOREIGN_DIRECTORY: &str = "firmware/src/ffi/";
 
@@ -14,6 +17,7 @@ pub enum ForeignFault {
     MissingField { module: String, field: &'static str },
     Outside { file: String, line: usize },
     NoExpectation(String),
+    Names { module: String, field: &'static str },
     UnrecordedModule(String),
     StaleModule(String),
     UnrecordedCall { module: String, function: String },
@@ -31,6 +35,9 @@ impl fmt::Display for ForeignFault {
                 formatter,
                 "{file}:{line} uses foreign code outside {FOREIGN_DIRECTORY}"
             ),
+            Self::Names { module, field } => {
+                write!(formatter, "{module} and its {field} record disagree")
+            }
             Self::NoExpectation(module) => write!(
                 formatter,
                 "{module} lacks the unsafe_code expectation with its reason"
@@ -58,6 +65,21 @@ impl fmt::Display for ForeignFault {
 
 impl std::error::Error for ForeignFault {}
 
+struct Module<'a> {
+    functions: BTreeSet<&'a str>,
+    callbacks: BTreeSet<&'a str>,
+}
+
+fn names<'a>(entry: &'a toml::Value, field: &str) -> Option<BTreeSet<&'a str>> {
+    let array = entry.get(field)?.as_array()?;
+    let items = array
+        .iter()
+        .map(toml::Value::as_str)
+        .collect::<Option<BTreeSet<_>>>()?;
+    (items.len() == array.len() && !items.iter().any(|item| item.trim().is_empty()))
+        .then_some(items)
+}
+
 pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, ForeignFault> {
     let table = record
         .parse::<toml::Table>()
@@ -66,7 +88,7 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         .get("module")
         .and_then(toml::Value::as_array)
         .map_or(&[][..], Vec::as_slice);
-    let mut recorded: Vec<(&str, Vec<&str>)> = Vec::new();
+    let mut recorded = BTreeMap::new();
     for (index, entry) in records.iter().enumerate() {
         let path = text(entry, "path").ok_or_else(|| ForeignFault::MissingField {
             module: format!("record {}", index + 1),
@@ -77,13 +99,26 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
             field,
         };
         text(entry, "reason").ok_or_else(|| missing("reason"))?;
-        let functions: Vec<&str> = entry
-            .get("functions")
-            .and_then(toml::Value::as_array)
-            .map(|functions| functions.iter().filter_map(toml::Value::as_str).collect())
-            .filter(|functions: &Vec<&str>| !functions.is_empty())
+        let functions = names(entry, "functions")
+            .filter(|list| !list.is_empty())
             .ok_or_else(|| missing("functions"))?;
-        recorded.push((path, functions));
+        let callbacks = if entry.get("callbacks").is_some() {
+            names(entry, "callbacks").ok_or_else(|| missing("callbacks"))?
+        } else {
+            BTreeSet::new()
+        };
+        if recorded
+            .insert(
+                path,
+                Module {
+                    functions,
+                    callbacks,
+                },
+            )
+            .is_some()
+        {
+            return Err(ForeignFault::Syntax(format!("duplicate module {path}")));
+        }
     }
     let parsed = sources
         .iter()
@@ -112,9 +147,23 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         if !expects_unsafe_code(source) {
             return Err(ForeignFault::NoExpectation(module));
         }
-        let Some((_, functions)) = recorded.iter().find(|(recorded, _)| recorded == path) else {
+        let Some(Module {
+            functions,
+            callbacks,
+        }) = recorded.get(path)
+        else {
             return Err(ForeignFault::UnrecordedModule(module));
         };
+        if !callbacks
+            .iter()
+            .copied()
+            .eq(found.callbacks.iter().map(String::as_str))
+        {
+            return Err(ForeignFault::Names {
+                module,
+                field: "callbacks",
+            });
+        }
         let called = &found.calls;
         if let Some(function) = called
             .iter()
@@ -137,12 +186,12 @@ pub fn check(sources: &[(&str, &str)], record: &str) -> Result<Coverage, Foreign
         coverage.modules += 1;
         coverage.functions += functions.len();
     }
-    if let Some((path, _)) = recorded.iter().find(|(path, _)| {
+    if let Some(path) = recorded.keys().copied().find(|path| {
         !parsed
             .iter()
             .any(|(source_path, _, found)| source_path == path && found.first.is_some())
     }) {
-        return Err(ForeignFault::StaleModule((*path).to_owned()));
+        return Err(ForeignFault::StaleModule(path.to_owned()));
     }
     Ok(coverage)
 }
@@ -157,7 +206,8 @@ fn text<'a>(entry: &'a toml::Value, field: &str) -> Option<&'a str> {
 #[derive(Default)]
 struct Foreign {
     first: Option<usize>,
-    calls: std::collections::BTreeSet<String>,
+    calls: BTreeSet<String>,
+    callbacks: BTreeSet<String>,
 }
 
 impl Foreign {
@@ -190,6 +240,17 @@ impl Foreign {
                 || (name == "extern" && !matches!(next.first(),Some(Ident(what)) if what=="crate"))
             {
                 self.first.get_or_insert(name.span().start().line);
+            }
+            if name == "extern"
+                && let [
+                    proc_macro2::TokenTree::Literal(_),
+                    Ident(keyword),
+                    Ident(handler),
+                    ..,
+                ] = next
+                && keyword == "fn"
+            {
+                self.callbacks.insert(handler.to_string());
             }
             if (name == "sys" || name == "esp_idf_sys")
                 && let [Punct(a), Punct(b), Ident(function), Group(args), ..] = next

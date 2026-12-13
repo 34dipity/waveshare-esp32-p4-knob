@@ -46,6 +46,7 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/display.rs"
+callbacks = ["hold_panel_in_reset"]
 reason = "The framework starts the pixel panel of the display link and runs the steps of a restart through C alone."
 functions = [
   "esp_lcd_panel_init",
@@ -56,11 +57,13 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/extconn.rs"
+callbacks = ["esp_extconn_get_mac"]
 reason = "The radio worker drives reset and supplies the device address to the Wi-Fi stack."
 functions = ["gpio_config", "gpio_set_level"]
 
 [[module]]
 path = "firmware/src/ffi/guard.rs"
+callbacks = ["p4knob_repair_clock", "stop"]
 reason = "The timer interrupt checks both system counters and restores them after a backward jump."
 functions = [
   "gptimer_stop",
@@ -79,6 +82,7 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/hid.rs"
+callbacks = ["record", "serve_gatt"]
 reason = "The framework exposes its report map parser and its Bluetooth input device profile through C alone."
 functions = [
   "esp_hid_parse_report_map",
@@ -101,11 +105,13 @@ functions = ["esp_wifi_set_config"]
 
 [[module]]
 path = "firmware/src/ffi/usb.rs"
+callbacks = ["interrupt"]
 reason = "The USB port sets up the transceiver, waits for the controller, and registers the interrupt through the framework."
 functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]
 
 [[module]]
 path = "firmware/src/ffi/wireless.rs"
+callbacks = ["available", "coexist", "command", "data", "register", "send"]
 reason = "The Wi-Fi and Bluetooth libraries exchange descriptors and packet buffers through callbacks."
 functions = [
   "esf_buf_recycle",
