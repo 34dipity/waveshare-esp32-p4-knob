@@ -254,6 +254,15 @@ impl Foreign {
         }
     }
 
+    fn binding(name: &str) -> bool {
+        !name.ends_with("_t")
+            && !name.contains("_t__bindgen_")
+            && !name
+                .split_once("_t_")
+                .is_some_and(|(_, value)| value.starts_with(char::is_uppercase))
+            && !name.starts_with(char::is_uppercase)
+    }
+
     fn visit(&mut self, stream: proc_macro2::TokenStream) {
         use proc_macro2::{
             Delimiter,
@@ -293,15 +302,20 @@ impl Foreign {
                 self.callbacks.insert(handler.to_string());
             }
             if (name == "sys" || name == "esp_idf_sys")
-                && let [Punct(a), Punct(b), Ident(function), Group(args), ..] = next
+                && let [Punct(a), Punct(b), Ident(function), rest @ ..] = next
                 && a.as_char() == ':'
                 && b.as_char() == ':'
-                && args.delimiter() == Delimiter::Parenthesis
+                && (matches!(rest, [Group(args), ..] if args.delimiter() == Delimiter::Parenthesis)
+                    || Self::binding(&function.to_string()))
                 && function != "link_patches"
             {
                 self.first.get_or_insert(name.span().start().line);
                 self.calls.insert(function.to_string());
                 if function == "esp_intr_alloc" {
+                    let [Group(args), ..] = rest else {
+                        self.invalid_interrupt = true;
+                        continue;
+                    };
                     let items: Vec<_> = args.stream().into_iter().collect();
                     let handler = items
                         .split(|token| matches!(token,Punct(mark) if mark.as_char()==','))
