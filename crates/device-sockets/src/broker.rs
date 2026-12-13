@@ -25,6 +25,9 @@ enum Phase {
 
 const REPLY_LIMIT: Duration = Duration::from_secs(10);
 pub struct Session<S> {
+    will_topic: String,
+    will_payload: Vec<u8>,
+    announced: bool,
     identifier: u16,
     pending: VecDeque<(u16, Duration)>,
     due: Duration,
@@ -48,6 +51,9 @@ impl<S: Read + Write> Session<S> {
         request.fill(0);
         sent?;
         Ok(Self {
+            will_topic: config.will_topic.into(),
+            will_payload: config.will_payload.to_vec(),
+            announced: false,
             identifier: 0,
             pending: VecDeque::new(),
             due: now.saturating_add(REPLY_LIMIT),
@@ -183,6 +189,9 @@ impl<S: Read + Write> Session<S> {
         };
         self.socket
             .write_all(&broker_wire::publish(topic, payload, id, retain))?;
+        if topic == self.will_topic {
+            self.announced = retain && once && payload == self.will_payload;
+        }
         if let Some(id) = id {
             self.pending
                 .push_back((id, now.saturating_add(REPLY_LIMIT)));
@@ -312,10 +321,17 @@ impl<S: Read + Write> Worker<S> {
         }
         result
     }
-}
-
-impl<S: Read + Write> Worker<S> {
-    pub fn stop(self, _: Duration) -> io::Result<()> {
+    pub fn stop(self, now: Duration) -> io::Result<()> {
+        if let Some(mut client) = self.session
+            && client.phase == Phase::Ready
+        {
+            if !client.will_topic.is_empty() && !client.announced {
+                let topic = core::mem::take(&mut client.will_topic);
+                let payload = core::mem::take(&mut client.will_payload);
+                client.publish(&topic, &payload, true, true, now)?;
+            }
+            client.disconnect()?;
+        }
         Ok(())
     }
 }
