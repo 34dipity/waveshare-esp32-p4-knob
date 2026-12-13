@@ -237,9 +237,9 @@ pub(crate) struct Dma<const N: usize>(std::ptr::NonNull<u8>);
 
 impl<const N: usize> Dma<N> {
     pub(crate) fn new() -> Result<Self, LinkFault> {
+        let capabilities = sys::MALLOC_CAP_DMA | sys::MALLOC_CAP_INTERNAL;
         // SAFETY: The allocator returns zeroed storage for N bytes or a null pointer.
-        let bytes =
-            unsafe { sys::heap_caps_calloc(1, N, sys::MALLOC_CAP_DMA | sys::MALLOC_CAP_INTERNAL) };
+        let bytes = unsafe { sys::heap_caps_calloc(1, N, capabilities) };
         std::ptr::NonNull::new(bytes.cast())
             .map(Self)
             .ok_or(LinkFault::NoMemory)
