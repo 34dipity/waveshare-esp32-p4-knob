@@ -24,7 +24,6 @@
 
 #include "knob_guard.h"
 
-/* Framework release 6 names the counter count in the hardware layer, and release 5.5 names it in the chip capabilities. */
 #ifdef SYSTIMER_LL_COUNTER_NUM
 #define GUARD_COUNTERS SYSTIMER_LL_COUNTER_NUM
 #else
@@ -37,9 +36,6 @@
 
 static const char *TAG = "knob_guard";
 
-/* A spinning motor disturbs this board enough that both system timer counters now and then jump back by seconds.
- * The operating system tick then waits for a time seconds away, and the interrupt watchdog resets the chip.
- * While the guard runs, a general purpose timer checks every 500 microseconds that the counters only move forward. */
 static gptimer_handle_t s_timer;
 static esp_timer_handle_t s_tail;
 static SemaphoreHandle_t s_lock;
@@ -55,7 +51,6 @@ static uint64_t IRAM_ATTR counter_read(uint32_t unit)
     systimer_ll_counter_snapshot(&SYSTIMER, unit);
     while (!systimer_ll_is_counter_value_valid(&SYSTIMER, unit)) {
     }
-    /* Low, high, then low again, because another reader may take a new snapshot between the reads. */
     uint32_t low;
     uint32_t high;
     uint32_t low_again = systimer_ll_get_counter_value_low(&SYSTIMER, unit);
@@ -80,14 +75,12 @@ static bool IRAM_ATTR check(gptimer_handle_t timer, const gptimer_alarm_event_da
     (void)timer;
     (void)event;
     (void)context;
-    /* The cycle counter runs from the processor clock and keeps the true elapsed time. */
     const uint32_t cycles = esp_cpu_get_cycle_count();
     const uint64_t elapsed = (uint64_t)(cycles - s_last_cycles) * SYSTIMER_TICKS_PER_US / s_cycles_per_us;
     s_last_cycles = cycles;
     for (uint32_t unit = 0; unit < GUARD_COUNTERS; unit++) {
         uint64_t value = counter_read(unit);
         if (value < s_last[unit]) {
-            /* A timer event that the step back skipped fires once the counter passes its time again. */
             value = s_last[unit] + elapsed;
             systimer_ll_set_counter_value(&SYSTIMER, unit, value);
             systimer_ll_apply_counter_value(&SYSTIMER, unit);

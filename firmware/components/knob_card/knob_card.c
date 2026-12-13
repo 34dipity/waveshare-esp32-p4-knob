@@ -8,15 +8,12 @@
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "sdmmc_cmd.h"
 
-/* The mount point, the open files, and the allocation unit of the saved board device definition. */
 #define KNOB_CARD_ROOT "/sdcard"
 #define KNOB_CARD_FILES 5
 #define KNOB_CARD_UNIT 65536
 #define KNOB_CARD_WIDTH 4
 
-/* The regulator channel that the component claimed, which it keeps for every later mount. */
 static sd_pwr_ctrl_handle_t s_supply;
-/* The mounted card, or none. */
 static sdmmc_card_t *s_card;
 
 static knob_card_answer_t answer_of(knob_card_state_t state)
@@ -25,14 +22,12 @@ static knob_card_answer_t answer_of(knob_card_state_t state)
     return answer;
 }
 
-/* Unmounts the mounted card, so the next check mounts again. */
 static void leave(void)
 {
     esp_vfs_fat_sdcard_unmount(KNOB_CARD_ROOT, s_card);
     s_card = NULL;
 }
 
-/* Claims the supply once and mounts a card that answers on slot 0, without formatting it. */
 static esp_err_t mount(const knob_card_wiring_t *wiring)
 {
     if (s_supply == NULL) {
@@ -73,7 +68,6 @@ knob_card_answer_t knob_card_check(const knob_card_wiring_t *wiring)
         esp_err_t mounted = mount(wiring);
         if (mounted != ESP_OK) {
             s_card = NULL;
-            /* The framework answers a failure of its own when the card answered and its file system didn't mount. */
             return answer_of(mounted == ESP_FAIL ? KNOB_CARD_UNFORMATTED : KNOB_CARD_SILENT);
         }
     }

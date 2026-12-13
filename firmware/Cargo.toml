@@ -61,7 +61,6 @@ esp-idf-hal = { path = "../vendor/esp-idf-hal" }
 esp-idf-svc = { path = "../vendor/esp-idf-svc" }
 
 [lints.rust]
-# The build script of the framework crate sets the major release of the framework, which the variants differ in.
 unexpected_cfgs = { level = "deny", check-cfg = [
   'cfg(esp_idf_version_major, values("5", "6"))',
 ] }
@@ -83,8 +82,6 @@ wildcard_enum_match_arm = "deny"
 mem_forget = "deny"
 
 [profile.release]
-# The app fills about a third of its slot, so the build asks for speed.
-# The bindings forward a profile with debug information to the C code as `-Og`, so the board defaults set `-O2` there.
 opt-level = 3
 debug = 2
 overflow-checks = true

@@ -1,4 +1,2 @@
-# The emulated chip models no external RAM part, so startup continues without it.
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
-# Without external RAM the program can't run from it, so the emulated chip runs the program from flash.
 CONFIG_SPIRAM_XIP_FROM_PSRAM=n
