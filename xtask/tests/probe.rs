@@ -498,3 +498,20 @@ fn a_task_watchdog_report_stops_the_probe_even_if_other_tasks_run() {
     );
     assert!(settled(line));
 }
+
+#[test]
+fn two_allocation_failures_do_not_exercise_the_radio() {
+    let transcript = COMPLETE.replace(
+        "ESP_ERR_TIMEOUT (error code 263)",
+        "ESP_ERR_NO_MEM (error code 257)",
+    );
+    assert!(verdict(&transcript, LOWEST_REVISION).is_err());
+    assert!(
+        verdict(
+            &replacing(RADIO, "probe radio started")
+                .replace(RADIO_AGAIN, "probe radio again failed: ESP_ERR_NO_MEM"),
+            LOWEST_REVISION
+        )
+        .is_err()
+    );
+}

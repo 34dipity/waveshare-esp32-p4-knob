@@ -347,3 +347,15 @@ fn a_task_watchdog_report_stops_the_probe_even_if_other_tasks_run() {
     );
     assert!(device_settled(line));
 }
+
+#[test]
+fn a_restart_cannot_hide_a_radio_allocation_failure() {
+    let failure = "knob radio failed: ESP_ERR_NO_MEM";
+    for transcript in [
+        replacing("knob radio failed: ESP_ERR_TIMEOUT", failure),
+        format!("{failure}\n{COMPLETE}"),
+        format!("{COMPLETE}{failure}\n"),
+    ] {
+        assert!(device_verdict(&transcript, FUTURE_BOUND).is_err());
+    }
+}
