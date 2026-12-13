@@ -18,7 +18,7 @@ The [decision records](../../../../docs/adr) define the architecture that later 
 `crates/device-core` is a `no_std` crate without dependencies, and every device decision belongs there.
 Its knob decoder turns timestamped switch samples into steps.
 Its report model owns the report descriptor, the report identifiers, and the report encoders for every link.
-The USB component receives the descriptor from the core at start, and the Bluetooth profile and the emulator probe read the same bytes.
+The USB stack, Bluetooth profile, and emulator probe read the same descriptor from the core.
 `xtask` derives the probe's expected reports from the core's layouts.
 `App::transition` takes one event and returns the next state with one effect record.
 The record holds at most one report to send, one haptic tick with its strength, one signal of an end, one view to show, and one light of the panel.
@@ -511,8 +511,9 @@ Each wait takes a new reading after each wake and arms again until the clock rea
 Every wait of the firmware measures its time through that clock, because the instants of `embassy-time` and of the standard library follow the raw timer.
 An instant of `embassy-time` panics when the timer falls below an earlier instant, and a deadline that a step moved back ends its wait early after the repair.
 The lint configuration of the firmware refuses both raw instants outside the clock module.
-The system time of the framework follows the same timer, so the network time port takes the time that the client set from its callback.
-The port adds the clock time since that callback, and the lint configuration refuses the system time of the standard library too.
+The network time worker records the local clock reading when it receives a valid answer.
+The port adds elapsed time since that reading.
+Clippy also rejects the system clock of the standard library in the firmware.
 Clippy reads the nearest configuration of a crate, so the firmware configuration keeps every disallowed type and method of the root configuration.
 The fast gate refuses a firmware configuration that lacks one of those rules and names each missing rule.
 One timer callback reads both knob switches every 500 µs and both side keys every 10 ms, and it stamps each sample with that clock.
@@ -769,7 +770,9 @@ A program that connects arrives on the serial fake, its bytes reach the serial t
 A new program hears no byte from before its arrival, and a profile write starts the tasks again with the stored profiles and drops the program.
 `--card DIRECTORY` lets a directory stand for a card of 8,000,000,000 bytes in the card slot of the window.
 Each check takes the bytes of the files under the directory from that size, and the slot answers that no card answered without the option.
-An event script holds one command on each line, and a line that starts with `#` is a comment.
+An event script holds one command per line.
+The parser accepts lines that start with `#` in external scripts.
+The fast gate rejects comments in project scripts and preserves the literal input of `console`.
 `wait` lets milliseconds pass, `turn` turns the knob by detents, and `press` presses the `boot` or the `power` key.
 `link` raises or drops the host link, and `touch`, `lift`, `tap`, and `swipe` move a finger over panel pixels.
 `battery` sets a connected battery at a percentage with `charging`, `charged`, `discharging`, or `idle`, or no battery with `absent`.
@@ -786,12 +789,12 @@ The network of the bench answers each join while its access point is up, and it 
 `gauges` gives one to four gauges as pairs of a label word of up to eight bytes and a percentage.
 `broker` raises the broker of the network with `up` or drops it with its connection with `down`.
 `assistant` lets Home Assistant publish `online` or `offline` on the broker.
-The fake client connects at once to a raised broker and again whenever the broker comes back, as the client of the framework does.
+The fake client connects when the broker comes online and reconnects after an outage.
 The chip of the bench names the node `p4knob-0a1b2c`.
 The bench holds both radio parts.
 The preparation of a case takes the Bluetooth part off with `RadioHosts::remove` or the Wi-Fi part with `Network::remove_radio`.
 The fake of the radio drops a change of a host other than the chosen one, as the port contract asks.
-The fake of the instrument port refuses each set while no USB host holds the link of the bench, as the USB component does.
+The instrument port of the bench refuses a group while the USB link has no host.
 The fake of the program reads at the period of the sampler and gives no free stack, because the host holds no main task to measure.
 A script line with an unknown command, a missing or surplus argument, or a number outside its range fails with its line number.
 A replay gives a log with one line for each output, which starts with the bench time in microseconds.
@@ -847,7 +850,11 @@ mise x -- just check
 `mise x -- just check` runs formatting, strict Clippy, the tests, the documentation gate, and the table and trace comparisons.
 It also runs the pin binding check, the peripheral registry gate, the simulator argument check, and the workflow linters.
 `mise x -- just sim` opens the simulator window, and `mise x -- just sim --help` lists its options.
-`mise x -- just sim --browser 127.0.0.1:8466` runs the same loop behind a server on that loopback address, and a browser opens `http://127.0.0.1:8466/`.
+The desktop simulator uses `winit` to receive window events and `softbuffer` to present frames.
+`mise x -- just sim --browser 127.0.0.1:8466` runs the same loop behind a server on that loopback address.
+Open `http://127.0.0.1:8466/` to use the browser simulator.
+The server builds `preview-page` for `wasm32-unknown-unknown` and uses the pinned `wasm-bindgen` command to generate the JavaScript bindings.
+The Rust module sends input in order and updates the frame, controls, and output log.
 The page draws the device as a ring around the round panel with the side keys beside it, and lists each output line, as the [browser decision record](../../../../docs/adr/show-the-simulator-in-a-browser-through-a-loopback-server.md) states.
 A drag around the ring turns the knob by one detent for each 18 degrees, and the wheel over the device turns it too.
 The 18 degrees stay a judgment until a device session counts the detents.
@@ -855,8 +862,9 @@ A press, a hold, or a drag on the panel reaches it as a contact, and a ring unde
 Buttons in the disclosure `More inputs` give each turn, `Tap`, and `Swipe` without a path gesture, as [success criterion 2.5.1](https://www.w3.org/TR/WCAG22/#pointer-gestures) asks of path-based gestures.
 The character keys act only while the device has focus, as [success criterion 2.1.4](https://www.w3.org/TR/WCAG22/#character-key-shortcuts) permits, and the output list takes the [`log` role](https://www.w3.org/TR/wai-aria-1.2/#log).
 The server takes `--replay`, `--serial`, and `--card` as the window does, refuses another host name, and takes an input only with the header `X-Knob-Input`.
-The fast gate refuses a style of the page other than black and white in its sheet, its markup, or its script.
-No browser test runs in the fast gate, so a browser session checks the page after a change of its markup or its script.
+The fast gate checks the black and white palette and rejects handwritten scripts and inline event handlers.
+It builds the WebAssembly module and tests the bindings and input rules without a browser.
+A graphical check requires a separate browser session.
 `mise x -- just sim-arguments` runs the simulator argument check alone.
 `mise x -- just traces` writes the driver traces again after a driver record, a stub, or a harness changes.
 `mise x -- just peripherals` runs the peripheral registry gate alone.
@@ -879,21 +887,26 @@ The Rust bindings derive the C level from the profile, and a profile with debug 
 A change of the profile gives the build script of the bindings a new output directory and leaves the earlier one in place.
 The gate reads the bootloader and the generated settings from the directory that Cargo names in its `build-script-executed` message for `esp-idf-sys`, so a stale directory changes no outcome.
 The speed guide of the framework release `v5.5.6`, `docs/en/api-guides/performance/speed.rst`, names `-O2` among the settings that speed up most code.
-The `radio-a` variant uses framework release `v5.5.6` with the vendored `esp-extconn` component.
-The `radio-b` variant uses the same release with registry release 0.4.0 of the component.
-That release still writes the register window of the link past its buffer and keeps a buffer after a failed start, which the vendored copy repairs.
-The `idf61` variant uses framework release `v6.1` with the vendored component and the newlib C library.
+The `radio-a` and `radio-b` variants use framework release `v5.5.6`.
+The `idf61` variant uses release `v6.1` with the newlib C library.
+The build script extracts the radio image of `esp-extconn` 0.3.3 for `radio-a`, `idf61`, and the emulator.
+It extracts the image of release 0.4.0 for `radio-b`.
+The firmware gate checks the SHA-256 digest of the radio image in each device program.
 `xtask` passes the toolchain name to Cargo and sets `RUSTUP_TOOLCHAIN`, because a child process otherwise inherits the host toolchain.
 Each variant builds in its own directory under `firmware/target`.
 `xtask` writes the component manifest of each variant with absolute paths, because the framework build resolves relative paths from its own crate.
-The manifest names `firmware/components` as one directory of components, so the build finds `knob_usb` and `knob_guard` there.
-The manifest name carries a digest of every component file, because the framework build tracks no component source and would otherwise reuse a stale C build.
+The `radio_host` component configures the framework for a separate radio.
+The component manifest name includes a digest of the inputs to force a rebuild after a change.
+The fast gate checks the transitive dependency graph for each product and identifies each build script and native link.
+The firmware gate checks the compiler inputs for the bootloader and the program.
+It compares file symbols in each executable with the compiler inputs and the registered runtime and wireless files.
 `mise x -- just firmware-clippy` runs strict Clippy on the firmware for every variant.
 `mise x -- just flash <port>` writes the merged image of the `knob` program of `radio-a` to the device on a serial port, and a second argument names another variant.
 The firmware keeps `unsafe` inside `firmware/src/ffi`, where each module states why it needs a foreign call.
-`verification/unsafe.toml` records each such module with its reason and the foreign functions that it calls.
-The fast gate rejects `unsafe` outside that directory, a module there without the lint expectation and its reason, and a module without a record.
-It also rejects a call that the record of its module lacks and a recorded function that the module no longer calls.
+The registry in `verification/unsafe.toml` names each module, its reason, its foreign functions, and its callbacks.
+The fast gate checks unsafe operations, foreign calls, callbacks, and interrupt registration.
+Each unsafe block and implementation requires one safety argument on the preceding line.
+The image gate verifies the location of the clock repair handler and rejects calls from the handler.
 
 ## Emulator probe
 
@@ -935,10 +948,10 @@ The sheet `Program` counts the starts.
 `mise x -- just assistant-session` runs the production tasks on the bench beside a broker and Home Assistant in local containers.
 The containers take Eclipse Mosquitto 2.1.4 and Home Assistant 2026.11.2 by their digests and publish their ports on the loopback address alone.
 The broker takes the synthetic users of the knob and of Home Assistant, and no anonymous client.
-A relay stands for the client of the framework and connects to the kept broker with the fields of each start of the fake client.
-Its connect asks the broker to publish a retained `offline` at quality of service 1 when the connection ends without a word.
-It forwards each publish, and it reports each connection and each status of Home Assistant to the broker host of the rig.
-The relay writes the packets of version 3.1.1 itself, so the session checks the runtime, the broker, and Home Assistant together, and not the client of the framework.
+The relay and firmware share the Rust client and packet codec of `device-sockets`.
+The relay connects to the broker with the fields from the runtime.
+It requests a retained `offline` message at quality of service 1 on connection loss.
+It forwards publications and reports connection and Home Assistant status changes to the bench.
 The session makes the first user of a fresh Home Assistant through its onboarding interface.
 It adds the broker integration through the configuration flow, whose broker step in release 2026.11.2 refuses a form without the section `other_settings`.
 The section holds `set_client_cert`, `set_ca_cert`, and `transport`.
@@ -948,9 +961,12 @@ At its end, the session removes both containers and their network, and a failed 
 ## Vendored sources
 
 `vendor/esp-idf-hal` and `vendor/esp-idf-svc` hold the crates.io archives of both crates with the changes that `UPSTREAM.toml` names.
-`vendor/esp-extconn` holds the publisher's copy of the component with the changes that `UPSTREAM.toml` names.
+The preserved `vendor/esp-extconn` tree supplies the firmware and calibration headers.
+The build uses Rust for the host driver and compiles no C source from that tree.
 The documentation gate compares every vendored tree with its archive or its recorded digests.
 It rejects a changed file that `modified_files` omits, a listed file that equals upstream, a missing file, and an extra file.
+The project prohibits optional comments in authored files, including tests, configuration, and simulator fixtures.
+The gate recognizes legal notices, required directives, and safety arguments for the registered foreign functions.
 `.ocomment.toml` excludes vendored and preserved trees from comment rewriting.
 
 ## Bounded verification
