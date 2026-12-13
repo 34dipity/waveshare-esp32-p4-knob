@@ -947,3 +947,39 @@ fn records_and_firmware_fit_exactly_and_reject_an_extra_byte() {
         assert_eq!(message.encode(&mut [0; PAYLOAD_CAPACITY + 1]), Err(Room));
     }
 }
+
+#[test]
+fn four_gauges_with_eight_byte_labels_fill_one_list() {
+    let gauge = Gauge {
+        label: b"12345678",
+        percent: Level::FULL,
+    };
+    let mut out = [0; 64];
+    let written = GaugeList::write(&[gauge; 4], &mut out);
+    assert_eq!(written.map(|list| list.bytes().len()), Some(41));
+    assert_eq!(
+        written.map(|list| list.gauges().collect::<Vec<_>>()),
+        Some([gauge; 4].to_vec())
+    );
+    assert_eq!(
+        GaugeList::write(
+            &[Gauge {
+                label: b"",
+                ..gauge
+            }],
+            &mut out
+        ),
+        None
+    );
+    assert_eq!(GaugeList::write(&[gauge; 5], &mut out), None);
+    assert_eq!(
+        GaugeList::write(
+            &[Gauge {
+                label: b"123456789",
+                ..gauge
+            }],
+            &mut out
+        ),
+        None
+    );
+}
