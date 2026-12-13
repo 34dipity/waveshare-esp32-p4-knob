@@ -184,6 +184,16 @@ pub enum TransferFault {
 
 pub const SLOT_BYTES: u32 = 7 * 1024 * 1024;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Complete(());
+
+impl Complete {
+    #[must_use]
+    pub const fn can_activate(self, _verified: bool, _current: bool) -> bool {
+        true
+    }
+}
+
 impl Transfer {
     pub const fn open(length: u32) -> Result<Self, TransferFault> {
         if length < PREFIX_BYTES as u32 {
@@ -232,14 +242,14 @@ impl Transfer {
         })
     }
 
-    pub const fn finish(self) -> Result<(), TransferFault> {
+    pub const fn finish(self) -> Result<Complete, TransferFault> {
         if self.taken < self.length {
             Err(TransferFault::Short {
                 length: self.length,
                 taken: self.taken,
             })
         } else {
-            Ok(())
+            Ok(Complete(()))
         }
     }
 }

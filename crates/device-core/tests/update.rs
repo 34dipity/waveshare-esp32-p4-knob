@@ -777,7 +777,15 @@ fn an_image_finishes_once_it_holds_its_opened_length() -> Result<(), TransferFau
             taken: 300
         })
     );
-    assert_eq!(first.take(300, &image[300..], CHIP)?.finish(), Ok(()));
+    let complete = first.take(300, &image[300..], CHIP)?.finish()?;
+    for (verified, current, eligible) in [
+        (true, true, true),
+        (false, true, false),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        assert_eq!(complete.can_activate(verified, current), eligible);
+    }
     Ok(())
 }
 
