@@ -23,7 +23,14 @@ pub struct Composite<'d, D: Driver<'d>> {
 }
 
 pub fn build<'d, D: Driver<'d>>(driver: D, buffers: &'d mut Buffers) -> Composite<'d, D> {
-    let config = Config::new(0, 0);
+    // The pid.codes test allocation serves development builds.
+    let mut config = Config::new(0x1209, 0x0001);
+    config.bcd_usb = embassy_usb::UsbVersion::Two;
+    config.device_release = 0x0100;
+    config.max_power = 500;
+    config.manufacturer = Some("P4 knob firmware");
+    config.product = Some("P4 knob");
+    config.serial_number = Some("000000000001");
     let builder = Builder::new(
         driver,
         config,
