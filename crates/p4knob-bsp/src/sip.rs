@@ -197,6 +197,9 @@ pub struct Hci {
 }
 
 impl Hci {
+    pub(crate) fn available(&self) -> bool {
+        !self.waiting
+    }
     pub fn receive(bytes: &mut [u8]) -> Result<&mut [u8], Fault> {
         if !(9..=1034).contains(&bytes.len()) || word(bytes)? as usize != bytes.len() {
             return Err(Fault::Size);
@@ -205,7 +208,7 @@ impl Hci {
     }
 
     pub fn encode(&mut self, hci: &[u8], buffer: &mut [u8]) -> Result<Option<usize>, Fault> {
-        if self.waiting {
+        if !self.available() {
             return Ok(None);
         }
         let len = hci.len() + 8;
