@@ -224,3 +224,34 @@ impl Hci {
         self.waiting = false;
     }
 }
+
+#[derive(Default)]
+pub struct Station([u8; 6]);
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum Queue {
+    Head,
+    Tail,
+    Disconnect,
+}
+
+impl Station {
+    pub fn before_auth(&self, _frame: &[u8], _missing: bool) -> Option<[u8; 13]> {
+        None
+    }
+    pub fn command(&mut self, _code: u32, _data: &[u8]) -> Queue {
+        Queue::Tail
+    }
+}
+
+#[derive(Clone, Copy)]
+pub enum Traffic {
+    Command(u32),
+    Data { kind: u8, callbacks: u32 },
+}
+
+impl Traffic {
+    pub fn expires(self) -> bool {
+        false
+    }
+}
