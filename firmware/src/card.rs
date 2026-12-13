@@ -1,8 +1,8 @@
-use crate::ffi::card::{self, CardWiring};
+use crate::ffi::card::Card;
 use device_core::diagnostics::CardAnswer;
 use device_runtime::ports::CardIo;
-use esp_idf_svc::hal::gpio::{AnyIOPin, Pin};
-use p4knob_bsp::card::REGULATOR_CHANNEL;
+use esp_idf_svc::hal::gpio::AnyIOPin;
+use p4knob_bsp::card::Reader;
 use std::{
     sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel},
     thread,
@@ -26,15 +26,10 @@ impl SdCard {
         let (checks, requests) = sync_channel(1);
         let (results, answers) = sync_channel(1);
         if let Err(error) = thread::Builder::new().stack_size(12288).spawn(move || {
-            let wiring = CardWiring::new(
-                clock.pin(),
-                command.pin(),
-                data.each_ref().map(Pin::pin),
-                REGULATOR_CHANNEL,
-            );
+            let mut reader = Reader::new();
             let _pins = (clock, command, data);
             while requests.recv().is_ok() {
-                if results.send(card::check(&wiring)).is_err() {
+                if results.send(reader.check(Card::open)).is_err() {
                     break;
                 }
             }

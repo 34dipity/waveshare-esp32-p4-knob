@@ -9,18 +9,10 @@ use esp_idf_svc::{
     },
     sys::EspError,
 };
-use p4knob_bsp::{
-    card::REGULATOR_CHANNEL,
-    pins::{CARD_CLOCK, CARD_COMMAND, CARD_DATA},
-};
+use p4knob_bsp::card::Reader;
 use p4knob_firmware::{
     display::link_config,
-    ffi::{
-        card::{self, CardWiring},
-        chip::ChipReport,
-        extconn::RadioLink,
-        hid::parsed_reports,
-    },
+    ffi::{card::Card, chip::ChipReport, extconn::RadioLink, hid::parsed_reports},
     time,
 };
 use std::{
@@ -58,13 +50,7 @@ fn radio_start(name: &str) {
 }
 
 fn card_check(name: &str) {
-    let wiring = CardWiring::new(
-        CARD_CLOCK.pin.number(),
-        CARD_COMMAND.pin.number(),
-        CARD_DATA.map(|wire| wire.pin.number()),
-        REGULATOR_CHANNEL,
-    );
-    let answer = match card::check(&wiring) {
+    let answer = match Reader::new().check(Card::open) {
         CardAnswer::Ready { .. } => "ready",
         CardAnswer::Unformatted => "unformatted",
         CardAnswer::Silent => "silent",

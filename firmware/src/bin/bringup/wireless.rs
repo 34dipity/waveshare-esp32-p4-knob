@@ -85,10 +85,6 @@ impl Wireless {
         }
     }
 
-    pub const fn started(&self) -> bool {
-        self.link.is_some()
-    }
-
     pub fn radio(&mut self) -> Result<(), EspError> {
         if self.link.is_none() {
             self.link = Some(RadioLink::start()?);
