@@ -19,6 +19,8 @@ pub enum Event {
     Resume,
 }
 
+const SUSPENDED_ENDPOINTS: u8 = 0b1_1100;
+
 #[derive(Default)]
 pub struct Usb {
     counts: Counts,
@@ -54,7 +56,7 @@ impl Usb {
         self.line(false);
         self.abandon();
         self.discard = if event == Event::Suspend {
-            (1 << 2) | (1 << 3) | (1 << 4)
+            SUSPENDED_ENDPOINTS
         } else {
             0
         };
