@@ -116,53 +116,60 @@ pub enum Packet {
     },
 }
 
+pub const BODY_LIMIT: usize = 4_096;
+
+fn identifier(bytes: &[u8]) -> Option<u16> {
+    let number = u16::from_be_bytes(bytes.get(..2)?.try_into().ok()?);
+    (number != 0).then_some(number)
+}
+
+fn decode(first: u8, body: &[u8]) -> Option<Packet> {
+    match (first, body) {
+        (0x20, [0, code @ 0..=5]) => Some(Packet::ConnectAnswer { code: *code }),
+        (0x30..=0x33 | 0x3a..=0x3b, _) => {
+            let length = usize::from(identifier(body)?);
+            let (topic, rest) = body.get(2..)?.split_at_checked(length)?;
+            let topic = std::str::from_utf8(topic).ok()?;
+            if topic.contains(['\0', '#', '+']) {
+                return None;
+            }
+            let (once, payload) = if first & 2 != 0 {
+                (Some(identifier(rest)?), rest.get(2..)?)
+            } else {
+                (None, rest)
+            };
+            Some(Packet::Message {
+                topic: topic.into(),
+                payload: payload.to_vec(),
+                once,
+            })
+        }
+        (0x40, [_, _]) | (0x90, [_, _, 0..=2 | 0x80]) => {
+            identifier(body)?;
+            Some(Packet::Other { kind: first >> 4 })
+        }
+        (0xd0, []) => Some(Packet::Other { kind: 13 }),
+        _ => None,
+    }
+}
+
 #[must_use]
 pub fn next(bytes: &[u8]) -> Option<(Packet, usize)> {
     let first = *bytes.first()?;
-    let mut length = 0_usize;
-    let mut at = 1;
-    let mut scale = 1_usize;
-    loop {
-        let byte = *bytes.get(at)?;
-        length += usize::from(byte & 0x7F) * scale;
-        scale *= 128;
-        at += 1;
-        if byte & 0x80 == 0 {
-            break;
+    let invalid = (Packet::Other { kind: 0 }, bytes.len());
+    let mut length = 0;
+    for i in 0..4 {
+        let part = *bytes.get(1 + i)?;
+        length |= usize::from(part & 0x7f) << (7 * i);
+        if length > BODY_LIMIT || (i > 0 && part == 0) {
+            return Some(invalid);
         }
-        if at > 4 {
-            return Some((Packet::Other { kind: first >> 4 }, bytes.len()));
+        if part & 0x80 == 0 {
+            let start = 2 + i;
+            let end = start + length;
+            let body = bytes.get(start..end)?;
+            return Some(decode(first, body).map_or(invalid, |packet| (packet, end)));
         }
     }
-    let body = bytes.get(at..at + length)?;
-    let packet = match first >> 4 {
-        2 => Packet::ConnectAnswer {
-            code: body.get(1).copied().unwrap_or(u8::MAX),
-        },
-        3 => {
-            let topic_length = usize::from(u16::from_be_bytes([
-                body.first().copied().unwrap_or(0),
-                body.get(1).copied().unwrap_or(0),
-            ]));
-            let topic = body.get(2..2 + topic_length).unwrap_or_default();
-            let mut rest = 2 + topic_length;
-            let once = if first & 0x06 == 0 {
-                None
-            } else {
-                let identifier = u16::from_be_bytes([
-                    body.get(rest).copied().unwrap_or(0),
-                    body.get(rest + 1).copied().unwrap_or(0),
-                ]);
-                rest += 2;
-                Some(identifier)
-            };
-            Packet::Message {
-                topic: String::from_utf8_lossy(topic).into_owned(),
-                payload: body.get(rest..).unwrap_or_default().to_vec(),
-                once,
-            }
-        }
-        kind => Packet::Other { kind },
-    };
-    Some((packet, at + length))
+    Some(invalid)
 }
