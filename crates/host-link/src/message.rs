@@ -99,7 +99,7 @@ impl<'a> GaugeList<'a> {
         }
         let Writer { out, at } = writer;
         let written: &'o [u8] = out;
-        GaugeList::new(written.get(..at)?)
+        written.get(..at).map(GaugeList)
     }
 
     #[must_use]
