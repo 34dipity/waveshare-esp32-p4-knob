@@ -333,3 +333,51 @@ fn a_busy_input_endpoint_allows_the_serial_interface_to_run() {
     assert_eq!(device.interfaces.service(&mut bus, true), None);
     assert!(io.data(0x83).is_empty());
 }
+
+#[test]
+fn the_end_of_a_full_serial_packet_is_visible_without_replaying_data() {
+    use p4knob_bsp::usb::{Event::*, Usb};
+    for speed in [Speed::Full, Speed::High] {
+        for length in [63, 64, 65, 128] {
+            let driver = TestDriver::new(speed);
+            let io = driver.io();
+            let mut ignore = |_| {};
+            let mut buffers = Buffers::new(&mut ignore);
+            let mut device = build(driver, &mut buffers);
+            io.set_enabled(0x82u8, true);
+            let mut bus = Usb::default();
+            bus.event(Configured);
+            bus.event(Line(true));
+            let data = vec![0xaa; length];
+            assert!(bus.write(&data, bus.departures()));
+            for _ in 0..5 {
+                device.interfaces.service(&mut bus, true);
+            }
+            let mut chunks = data.chunks(64).map(<[u8]>::to_vec).collect::<Vec<_>>();
+            if speed == Speed::Full && length % 64 == 0 {
+                chunks.push(Vec::new());
+            }
+            assert_eq!(io.data(0x82), chunks, "{speed:?} {length}");
+        }
+    }
+}
+
+#[test]
+fn an_empty_terminator_does_not_cross_a_serial_departure() {
+    use p4knob_bsp::usb::{Event::*, Usb};
+    let driver = TestDriver::new(Speed::Full);
+    let io = driver.io();
+    let mut ignore = |_| {};
+    let mut buffers = Buffers::new(&mut ignore);
+    let mut device = build(driver, &mut buffers);
+    io.set_enabled(0x82u8, true);
+    let mut bus = Usb::default();
+    bus.event(Configured);
+    bus.event(Line(true));
+    assert!(bus.write(&[0xaa; 64], bus.departures()));
+    device.interfaces.service(&mut bus, true);
+    bus.event(Line(false));
+    bus.event(Line(true));
+    device.interfaces.service(&mut bus, true);
+    assert_eq!(io.data(0x82), [vec![0xaa; 64]]);
+}
