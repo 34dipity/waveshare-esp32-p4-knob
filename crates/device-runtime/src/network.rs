@@ -188,7 +188,7 @@ mod tests {
         }
     }
 
-    struct Radio<'a>(&'a Cell<Option<WifiChange>>);
+    struct Radio<'a>(&'a Cell<Option<WifiChange>>, usize);
     impl WifiIo for Radio<'_> {
         fn present(&self) -> bool {
             true
@@ -196,6 +196,8 @@ mod tests {
         fn join(&mut self, _: &[u8], _: Option<&[u8]>) {}
         fn leave(&mut self) {}
         fn changed(&mut self) -> impl Future<Output = WifiChange> {
+            self.1 += 1;
+            assert!(self.1 <= 6);
             core::future::poll_fn(|_| self.0.take().map_or(Poll::Pending, Poll::Ready))
         }
     }
@@ -216,7 +218,7 @@ mod tests {
         let system = System::new();
         let ports = NetworkPorts {
             credentials: &Saved,
-            wifi: Radio(&signal),
+            wifi: Radio(&signal, 0),
             time: Delayed(&attempts),
         };
         let mut network = pin!(network_task(&system, &clock, ports));
