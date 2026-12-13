@@ -193,3 +193,21 @@ fn a_tick_takes_its_loudness_and_the_signal_takes_the_loud_one() {
     assert_eq!(SIGNAL_LOUDNESS, Loudness::Loud);
     assert_eq!(sound(Cue::Signal), (&SIGNAL[..], peak(SIGNAL_LOUDNESS)));
 }
+
+#[test]
+fn playback_and_capture_agree_at_every_partial_stereo_frame() {
+    let samples = [i16::MIN, -2, i16::MAX];
+    for capacity in 0..=15 {
+        let mut bytes = [0x55; 15];
+        let count = capacity / 4;
+        assert_eq!(frames(&samples, &mut bytes[..capacity]), count);
+        assert!(bytes[4 * count..].iter().all(|&byte| byte == 0x55));
+
+        let mut heard = [[7; 2]; 4];
+        assert_eq!(unpack(&bytes[..capacity], &mut heard), count);
+        for (index, pair) in heard.iter().enumerate() {
+            let sample = if index < count { samples[index] } else { 7 };
+            assert_eq!(*pair, [sample; 2], "capacity={capacity} index={index}");
+        }
+    }
+}
