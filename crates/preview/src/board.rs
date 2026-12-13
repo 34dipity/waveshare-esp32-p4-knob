@@ -1640,6 +1640,7 @@ pub enum UpdateStep {
 }
 
 pub struct UpdateSlot {
+    held: Cell<bool>,
     open: Cell<Option<(u32, Vec<u8>)>>,
     image: Cell<Option<Vec<u8>>>,
     refuses: Cell<bool>,
@@ -1648,8 +1649,13 @@ pub struct UpdateSlot {
 }
 
 impl UpdateSlot {
+    pub fn hold(&self, held: bool) {
+        self.held.set(held);
+    }
+
     const fn new() -> Self {
         Self {
+            held: Cell::new(false),
             open: Cell::new(None),
             image: Cell::new(None),
             refuses: Cell::new(false),

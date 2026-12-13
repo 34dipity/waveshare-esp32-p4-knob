@@ -3894,6 +3894,51 @@ fn an_oversized_update_never_opens_the_slot() -> io::Result<()> {
 }
 
 #[test]
+fn a_slow_update_preserves_input_and_checks_the_same_connection_before_boot() -> io::Result<()> {
+    for stage in 0..3 {
+        bench!(rig, bench, DESK);
+        bench.link(true)?;
+        bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
+        bench.host(Incoming::Arrive)?;
+        let image = app_image(600);
+        let requests = [
+            Message::Update { length: 600 },
+            chunk_at(0, &image),
+            Message::Finish,
+        ];
+        let replies = [opened(), taken(600), updated()];
+        for request in &requests[..stage] {
+            bench.host_sends(request)?;
+        }
+        rig.update.hold(true);
+        bench.host_sends(&requests[stage])?;
+        assert_eq!(bench.host_heard(), replies[..stage]);
+        let frames = bench.frames.len();
+        bench.press(Key::Boot)?;
+        bench.advance_us(200_000)?;
+        assert!(bench.frames.len() > frames);
+        bench.host(Incoming::Leave)?;
+        bench.host(Incoming::Arrive)?;
+        rig.update.hold(false);
+        bench.advance_us(200_000)?;
+        bench.host_sends(&Message::Finish)?;
+        assert_eq!(
+            (rig.update.written(), rig.update.image(), rig.update.boots()),
+            (None, None, 0)
+        );
+        let mut heard = replies[..stage].to_vec();
+        heard.push(refused(Kind::Finish, Refusal::Closed));
+        assert_eq!(bench.host_heard(), heard);
+        for request in &requests {
+            bench.host_sends(request)?;
+        }
+        assert!(rig.update.image() == Some(image));
+        assert_eq!(rig.update.boots(), 1);
+    }
+    Ok(())
+}
+
+#[test]
 fn an_image_from_the_host_reaches_the_update_slot_and_the_device_starts_it() -> io::Result<()> {
     bench!(rig, bench, DESK);
     bench.host(Incoming::Arrive)?;
