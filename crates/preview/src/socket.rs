@@ -51,7 +51,9 @@ impl SerialSocket {
             && !fresh.is_empty()
         {
             program.set_nonblocking(false)?;
-            program.write_all(fresh)?;
+            if program.write_all(fresh).is_err() {
+                return self.leave(bench);
+            }
             program.set_nonblocking(true)?;
             self.passed = bench.serial.len();
         }
