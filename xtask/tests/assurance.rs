@@ -438,3 +438,13 @@ fn a_qualified_target_selects_its_package_and_local_name() {
         assert!(arguments.windows(2).any(|pair| pair == [kind, target]));
     }
 }
+
+#[test]
+fn core_proofs_cover_rollback_during_a_held_detent() {
+    let targets = harnesses(include_str!("../../crates/device-core/src/proofs.rs"));
+    assert!(
+        targets
+            .iter()
+            .any(|name| name == "one_closure_survives_clock_rollback_without_a_duplicate")
+    );
+}
