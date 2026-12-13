@@ -78,3 +78,47 @@ fn power_stays_on_until_the_last_close() {
     kani::cover!(shared && supply.active == [false, true]);
     kani::cover!(supply.powered && supply.active == [false; 2]);
 }
+
+#[kani::proof]
+#[kani::unwind(20)]
+fn stale_input_cannot_cross_a_reconnect() {
+    use crate::link::Chunk;
+    use crate::usb::{Event, Usb};
+    let seen: u32 = kani::any();
+    let arrived: u32 = kani::any();
+    let live: u32 = kani::any();
+    let sorted = Chunk::sort(seen, arrived, live);
+    assert!((sorted == Chunk::Current) == (arrived == seen && arrived == live));
+    assert!((sorted == Chunk::Stale) == (arrived != live));
+    let mut bus = Usb::default();
+    bus.event(Event::Configured);
+    let connection = bus.counts().downs;
+    let byte: u8 = kani::any();
+    assert!(bus.queue_report(1, &[byte], connection));
+    let Some(old) = bus.offer() else {
+        unreachable!()
+    };
+    if kani::any() {
+        bus.armed(old.token)
+    }
+    bus.event(if kani::any() {
+        Event::Detached
+    } else {
+        Event::Reset
+    });
+    bus.event(Event::Configured);
+    assert!(bus.offer().is_none());
+    assert!(!bus.queue_report(1, &[byte], connection));
+    assert!(bus.queue_report(1, &[byte], bus.counts().downs));
+    let Some(new) = bus.offer() else {
+        unreachable!()
+    };
+    bus.armed(new.token);
+    bus.complete(old.token, kani::any());
+    assert!(bus.counts().taken == 0 && bus.counts().failed == 0);
+    bus.complete(new.token, true);
+    assert!(bus.counts().taken == 1);
+    kani::cover!(sorted == Chunk::Current && bus.counts().taken == 1);
+    kani::cover!(sorted == Chunk::Stale && arrived == u32::MAX && live == 0);
+    kani::cover!(sorted == Chunk::Later);
+}
