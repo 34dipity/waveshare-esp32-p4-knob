@@ -307,3 +307,23 @@ fn opening_a_link_keeps_enabled_functions_and_interrupts_enabled() -> Result<(),
     );
     Ok(())
 }
+
+#[test]
+fn firmware_writes_require_one_to_sixty_four_words() -> Result<(), Fault> {
+    let mut trace = Trace::default();
+    let mut link = Link::open(Slot(&mut trace))?;
+    for len in [0, 1, 2, 3, 5, 254, 255, 257, 260] {
+        assert_eq!(link.download(&mut vec![0; len]), Err(Fault::Size));
+    }
+    link.download(&mut [1; 4])?;
+    link.download(&mut [2; 256])?;
+    drop(link);
+    assert_eq!(
+        &trace.steps[21..],
+        &[
+            Step::Write(Function::Wifi, 0x1f7fc, vec![1; 4], false),
+            Step::Write(Function::Wifi, 0x1f700, vec![2; 256], false),
+        ]
+    );
+    Ok(())
+}
