@@ -213,3 +213,28 @@ fn answers_keep_the_operation_identifier_and_subscription_result() {
     );
     assert_eq!(next(&[0xd0, 0]), Some((Packet::Pong, 2)));
 }
+
+#[test]
+fn a_remaining_length_fits_four_bytes_and_a_frame_fits_the_session() {
+    for n in [268_435_456, usize::MAX] {
+        assert!(remaining_length(n).is_empty());
+    }
+    for (id, overhead) in [(None, 3), (Some(42), 5)] {
+        let payload = vec![9; 4096 - overhead];
+        let packet = publish("t", &payload, id, false);
+        assert_eq!(packet.len(), 4099);
+        assert_eq!(
+            next(&packet),
+            Some((
+                Packet::Message {
+                    topic: "t".into(),
+                    payload,
+                    once: id
+                },
+                4099
+            ))
+        );
+        assert!(publish("t", &vec![0; 4097 - overhead], id, false).is_empty());
+    }
+    assert_eq!(next(&[0x30, 0x81, 0x20]), Some((Packet::Invalid, 3)));
+}
