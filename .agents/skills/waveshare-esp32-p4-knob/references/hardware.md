@@ -285,7 +285,10 @@ The [saved boot sequence](upstream/knob/examples/factory/components/esp-extconn/
 It claims regulator channel 4 as the bus supply, starts the 4-bit bus at high speed, writes the radio firmware into coprocessor memory, and starts that firmware.
 The download repeats at every boot.
 After one reset of a coprocessor that ran the radio firmware, the first block of the download stalled in about a third of the starts of the device record.
-The vendored copy resets the coprocessor twice with a stay of 1 s in download mode between the resets, which left one stall in 20 starts.
+The earlier C driver reset the coprocessor twice with a pause of 1 s in download mode between the resets.
+The device record for that driver showed one stall in 20 starts.
+The Rust driver follows the same sequence.
+The vendored source matches the publisher's files and supplies headers to the build.
 The record leaves the cause of the stall open, because neither the start order, a slower bus, a longer reset, nor a powered link changed its share.
 The saved wireless build record states that the publisher's archive enables scanning over BLE and audio streaming over Classic Bluetooth.
 The saved device definition labels the coprocessor as an ESP32-C6, which contradicts the transport configuration and the documentation.
