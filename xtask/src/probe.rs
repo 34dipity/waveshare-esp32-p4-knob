@@ -21,11 +21,12 @@ const LATER: &str = "later ";
 const CARD: &str = "card answered ";
 const CARD_AGAIN: &str = "card again answered ";
 const REPORT_PROTOCOL: u64 = 1;
-const CRASH_MARKERS: [&str; 4] = [
+const CRASH_MARKERS: [&str; 5] = [
     "Guru Meditation Error",
     "abort() was called",
     "assert failed:",
     "panicked at",
+    "task_wdt: Task watchdog got triggered",
 ];
 const BOOT_FAULT_TAGS: [&str; 4] = [
     ") boot: ",
