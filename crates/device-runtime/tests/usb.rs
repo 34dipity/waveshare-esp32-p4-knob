@@ -242,6 +242,10 @@ fn serial_line_changes_reach_the_queue_even_between_two_polls() {
             Event::Setup([0x21, 0x22, 2, 0, 0, 0, 0, 0]),
             Event::Setup([0x21, 0x22, 1, 0, 0, 0, 0, 0]),
             Event::Setup([0, 9, 0, 0, 0, 0, 0, 0]),
+            Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
+            Event::PowerRemoved,
+            Event::PowerDetected,
+            Event::Reset(Speed::Full),
             Event::Suspend,
         ]
         .into(),
@@ -262,6 +266,9 @@ fn serial_line_changes_reach_the_queue_even_between_two_polls() {
             Change::Line(false),
             Change::Line(true),
             Change::Detached,
+            Change::Configured,
+            Change::Detached,
+            Change::Reset,
             Change::Suspend
         ]
     );
