@@ -1097,6 +1097,7 @@ name = "p4knob-bsp"
 version = "0.1.0"
 dependencies = [
  "device-core",
+ "heapless",
  "qmi8658",
 ]
 

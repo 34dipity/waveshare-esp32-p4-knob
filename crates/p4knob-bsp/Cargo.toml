@@ -7,6 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [dependencies]
+heapless = "=0.9.3"
 device-core = { path = "../device-core", version = "=0.1.0" }
 qmi8658 = { path = "../qmi8658", version = "=0.1.0" }
 

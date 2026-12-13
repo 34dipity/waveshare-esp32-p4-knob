@@ -1,5 +1,8 @@
 //! Connection state shared by the three USB interfaces.
 
+use device_core::hid::Payload;
+use heapless::Deque;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Counts {
     pub taken: u32,
@@ -20,7 +23,7 @@ pub enum Event {
 pub struct Usb {
     counts: Counts,
     next: u32,
-    waiting: Option<Transfer>,
+    waiting: Deque<Transfer, 16>,
     active: Option<u32>,
     configured: bool,
     suspended: bool,
@@ -40,7 +43,7 @@ impl Usb {
             }
         }
         self.active = None;
-        self.waiting = None;
+        self.waiting.clear();
         // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
@@ -59,7 +62,7 @@ impl Usb {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Transfer {
     pub token: u32,
-    bytes: [u8; 9],
+    bytes: [u8; Payload::CAPACITY + 1],
     len: usize,
 }
 
@@ -71,32 +74,37 @@ impl Transfer {
 
 impl Usb {
     pub fn queue_report(&mut self, id: u8, data: &[u8], downs: u32) -> bool {
-        if !self.ready() || downs != self.counts.downs || self.waiting.is_some() || data.len() > 8 {
+        if !self.ready()
+            || downs != self.counts.downs
+            || self.waiting.is_full()
+            || data.len() > Payload::CAPACITY
+        {
             return false;
         }
-        let mut bytes = [0; 9];
+        let mut bytes = [0; Payload::CAPACITY + 1];
         bytes[0] = id;
         bytes[1..=data.len()].copy_from_slice(data);
         self.next = self.next.wrapping_add(1);
-        self.waiting = Some(Transfer {
-            token: self.next,
-            bytes,
-            len: data.len() + 1,
-        });
-        true
+        self.waiting
+            .push_back(Transfer {
+                token: self.next,
+                bytes,
+                len: data.len() + 1,
+            })
+            .is_ok()
     }
 
     pub fn offer(&self) -> Option<Transfer> {
         if self.active.is_some() {
             None
         } else {
-            self.waiting
+            self.waiting.front().copied()
         }
     }
 
     pub fn armed(&mut self, token: u32) {
         if self.offer().is_some_and(|transfer| transfer.token == token) {
-            self.waiting = None;
+            self.waiting.pop_front();
             self.active = Some(token);
         }
     }
