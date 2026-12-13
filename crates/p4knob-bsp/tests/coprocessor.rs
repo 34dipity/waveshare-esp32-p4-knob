@@ -6,7 +6,7 @@ use p4knob_bsp::{
     },
     sip,
 };
-use std::collections::VecDeque;
+use std::{cell::Cell, collections::VecDeque};
 
 #[derive(Default)]
 struct Script {
@@ -15,7 +15,7 @@ struct Script {
     sent: Vec<(Function, Vec<u8>)>,
     credits: u32,
     received: u32,
-    now: u64,
+    now: Cell<u64>,
     closes: u32,
     error: Option<usize>,
     confirmed: bool,
@@ -29,10 +29,10 @@ impl Drop for Device<'_> {
 }
 impl Driver for Device<'_> {
     fn millis(&self) -> u64 {
-        self.0.now
+        self.0.now.replace(self.0.now.get() + 1)
     }
     fn delay(&mut self, ms: u32) {
-        self.0.now += u64::from(ms);
+        self.0.now.set(self.0.now.get() + u64::from(ms));
     }
     fn pending(&mut self, ticks: u32) -> Result<bool, Fault> {
         self.delay(ticks.max(1));
@@ -215,7 +215,7 @@ fn every_failed_boot_releases_the_bus_before_a_second_attempt() -> Result<(), Fa
         assert_eq!(script.closes, 1);
         assert_eq!(script.sent.len(), index);
         if index == 3 {
-            assert!((10_000..10_020).contains(&script.now));
+            assert!((10_000..10_020).contains(&script.now.get()));
         }
         script = Script {
             closes: script.closes,
