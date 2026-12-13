@@ -18,7 +18,11 @@ enum Phase {
     Ready,
 }
 
+const REPLY_LIMIT: Duration = Duration::from_secs(10);
 pub struct Session<S> {
+    due: Duration,
+    ping_period: Duration,
+    waiting: bool,
     socket: S,
     phase: Phase,
     incoming: Vec<u8>,
@@ -30,13 +34,16 @@ impl<S: Read + Write> Session<S> {
         mut socket: S,
         config: &Connect<'_>,
         status: &str,
-        _: Duration,
+        now: Duration,
     ) -> io::Result<Self> {
         let mut request = broker_wire::connect(config);
         let sent = socket.write_all(&request);
         request.fill(0);
         sent?;
         Ok(Self {
+            due: now.saturating_add(REPLY_LIMIT),
+            ping_period: Duration::from_secs(u64::from(config.keep_alive)) / 2,
+            waiting: false,
             socket,
             phase: Phase::Connect,
             incoming: Vec::new(),
@@ -70,7 +77,17 @@ impl<S: Read + Write> Session<S> {
             packet
         }))
     }
-    pub fn poll(&mut self, _: Duration) -> io::Result<Option<Event>> {
+    pub fn poll(&mut self, now: Duration) -> io::Result<Option<Event>> {
+        if now >= self.due {
+            if self.phase != Phase::Ready || self.waiting {
+                return Err(io::ErrorKind::TimedOut.into());
+            }
+            if !self.ping_period.is_zero() {
+                self.socket.write_all(&broker_wire::PING)?;
+                self.waiting = true;
+                self.due = now.saturating_add(self.ping_period);
+            }
+        }
         let Some(packet) = self.read()? else {
             return Ok(None);
         };
@@ -101,6 +118,10 @@ impl<S: Read + Write> Session<S> {
                     None
                 });
             }
+            Packet::Pong if self.waiting => {
+                self.waiting = false;
+                return Ok(None);
+            }
             Packet::ConnectAnswer { .. }
             | Packet::Subscription { .. }
             | Packet::Message { .. }
@@ -109,6 +130,7 @@ impl<S: Read + Write> Session<S> {
             | Packet::Invalid => return Err(io::ErrorKind::InvalidData.into()),
         }
         self.phase = Phase::Ready;
+        self.due = now.saturating_add(self.ping_period);
         Ok(Some(Event::Connected))
     }
 }
