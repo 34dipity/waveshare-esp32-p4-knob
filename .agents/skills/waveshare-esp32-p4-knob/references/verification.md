@@ -1084,6 +1084,13 @@ The [development reference](development.md#bounded-verification) describes the i
 The project now checks nine proof harnesses, six fuzz targets, and twelve interpreter targets.
 The mutation suite covers changes and complete transition files across five packages.
 
+Reversing the host comparison in `app_task` made the panel draw on each idle tick.
+Long waits kept each frame until the 2 GiB container ran out of memory.
+`cargo-mutants` counted the process exit as a detection, but the container rejected the run.
+Each runtime test now limits pending frame data to 64 MiB.
+The bench reports a full queue before adding a frame to the log and frees space when the test collects the frames.
+A separate test checks idle ticks as hosts connect and disconnect.
+
 ### Proof bounds
 
 The [board harnesses](../../../../crates/p4knob-bsp/src/proofs.rs) check reconnection and the shared supply.
