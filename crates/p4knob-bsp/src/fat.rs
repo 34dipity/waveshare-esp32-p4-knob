@@ -17,7 +17,7 @@ fn short(bytes: &[u8], at: usize) -> u32 {
     u32::from(u16::from_le_bytes([bytes[at], bytes[at + 1]]))
 }
 fn word(bytes: &[u8], at: usize) -> u32 {
-    short(bytes, at) | short(bytes, at + 2) << 16
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
 }
 
 pub struct Volume {
