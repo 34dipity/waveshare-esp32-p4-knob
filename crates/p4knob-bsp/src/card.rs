@@ -23,6 +23,7 @@ pub enum Claim<E> {
 pub struct Controller<D> {
     driver: D,
     held: [bool; 2],
+    stopping: Option<bool>,
 }
 
 impl<D: Driver> Controller<D> {
@@ -30,10 +31,18 @@ impl<D: Driver> Controller<D> {
         Self {
             driver,
             held: [false; 2],
+            stopping: None,
         }
     }
     pub fn driver(&self) -> &D {
         &self.driver
+    }
+
+    fn shutdown(&mut self, empty: bool) -> Result<(), Claim<D::Error>> {
+        self.stopping = Some(empty);
+        self.driver.stop(empty).map_err(Claim::Failed)?;
+        self.stopping = None;
+        Ok(())
     }
 
     pub fn claim(&mut self, slot: Slot) -> Result<(), Claim<D::Error>> {
@@ -41,12 +50,15 @@ impl<D: Driver> Controller<D> {
             return Err(Claim::Busy);
         }
         let first = self.held == [false; 2];
+        if let Some(empty) = self.stopping {
+            self.shutdown(empty)?;
+        }
         if first {
             self.driver.start().map_err(Claim::Failed)?;
         }
         if let Err(error) = self.driver.open(slot) {
             if first {
-                self.driver.stop(true).map_err(Claim::Failed)?;
+                self.shutdown(true)?;
             }
             return Err(Claim::Failed(error));
         }
@@ -61,7 +73,7 @@ impl<D: Driver> Controller<D> {
         self.driver.close(slot).map_err(Claim::Failed)?;
         self.held[slot as usize] = false;
         if self.held == [false; 2] {
-            self.driver.stop(false).map_err(Claim::Failed)?;
+            self.shutdown(false)?;
         }
         Ok(())
     }
