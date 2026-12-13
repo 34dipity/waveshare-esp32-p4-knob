@@ -38,7 +38,7 @@ pub fn build() -> io::Result<Page> {
     run(Command::new("wasm-bindgen")
         .args([
             "--target",
-            "web",
+            "deno",
             "--no-typescript",
             "--out-name",
             "page",
@@ -46,9 +46,8 @@ pub fn build() -> io::Result<Page> {
         ])
         .arg(&site)
         .arg(target.join("wasm32-unknown-unknown/release/preview_page.wasm")))?;
-    let mut script = fs::read_to_string(site.join("page.js"))?;
+    let script = fs::read_to_string(site.join("page.js"))?;
     let wasm = fs::read(site.join("page_bg.wasm"))?;
     fs::remove_dir_all(site)?;
-    script.push_str("\nawait __wbg_init();\n");
     Ok(Page { script, wasm })
 }
