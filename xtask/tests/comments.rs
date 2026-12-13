@@ -177,3 +177,18 @@ fn safety_arguments_and_operations_correspond_one_to_one() {
         None
     );
 }
+
+#[test]
+fn replay_comments_follow_the_script_grammar() {
+    let name = "verification/fixtures/ring.events";
+    assert_eq!(
+        violation(name, "link up\n  # tap the ring\ntap 1 2"),
+        Some(2)
+    );
+    assert_eq!(violation(name, "#disabled\nturn cw 1"), Some(1));
+    assert_eq!(
+        violation(name, "console # input\nconsole text # text\nwait 300"),
+        None
+    );
+    assert_eq!(violation("vendor/examples/ring.events", "# preserve"), None);
+}
