@@ -1,4 +1,3 @@
-/// A pin of the chip by its number.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pin(u8);
 
@@ -9,7 +8,6 @@ impl Pin {
     }
 }
 
-/// The level of a pin.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Level {
     Low,
@@ -17,13 +15,11 @@ pub enum Level {
 }
 
 impl Level {
-    /// Reports whether a pin that reads high or low is at this level.
     #[must_use]
     pub const fn matches(self, high: bool) -> bool {
         matches!((self, high), (Self::High, true) | (Self::Low, false))
     }
 
-    /// The level to drive a line whose active level is this one.
     #[must_use]
     pub const fn when(self, active: bool) -> Self {
         match (self, active) {
@@ -32,31 +28,21 @@ impl Level {
         }
     }
 
-    /// Reports whether this level is the high one.
     #[must_use]
     pub const fn is_high(self) -> bool {
         matches!(self, Self::High)
     }
 }
 
-/// The level of the boot key pin while a finger holds the key.
 pub const BOOT_KEY_PRESSED: Level = Level::Low;
-/// The level of the power key pin while a finger holds the key, which a device measurement has to confirm.
 pub const POWER_KEY_PRESSED: Level = Level::High;
-/// The level that a knob switch pin takes from its closed switch.
 pub const KNOB_SWITCH_CLOSED: Level = Level::Low;
-/// The level that holds the panel in reset.
 pub const PANEL_IN_RESET: Level = Level::Low;
-/// The level that holds the capacitive controller in reset.
 pub const CONTROLLER_IN_RESET: Level = Level::Low;
-/// The level of the interrupt line while the capacitive controller has a report.
 pub const CONTROLLER_HAS_REPORT: Level = Level::Low;
-/// The level that turns the amplifier on.
 pub const AMPLIFIER_ENABLED: Level = Level::High;
-/// The level that turns the coprocessor on.
 pub const RADIO_ENABLED: Level = Level::High;
 
-/// One wire of the board with the pin that carries it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Wire {
     pub name: &'static str,
@@ -115,9 +101,6 @@ pub const CARD_COMMAND: Wire = Wire::new("card command", 44);
 pub const AMPLIFIER_ENABLE: Wire = Wire::new("amplifier enable", 53);
 pub const RADIO_ENABLE: Wire = Wire::new("radio enable", 54);
 
-/// The first level of each output wire, which the firmware drives as it builds the pin.
-///
-/// Each line starts inactive or in reset, and its adapter changes it.
 pub const FIRST_LEVELS: [(Wire, Level); 6] = [
     (MOTOR_INPUTS[0], Level::Low),
     (MOTOR_INPUTS[1], Level::Low),
@@ -127,7 +110,6 @@ pub const FIRST_LEVELS: [(Wire, Level); 6] = [
     (RADIO_ENABLE, RADIO_ENABLED.when(false)),
 ];
 
-/// The first level of an output wire, or `None` for a wire that the firmware doesn't drive.
 #[must_use]
 pub const fn first_level(wire: Wire) -> Option<Level> {
     let mut index = 0;
@@ -140,7 +122,6 @@ pub const fn first_level(wire: Wire) -> Option<Level> {
     None
 }
 
-/// Every wire that the board assigns, in the order of the pin numbers.
 pub const RESERVED: [Wire; 36] = [
     POWER_KEY,
     CLOCK_INTERRUPT,
@@ -185,7 +166,6 @@ const _: () = assert!(
     "two wires of the board share a pin"
 );
 
-/// Reads the pin number from the name that the framework crates give a pin field, such as `gpio7`.
 #[must_use]
 pub const fn field_number(field: &str) -> Option<u8> {
     const PREFIX: &[u8] = b"gpio";
@@ -217,9 +197,6 @@ pub const fn field_number(field: &str) -> Option<u8> {
     Some(number as u8)
 }
 
-/// Takes a pin field out of a set of pins and stops the build unless the field is the pin of the wire.
-///
-/// The firmware names a pin once, by its field, and the wire states the role that the field has to carry.
 #[macro_export]
 macro_rules! wire {
     ($pins:ident . $field:ident, $wire:expr) => {{
@@ -237,7 +214,6 @@ macro_rules! wire {
     }};
 }
 
-/// Finds the first pin that two wires share.
 #[must_use]
 pub const fn shared(wires: &[Wire]) -> Option<Pin> {
     let mut first = 0;

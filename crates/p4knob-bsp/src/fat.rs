@@ -1,5 +1,3 @@
-//! Read-only access to the card volume.
-
 pub type Sector = [u8; 512];
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

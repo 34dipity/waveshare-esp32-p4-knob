@@ -10,12 +10,10 @@ use p4knob_bsp::{
     timing::TUNING,
 };
 
-/// The peripheral definition of the publisher, which states the format and the wires of the stream.
 const PERIPHERALS: &str = include_str!(
     "../../../.agents/skills/waveshare-esp32-p4-knob/references/upstream/boards/boards/esp32_p4_knob_touch_amoled_1_75/board_peripherals.yaml"
 );
 
-/// The lines of the stream that the definition names `i2s_audio_out`, whose settings the input stream shares.
 fn stream() -> &'static str {
     PERIPHERALS
         .split("- name: i2s_audio_out")
@@ -24,7 +22,6 @@ fn stream() -> &'static str {
         .unwrap_or_default()
 }
 
-/// The number after a key on the first line that starts with the key.
 fn number_after(text: &str, key: &str) -> Option<u32> {
     text.lines()
         .find_map(|line| line.trim().strip_prefix(key)?.trim().parse().ok())
@@ -73,7 +70,6 @@ fn a_frame_holds_its_sample_on_both_channels_with_the_low_byte_first() {
 
 #[test]
 fn a_drain_of_the_input_channel_comes_before_its_queue_fills() {
-    // The framework queues one buffer fewer than the ring, and it drops the oldest buffer of a full queue.
     let queued_ms = (STREAM_BUFFERS - 1) * STREAM_BUFFER_FRAMES * 1_000 / SAMPLE_HZ;
     assert_eq!(queued_ms, 70);
     assert!(

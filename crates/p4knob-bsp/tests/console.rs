@@ -3,10 +3,8 @@ use p4knob_bsp::console::{
     PASSWORD_CAPACITY, SHORTEST_PASSWORD,
 };
 
-/// A password that exists in this test alone.
 const PASSWORD: &str = "synthetic horse 9!";
 
-/// Feeds bytes and collects each completed line as owned text.
 fn lines(buffer: &mut LineBuffer, bytes: &[u8]) -> Vec<Result<String, LineFault>> {
     bytes
         .iter()

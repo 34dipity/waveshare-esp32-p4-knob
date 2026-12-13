@@ -3,16 +3,13 @@ use p4knob_bsp::{
     pins::{CARD_CLOCK, CARD_COMMAND, CARD_DATA},
 };
 
-/// The board helper of the publisher, which claims the regulator channel when the card runs without the wireless link.
 const HELPER: &str = include_str!(
     "../../../.agents/skills/waveshare-esp32-p4-knob/references/upstream/knob/examples/esp-idf/common/knob_board/knob_board.c"
 );
-/// The device definition of the publisher, which names the wires of the card slot.
 const DEVICES: &str = include_str!(
     "../../../.agents/skills/waveshare-esp32-p4-knob/references/upstream/boards/boards/esp32_p4_knob_touch_amoled_1_75/board_devices.yaml"
 );
 
-/// The number after a key on the first line that starts with the key.
 fn number_after(text: &str, key: &str) -> Option<u8> {
     text.lines().find_map(|line| {
         line.trim()

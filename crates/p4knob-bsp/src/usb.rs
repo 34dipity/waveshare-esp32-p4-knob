@@ -1,5 +1,3 @@
-//! Connection state shared by the three USB interfaces.
-
 use device_core::hid::Payload;
 use device_core::midi::Packets;
 use heapless::{Deque, Vec};
@@ -57,7 +55,6 @@ impl Usb {
         self.dropped = self.dropped.wrapping_add(self.midi.len() as u32);
         self.midi.clear();
         self.sent = 0;
-        // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
         }

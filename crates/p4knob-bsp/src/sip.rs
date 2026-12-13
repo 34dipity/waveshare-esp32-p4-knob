@@ -1,5 +1,3 @@
-//! SIP packets exchanged with the ESP32 coprocessor.
-
 use crate::sdio::Fault;
 
 const HEADER: usize = 12;
@@ -40,7 +38,6 @@ fn header(packet: &mut [u8], kind: u8, flags: u8, detail: [u8; 4], seq: u32) {
     packet[8..HEADER].copy_from_slice(&seq.to_le_bytes());
 }
 
-/// The boot ROM accepts 256 bytes per write, including the SIP and address headers.
 pub fn download(
     firmware: &[u8],
     mut send: impl FnMut(&mut [u8]) -> Result<(), Fault>,

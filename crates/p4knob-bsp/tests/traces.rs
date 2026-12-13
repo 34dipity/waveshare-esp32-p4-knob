@@ -212,7 +212,6 @@ fn a_position_past_the_panel_yields_no_point() {
     }
 }
 
-/// The publisher's generic layer subtracts from the panel side, and the board crate subtracts from the last pixel.
 #[test]
 fn the_publisher_layer_lands_one_pixel_past_each_mirrored_point() -> io::Result<()> {
     let decode = section(CONTROLLER_TRACE, &CONTROLLER_SECTIONS, "decode")?;

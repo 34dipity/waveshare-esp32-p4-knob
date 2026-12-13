@@ -16,7 +16,6 @@ const OTHER: Peer = Peer {
     address: [0xc1, 0x22, 0x33, 0x44, 0x55, 0x77],
 };
 
-/// A radio whose first slot holds a bond at count 2 and whose second slot holds another at count 5, after the first choice of the first slot.
 fn bonded() -> Radio {
     let mut radio = Radio::new(
         CHIP,
@@ -111,7 +110,6 @@ fn a_notification_counts_as_carried_when_it_left_or_waits_in_the_congested_chann
 
 #[test]
 fn a_notification_that_the_stack_dropped_or_never_confirmed_counts_as_refused() {
-    // Busy, a generic error, no resources, a wrong state, an internal error, an illegal parameter, an invalid handle, and no confirmation at all.
     for status in [0x84, 0x85, 0x80, 0x82, 0x81, 0x87, 0x01, u32::MAX] {
         assert!(
             !carried(status),

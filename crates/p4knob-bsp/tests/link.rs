@@ -139,7 +139,6 @@ fn no_ask_or_a_clock_that_stepped_back_asks_nothing() {
     );
 }
 
-/// Reads the port until the watch reports no change, and returns the changes in order.
 fn changes(watch: &mut LinkWatch, ready: bool, downs: u32) -> Vec<bool> {
     let mut seen = Vec::new();
     for _ in 0..8 {

@@ -1,5 +1,3 @@
-//! SDIO functions of the ESP32 radio on the second SDMMC slot.
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Function {
     Wifi = 1,

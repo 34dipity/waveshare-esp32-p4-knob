@@ -116,7 +116,6 @@ fn a_pin_field_name_carries_its_number() {
     }
 }
 
-/// Stands in for the set of pins that the framework crates hand to the firmware.
 struct Pins {
     gpio7: &'static str,
     gpio8: &'static str,
