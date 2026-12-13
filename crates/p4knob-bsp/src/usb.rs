@@ -219,8 +219,8 @@ impl Usb {
         self.open = self.ready() && open;
     }
 
-    pub fn serial_epoch(&self, _blocked: bool) -> Option<u32> {
-        None
+    pub fn serial_epoch(&self, blocked: bool) -> Option<u32> {
+        (!blocked && self.serial_open()).then_some(self.departures())
     }
     pub fn serial_open(&self) -> bool {
         self.open
