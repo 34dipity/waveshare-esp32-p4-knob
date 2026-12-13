@@ -8,7 +8,6 @@ use device_ui::canvas::PIXELS;
 use p4knob_bsp::stack::TASKS_FUTURE_BYTES;
 use std::io;
 
-/// The most bytes that the tasks hold between two polls, which the board crate sets for the main stack.
 const RUN_BYTES: usize = TASKS_FUTURE_BYTES as usize;
 
 #[test]

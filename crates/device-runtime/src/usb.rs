@@ -1,5 +1,3 @@
-//! Composite device for the knob's high-speed USB port.
-
 use core::task::Poll;
 use device_core::hid::REPORT_DESCRIPTOR;
 use embassy_futures::poll_once;
@@ -17,7 +15,6 @@ use embassy_usb::{
 use p4knob_bsp::usb::Event;
 use p4knob_bsp::usb::Usb;
 
-// The two bulk OUT addresses match their IN peers even on drivers that allocate each direction separately.
 pub struct Wiring<D>(D);
 
 impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
@@ -41,7 +38,6 @@ impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
         config: &EndpointConfig,
     ) -> Result<Self::EndpointOut, EndpointAllocError> {
         let mut config = *config;
-        // The serial interface requests endpoint 2, and the MIDI class leaves the address open.
         config.addr.get_or_insert(4.into());
         self.0.alloc_endpoint_out(&config)
     }
@@ -131,7 +127,6 @@ fn serial<'d, D: Driver<'d>>(
     let mut function = builder.function(2, 2, 0);
     let mut commands = function.interface();
     let mut interface = commands.alt_setting(2, 2, 0, Some(name));
-    // The host link advertises line coding and the two interfaces of one serial function.
     interface.descriptor(0x24, &[0, 0x20, 1]);
     interface.descriptor(0x24, &[1, 0, 1]);
     interface.descriptor(0x24, &[2, 2]);
@@ -187,7 +182,6 @@ pub fn build<'d, D: Driver<'d>>(
     driver: D,
     buffers: &'d mut Buffers<'d>,
 ) -> Composite<'d, Wiring<D>> {
-    // The pid.codes test allocation serves development builds.
     let mut config = Config::new(0x1209, 0x0001);
     config.bcd_usb = embassy_usb::UsbVersion::Two;
     config.device_release = 0x0100;
@@ -233,8 +227,6 @@ pub fn build<'d, D: Driver<'d>>(
 }
 
 impl<'d, D: Driver<'d>> Interfaces<'d, D> {
-    /// Runs one nonblocking pass while the driver serializes bus events and endpoint writes.
-    /// The returned token belongs to a buffered report until the controller signals completion.
     pub fn service(&mut self, bus: &mut Usb, idle: bool) -> Option<u32> {
         if !bus.ready() {
             return None;
@@ -253,7 +245,6 @@ impl<'d, D: Driver<'d>> Interfaces<'d, D> {
         {
             bus.written(epoch);
         }
-        // Hosts may send instrument packets even though the knob has no incoming bindings.
         let _ = poll_once(self.midi.read_packet(packet));
         let packets = bus.midi_packets();
         if !packets.is_empty() {

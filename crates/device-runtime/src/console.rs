@@ -1,5 +1,3 @@
-//! The task that reads the text console on the serial side of the plug and replies to each line.
-
 use crate::{
     ports::{BrokerStore, ConsoleIo, CredentialsStore},
     state::System,
@@ -11,15 +9,9 @@ use device_core::{
     wifi::{self, Credentials, RECORD_CAPACITY},
 };
 
-/// The bytes that one read of the console takes at most.
 const CHUNK: usize = 16;
-/// The version of the program, which the reply to `info` names.
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Reads the console, keeps or forgets the credentials and the broker that a person types, and replies to each line.
-///
-/// The line buffer wipes each line once the task handled it, so no byte of a typed passphrase or password stays after its line.
-/// A keep or a forget wakes the network task, as one over the host link does, and an empty line gets no reply.
 pub async fn console_task(
     system: &System,
     mut console: impl ConsoleIo,
@@ -41,7 +33,6 @@ pub async fn console_task(
     }
 }
 
-/// Carries out one typed line and returns the reply, or none for an empty line.
 fn reply(
     system: &System,
     credentials: &impl CredentialsStore,
@@ -95,10 +86,8 @@ fn reply(
     })
 }
 
-/// The store took no record.
 struct Refused;
 
-/// Encodes the credentials into their record and hands it to the store, and wipes the record before it returns.
 fn keep(credentials: &impl CredentialsStore, typed: &Credentials) -> Result<(), Refused> {
     let mut record = [0; RECORD_CAPACITY];
     let kept = wifi::encode(typed, &mut record)
@@ -110,7 +99,6 @@ fn keep(credentials: &impl CredentialsStore, typed: &Credentials) -> Result<(), 
     kept
 }
 
-/// Encodes the broker into its record and hands it to the store, and wipes the record before it returns.
 fn keep_broker(brokers: &impl BrokerStore, typed: &Broker) -> Result<(), Refused> {
     let mut record = [0; broker::RECORD_CAPACITY];
     let kept = broker::encode(typed, &mut record)

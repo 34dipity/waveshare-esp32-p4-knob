@@ -1,5 +1,3 @@
-//! The task that joins the network of the kept credentials and synchronizes the clock over it.
-
 use crate::{
     ports::{CredentialsStore, NetworkTime, TimeFault, Timebase, WifiChange, WifiIo},
     state::System,
@@ -13,23 +11,18 @@ use device_core::{
 };
 use embassy_futures::select::{Either4, select4};
 
-/// The ports that the network task owns, with the store that it shares with the serial task.
 pub struct NetworkPorts<'a, C, W, T> {
     pub credentials: &'a C,
     pub wifi: W,
     pub time: T,
 }
 
-/// The credentials that the store keeps, or none when it gives no record that the decoder of the core accepts.
-///
-/// The record stays in this frame, so no byte of it lives across a wait of the tasks.
 fn kept(credentials: &impl CredentialsStore) -> Option<Credentials> {
     let mut record = [0; RECORD_CAPACITY];
     let length = credentials.load(&mut record).ok()?;
     wifi::decode(record.get(..length)?).ok()
 }
 
-/// Hands the bytes of the kept credentials to the radio, and reports whether the store gave valid credentials.
 fn join_kept(credentials: &impl CredentialsStore, wifi: &mut impl WifiIo) -> bool {
     let Some(credentials) = kept(credentials) else {
         return false;
@@ -39,7 +32,6 @@ fn join_kept(credentials: &impl CredentialsStore, wifi: &mut impl WifiIo) -> boo
     true
 }
 
-/// Completes at an instant, or never without one.
 async fn until(time: &impl Timebase, due: Option<Micros>) {
     match due {
         Some(at) => time.wait_until(at).await,
@@ -47,7 +39,6 @@ async fn until(time: &impl Timebase, due: Option<Micros>) {
     }
 }
 
-/// Asks the network for the time when the station owes the clock an ask, and waits forever otherwise.
 async fn asked(clock: &mut impl NetworkTime, owed: bool) -> Result<u64, TimeFault> {
     if owed {
         clock.synchronize().await
@@ -56,7 +47,6 @@ async fn asked(clock: &mut impl NetworkTime, owed: bool) -> Result<u64, TimeFaul
     }
 }
 
-/// What reached the network task.
 enum Woke {
     Radio(WifiChange),
     Credentials,
@@ -64,13 +54,6 @@ enum Woke {
     Time(Result<u64, TimeFault>),
 }
 
-/// Joins the network of the kept credentials, follows its link, and synchronizes the clock while the link is up.
-///
-/// The station of the core decides each join, leave, wait, and synchronization, and this task carries them out.
-/// The store gives the credentials again for each join, so their bytes never wait in the task.
-/// A store that gives no valid credentials for a join counts as forgotten.
-/// A keep or a forget of the serial task reads the store again, and a network time reaches the core as a network time event.
-/// Each answer of the clock reaches the station, which decides when to ask again.
 pub async fn network_task(
     system: &System,
     time: &impl Timebase,
@@ -82,10 +65,8 @@ pub async fn network_task(
         time: mut clock,
     } = ports;
     let mut reading = WifiReading::START;
-    // The end of the wait that the station asked for, and whether a joined link owes the clock an ask for the time.
     let mut due = None;
     let mut owed = false;
-    // Whether the link was up at the last signal to the broker task.
     let mut online = false;
     let mut event = kept(credentials).map(|_| StationEvent::Kept);
     loop {
@@ -138,7 +119,6 @@ pub async fn network_task(
                 StationEvent::Forgotten
             }),
             Woke::Due => {
-                // A station that keeps its state after the wait would otherwise wake at the same instant again.
                 due = None;
                 Some(StationEvent::Waited)
             }

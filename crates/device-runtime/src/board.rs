@@ -5,12 +5,10 @@ use crate::ports::{
     UsbWatch, WifiIo,
 };
 
-/// The port types of one board.
 pub trait Ports {
     type Time: Timebase;
     type Knob: KnobIo;
     type Keys: KeysIo;
-    /// The adapter of the shared bus, which holds the reset line of the capacitive controller and the amplifier line.
     type Bus: ControllerIo + ClockIo + PowerIo + MotionIo + PlaybackIo + CaptureIo;
     type Panel: PanelIo;
     type Motor: MotorIo;
@@ -21,27 +19,18 @@ pub trait Ports {
     type Usb: UsbWatch;
     type Card: CardIo;
     type Profiles: ProfileStore;
-    /// The store of the credentials of one Wi-Fi network, which a host hands over the serial link.
     type Credentials: CredentialsStore;
-    /// The store of the broker for Home Assistant, which a host hands over the serial link or the console.
     type Brokers: BrokerStore;
-    /// The update slots of the flash, which take a new app image that a host sends over the serial link.
     type Update: UpdateIo;
     type Serial: ByteLink;
     type Program: ProgramIo;
-    /// The link of the radio, which carries the reports while no USB host holds the device.
     type Radio: HidIo + BluetoothIo;
-    /// The Wi-Fi radio, which joins the network of the kept credentials.
     type Wifi: WifiIo;
-    /// The client of the time protocol, which asks the joined network for the time.
     type NetworkTime: NetworkTime;
-    /// The text console on the serial side of the plug, which takes credentials and reports the state of the device.
     type Console: ConsoleIo;
-    /// The client of the broker for Home Assistant, which reaches the broker over the joined network.
     type Broker: BrokerIo;
 }
 
-/// One board behind its ports.
 pub struct Board<P: Ports> {
     pub time: P::Time,
     pub knob: P::Knob,

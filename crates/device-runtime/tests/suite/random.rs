@@ -1,12 +1,3 @@
-//! Random inputs through the production tasks on the bench of the simulator.
-//!
-//! A seeded generator turns the knob, touches the panel, presses the keys, and changes the cable link, the radio hosts, the network, and the broker.
-//! It also types console lines, sends host messages, leaves an update midway, drops the cable link with a report in flight, and steps the clock back.
-//! The host answers each report at once.
-//! A report in flight at a drop of its link meets the answer of a lost link first, as the port contract asks.
-//! The tasks have to go quiet after each input, and one seed has to give one log of outputs.
-//! After the inputs lift with the cable link up, the last report of each identifier on that link has to release.
-
 use device_core::{
     binding::{Action, Hold, KnobFeel, Layer, LayerChange, Macro, Name, Profile, Trigger},
     hid::{
@@ -27,15 +18,11 @@ use device_runtime::ports::LinkLost;
 use host_link::message::{DialLabel, ImageChunk, Level, Message, Offset};
 use std::io;
 
-/// The seeds of the run, each under both profiles and each twice, which a release build widens for a search.
 const SEEDS: u64 = 4;
-/// The inputs of one run before the inputs lift.
 const INPUTS: usize = 120;
-/// The time that passes after the inputs lift, past the limits of the gestures and of a temporary layer.
 const SETTLE_US: u64 = 6_000_000;
 const CENTER: Point = Point { x: 233, y: 233 };
 
-/// A generator of the splitmix64 kind, so each seed gives one run.
 struct Random(u64);
 
 impl Random {
@@ -90,7 +77,6 @@ fn hold(moves: KeyCode) -> Action {
     )
 }
 
-/// A profile with holds, a temporary layer, a macro, a wheel, and the dial of Home Assistant.
 fn varied() -> Profile {
     let home = Layer::new(name("Home"))
         .bind(
@@ -129,7 +115,6 @@ fn varied() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the varied profile is valid: {fault:?}"))
 }
 
-/// The first bytes of an app image that pass the update check of every chip revision, followed by zeros.
 fn image_start() -> Vec<u8> {
     let mut image = Vec::from([0_u8; update::PREFIX_BYTES + 64]);
     let length = u32::try_from(update::DESCRIPTOR_BYTES).unwrap_or(u32::MAX);
@@ -152,14 +137,12 @@ fn image_start() -> Vec<u8> {
     image
 }
 
-/// What one run left behind: every output in order, every report of the cable link, and the count of frames.
 struct Trace {
     outputs: Vec<Output>,
     sent: Vec<Report>,
     frames: usize,
 }
 
-/// Runs one seed under one profile.
 fn trace(profile: Profile, seed: u64) -> io::Result<Trace> {
     bench!(rig, bench, profile);
     let mut random = Random(seed);
@@ -285,7 +268,6 @@ fn trace(profile: Profile, seed: u64) -> io::Result<Trace> {
                 bench.host_sends(&message)?;
             }
             20 => {
-                // An update that the host leaves after its first chunk.
                 bench.host(Incoming::Arrive)?;
                 bench.host_sends(&open_update)?;
                 bench.host_sends(&Message::Chunk {
@@ -296,7 +278,6 @@ fn trace(profile: Profile, seed: u64) -> io::Result<Trace> {
                 bench.host(Incoming::Leave)?;
             }
             21 => {
-                // The cable link drops with a report in flight, and the host answers that report as lost first, as the port contract asks.
                 if linked {
                     bench.prompt = false;
                     let (cable, wireless) = (bench.sent.len(), bench.radio_sent.len());
@@ -331,7 +312,6 @@ fn trace(profile: Profile, seed: u64) -> io::Result<Trace> {
     })
 }
 
-/// Runs one seed twice under one profile and checks both runs.
 fn check(profile: fn() -> Profile, seed: u64) -> io::Result<usize> {
     let first = trace(profile(), seed)?;
     let second = trace(profile(), seed)?;

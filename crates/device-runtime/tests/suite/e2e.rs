@@ -75,12 +75,10 @@ use p4knob_bsp::{
 use pcf85063::{Kept, write};
 use std::io;
 
-/// The frame of one layer as the panel takes it while a host takes reports, with the icon that the test expects.
 fn layer_frame(profile: &Profile, layer: u8, icon: Icon) -> io::Result<Vec<u8>> {
     layer_frame_at(profile, layer, icon, Shift::MIDDLE)
 }
 
-/// The frame of the clock without a time, which the layer view shows while no host takes reports.
 fn hostless_frame() -> io::Result<Vec<u8>> {
     tool_frame(Readout::Clock(None))
 }
@@ -114,7 +112,6 @@ fn the_layer_view_shows_the_clock_until_a_host_takes_reports() -> io::Result<()>
     Ok(())
 }
 
-/// The frame of one layer as the panel takes it at an offset.
 fn layer_frame_at(profile: &Profile, layer: u8, icon: Icon, shift: Shift) -> io::Result<Vec<u8>> {
     let shown = profile
         .layer(layer)
@@ -138,7 +135,6 @@ fn layer_frame_at(profile: &Profile, layer: u8, icon: Icon, shift: Shift) -> io:
         .collect())
 }
 
-/// The frame of the ring menu of a profile as the panel takes it, with one layer highlighted.
 fn menu_frame(profile: &Profile, chosen: u8) -> io::Result<Vec<u8>> {
     let layers: Vec<(Icon, Name)> = (0..profile.layer_count())
         .filter_map(|index| profile.layer(index))
@@ -161,12 +157,10 @@ fn menu_frame(profile: &Profile, chosen: u8) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The frame of the system list of the built-in profile as the panel takes it, with one row highlighted.
 fn system_frame(chosen: SystemRow) -> io::Result<Vec<u8>> {
     system_frame_of(&DESK, chosen)
 }
 
-/// The frame of the settings list as the panel takes it, with one row highlighted.
 fn settings_frame(chosen: SettingsRow, settings: Settings) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -174,7 +168,6 @@ fn settings_frame(chosen: SettingsRow, settings: Settings) -> io::Result<Vec<u8>
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// A battery at a percentage with its charger.
 const fn present(percent: u8, charge: Charge) -> Battery {
     match StateOfCharge::new(percent) {
         Some(level) => Battery::Present { level, charge },
@@ -182,20 +175,16 @@ const fn present(percent: u8, charge: Charge) -> Battery {
     }
 }
 
-/// The battery that the bench reads unless a case sets another.
 const BENCH_BATTERY: Battery = present(82, Charge::Discharging);
 
-/// The frame of the system list of a profile while a host takes reports, with one row highlighted.
 fn system_frame_of(profile: &Profile, chosen: SystemRow) -> io::Result<Vec<u8>> {
     system_frame_with(profile, Radios::BOTH, ReportHost::Present, chosen)
 }
 
-/// The frame of the system list of a profile on a board with these radio parts without a host, with one row highlighted.
 fn system_frame_on(profile: &Profile, radios: Radios, chosen: SystemRow) -> io::Result<Vec<u8>> {
     system_frame_with(profile, radios, ReportHost::Absent, chosen)
 }
 
-/// The frame of the system list of a profile on a board with these radio parts under a host state.
 fn system_frame_with(
     profile: &Profile,
     radios: Radios,
@@ -212,13 +201,11 @@ fn system_frame_with(
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// A device that holds the gauges of a host and kept credentials, so every row that waits for a holding shows.
 const HELD: Holdings = Holdings {
     gauges: true,
     credentials: true,
 };
 
-/// The frame of the wireless list of a board with these radio parts as the panel takes it, with one row highlighted.
 fn wireless_frame(radios: Radios, chosen: WirelessRow) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -230,7 +217,6 @@ fn wireless_frame(radios: Radios, chosen: WirelessRow) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The frame of one page of soft keys as the panel takes it, with one cell highlighted.
 fn keys_frame(profile: &Profile, page: u8, chosen: u8) -> io::Result<Vec<u8>> {
     let held = profile
         .page(page)
@@ -259,7 +245,6 @@ fn keys_frame(profile: &Profile, page: u8, chosen: u8) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The built-in layers with a page of two soft keys and a page of one.
 fn paged() -> io::Result<Profile> {
     let no_page = || io::Error::other("the test page is no page");
     let edit = Page::new(
@@ -291,7 +276,6 @@ fn paged() -> io::Result<Profile> {
         .map_err(|fault| io::Error::other(format!("{fault:?}")))
 }
 
-/// The middle of one cell of the key grid.
 fn cell(index: usize) -> io::Result<Point> {
     match layout::grid(layout::GRID_CELLS)
         .get(index)
@@ -311,7 +295,6 @@ fn cell(index: usize) -> io::Result<Point> {
     }
 }
 
-/// The row of the settings list that leads to a setting, which is the display row for a setting of the display list.
 const fn row(setting: Setting) -> SettingsRow {
     if matches!(setting.home(), Home::Display) {
         SettingsRow::Display
@@ -320,7 +303,6 @@ const fn row(setting: Setting) -> SettingsRow {
     }
 }
 
-/// The place of a row on the settings list.
 fn settings_place(row: SettingsRow) -> io::Result<usize> {
     SettingsRow::ALL
         .iter()
@@ -328,7 +310,6 @@ fn settings_place(row: SettingsRow) -> io::Result<usize> {
         .ok_or_else(|| io::Error::other("the settings list lacks the row"))
 }
 
-/// The place of a setting on the display list.
 fn display_place(setting: Setting) -> io::Result<usize> {
     Setting::DISPLAY
         .iter()
@@ -336,7 +317,6 @@ fn display_place(setting: Setting) -> io::Result<usize> {
         .ok_or_else(|| io::Error::other("the display list lacks the setting"))
 }
 
-/// The frame of the display list as the panel takes it, with one setting highlighted.
 fn display_frame(chosen: Setting, settings: Settings) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -344,7 +324,6 @@ fn display_frame(chosen: Setting, settings: Settings) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The frame of the list that holds a setting, with the setting highlighted.
 fn list_frame(setting: Setting, settings: Settings) -> io::Result<Vec<u8>> {
     if setting.home() == Home::Display {
         display_frame(setting, settings)
@@ -353,14 +332,10 @@ fn list_frame(setting: Setting, settings: Settings) -> io::Result<Vec<u8>> {
     }
 }
 
-/// Opens the system list of the built-in profile and moves its highlight to a row.
-///
-/// Each step rests until its tick has ended, so the ticks of two steps stay apart.
 fn open_row(bench: &mut Bench<'_>, row: SystemRow) -> io::Result<()> {
     open_row_in(bench, &DESK, row)
 }
 
-/// Opens the system list and highlights a row of the list of a profile.
 fn open_row_in(bench: &mut Bench<'_>, profile: &Profile, row: SystemRow) -> io::Result<()> {
     let place = SystemRows::of(profile, Radios::BOTH, bench.report_host())
         .position(row)
@@ -373,7 +348,6 @@ fn open_row_in(bench: &mut Bench<'_>, profile: &Profile, row: SystemRow) -> io::
     Ok(())
 }
 
-/// The frames of the system list that the way to a row of the built-in profile shows.
 fn way_to(row: SystemRow) -> io::Result<Vec<Vec<u8>>> {
     let rows = SystemRows::of(&DESK, Radios::BOTH, ReportHost::Present);
     let place = rows
@@ -386,7 +360,6 @@ fn way_to(row: SystemRow) -> io::Result<Vec<Vec<u8>>> {
         .collect()
 }
 
-/// Opens the settings list of the built-in profile and moves its highlight to a row.
 fn open_settings_row(bench: &mut Bench<'_>, row: SettingsRow) -> io::Result<()> {
     open_row(bench, SystemRow::Settings)?;
     bench.press(Key::Boot)?;
@@ -397,7 +370,6 @@ fn open_settings_row(bench: &mut Bench<'_>, row: SettingsRow) -> io::Result<()> 
     Ok(())
 }
 
-/// Opens the values of a setting from the layer view, through the display list for a setting of that list.
 fn open_values(bench: &mut Bench<'_>, setting: Setting) -> io::Result<()> {
     open_settings_row(bench, row(setting))?;
     if setting.home() == Home::Display {
@@ -410,7 +382,6 @@ fn open_values(bench: &mut Bench<'_>, setting: Setting) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frames that the way to the values of a setting shows, through the display list for a setting of that list.
 fn way_to_values(setting: Setting, settings: Settings) -> io::Result<Vec<Vec<u8>>> {
     let mut frames = way_to(SystemRow::Settings)?;
     for passed in SettingsRow::ALL
@@ -427,7 +398,6 @@ fn way_to_values(setting: Setting, settings: Settings) -> io::Result<Vec<Vec<u8>
     Ok(frames)
 }
 
-/// The frame of the values of one setting as the panel takes it, with one value highlighted.
 fn values_frame(setting: Setting, chosen: u8) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -435,17 +405,14 @@ fn values_frame(setting: Setting, chosen: u8) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// Moves a finger to the left across the panel, which the profiles of the cases bind to the next layer.
 fn next_layer(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.swipe(Point { x: 366, y: 233 }, Point { x: 100, y: 233 }, 150_000)
 }
 
-/// The brightness that the default settings give the panel.
 fn default_brightness() -> Brightness {
     Brightness::percent(Settings::DEFAULT.brightness().value()).unwrap_or(Brightness::FULL)
 }
 
-/// The calls of one panel start, without its waits.
 fn panel_start() -> Vec<PanelStep> {
     let lines = RESET.iter().filter_map(|step| match step {
         ResetStep::Line { asserted } => Some(PanelStep::Line(*asserted)),
@@ -465,7 +432,6 @@ fn panel_start() -> Vec<PanelStep> {
     lines.chain(commands).collect()
 }
 
-/// The time that the waits of one panel start take.
 fn panel_start_us() -> u64 {
     let reset: u64 = RESET
         .iter()
@@ -491,7 +457,6 @@ const fn name(text: &str) -> Name {
     }
 }
 
-/// A home layer and a temporary layer that a finger path to the left enters.
 const BRIEF: Profile = match Profile::new(
     name("Brief"),
     &[
@@ -513,7 +478,6 @@ const BRIEF: Profile = match Profile::new(
     Err(_) => unreachable!(),
 };
 
-/// A layer whose gestures each send their own usage, and a second layer that a path gesture enters.
 const GESTURES: Profile = match Profile::new(
     name("Gestures"),
     &[
@@ -543,10 +507,8 @@ const GESTURES: Profile = match Profile::new(
 };
 
 const CENTER: Point = Point { x: 233, y: 233 };
-/// How long the bench waits for the controller to start before a finger arrives.
 const CONTROLLER_START_US: u64 = 200_000;
 
-/// The reports that a new link sends before any stroke.
 const RELEASES: [Report; 3] = [
     Report::released(ReportId::Keyboard),
     Report::released(ReportId::Consumer),
@@ -799,7 +761,6 @@ fn a_release_owed_on_the_radio_reaches_it_when_the_usb_link_takes_over() -> io::
     let pressed_on_the_radio = all(&[&RELEASES, &[pressed(ConsumerUsage::VOLUME_INCREMENT)]]);
     assert_eq!(bench.radio_sent, pressed_on_the_radio);
 
-    // The host takes the press after the USB link came up, so the release of the stroke is still owed.
     bench.queue_link(true)?;
     bench.prompt = true;
     bench.answer_radio(Ok(()))?;
@@ -853,7 +814,6 @@ fn a_radio_that_refuses_reports_while_its_host_stays_starts_each_return_with_the
     let mut expected = all(&[&RELEASES, &[pressed(ConsumerUsage::VOLUME_INCREMENT)]]);
     assert_eq!(bench.radio_sent, expected);
     for _ in 0..4 {
-        // The radio port counts a refused report as lost and shows a down and an up while its host stays.
         bench.answer_radio(Err(LinkLost))?;
         bench.queue_radio(false)?;
         bench.queue_radio(true)?;
@@ -892,7 +852,6 @@ fn a_radio_that_refuses_reports_while_its_host_stays_starts_each_return_with_the
     Ok(())
 }
 
-/// Keeps a radio host from the values of the Bluetooth list, from the layer view of a profile, and returns to the layer view.
 fn keep_radio_host(
     bench: &mut Bench<'_>,
     profile: &Profile,
@@ -988,7 +947,6 @@ fn a_previous_radio_host_that_never_takes_the_releases_moves_the_radio_after_the
         RadioHost::First,
         "the move waits for the answer of the first release"
     );
-    // The radio port answers a send without an answer of its thread as a loss at its limit.
     bench.answer_radio(Err(LinkLost))?;
     bench.settle()?;
     bench.advance_us(200_000)?;
@@ -1112,7 +1070,6 @@ fn a_moving_highlight_over_the_radio_hosts_moves_no_radio() -> io::Result<()> {
     Ok(())
 }
 
-/// Asks the radio to pair from the Bluetooth list, from the layer view of a profile, and returns to the layer view.
 fn pair_radio_host(bench: &mut Bench<'_>, profile: &Profile) -> io::Result<()> {
     let place = SystemRows::of(profile, Radios::BOTH, bench.report_host())
         .position(SystemRow::Wireless)
@@ -1488,7 +1445,6 @@ fn a_tap_on_the_panel_reaches_the_host_as_its_binding() -> io::Result<()> {
     Ok(())
 }
 
-/// A stroke of the app switcher under Command, which stays down while a finger holds the knob.
 const fn switcher(moves: KeyCode) -> Action {
     match Hold::new(Modifiers::LEFT_GUI, KeyCode::TAB, moves) {
         Some(hold) => Action::Hold(hold),
@@ -1496,7 +1452,6 @@ const fn switcher(moves: KeyCode) -> Action {
     }
 }
 
-/// A layer that turns the volume and that moves through the app switcher under a resting finger.
 const SWITCHER: Profile = match Profile::new(
     name("Switcher"),
     &[Layer::new(name("Switch"))
@@ -1720,9 +1675,7 @@ fn the_knob_reaches_the_host_without_a_controller() -> io::Result<()> {
     Ok(())
 }
 
-/// How long the bench waits past the start of the panel for its first frame.
 const FIRST_FRAME_US: u64 = 10_000;
-/// How long a start that took no command waits before the next one, with a margin.
 const RESTART_US: u64 = 1_100_000;
 
 #[test]
@@ -1946,15 +1899,11 @@ const fn settings(brightness: u8, haptics: Haptics) -> Settings {
     }
 }
 
-/// Settings that differ from the defaults in the brightness and turn the motor off.
 const DIM_AND_STILL: Settings = settings(30, Haptics::Off);
 const STRONG: Settings = settings(60, Haptics::Strong);
-/// Settings that tick the motor at medium strength, dim after 30 s, and turn off after 120 s, which the cases of ticks and of quiet times keep.
 const TICKING: Settings = settings(60, Haptics::Medium);
-/// The brightness command of the panel.
 const BRIGHTNESS: u8 = 0x51;
 
-/// The brightness levels that the panel took.
 fn brightness_levels(steps: &[PanelStep]) -> Vec<Vec<u8>> {
     steps
         .iter()
@@ -1969,12 +1918,10 @@ fn brightness_levels(steps: &[PanelStep]) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// The default settings with one clockwise quarter turn.
 fn quarter() -> Settings {
     Setting::Rotation.with(Settings::DEFAULT, 1)
 }
 
-/// A frame as the panel takes it when the content turns by a rotation.
 fn turned(frame: &[u8], rotation: Rotation) -> Vec<u8> {
     let side = layout::PANEL.diameter;
     (0..side)
@@ -2070,14 +2017,12 @@ fn a_rotation_turns_the_frames_once_a_key_keeps_it() -> io::Result<()> {
     Ok(())
 }
 
-/// The parameter bytes of the brightness command for a percentage.
 fn level(percent: u8) -> Vec<u8> {
     Brightness::percent(percent).map_or_else(Vec::new, |brightness| {
         brightness.command().parameters().to_vec()
     })
 }
 
-/// The spin and brake times of the pulse of a strength.
 fn pulse_us(strength: Haptics) -> io::Result<(u64, u64)> {
     let pulse = pulse(strength).ok_or_else(|| io::Error::other("the strength has no pulse"))?;
     Ok((
@@ -2086,7 +2031,6 @@ fn pulse_us(strength: Haptics) -> io::Result<(u64, u64)> {
     ))
 }
 
-/// How many times the panel started its pixel stream.
 fn streams(steps: &[PanelStep]) -> usize {
     steps
         .iter()
@@ -2328,7 +2272,6 @@ fn a_store_that_takes_no_write_keeps_the_value_and_the_next_keep_writes_again() 
     Ok(())
 }
 
-/// The spin and brake times of each pulse in a motor log that starts and ends at rest.
 fn pulses(motor: &[(u64, Drive)]) -> io::Result<Vec<(u64, u64)>> {
     let Some(((_, Drive::Coast), drives)) = motor.split_first() else {
         return Err(io::Error::other("the motor has to start at rest"));
@@ -2426,7 +2369,6 @@ fn a_stored_strength_shapes_the_motor_pulse() -> io::Result<()> {
     Ok(())
 }
 
-/// Checks what follows a detent under the default settings: a still motor, and a dim panel 10 s later, where the kept settings of these cases dim after 30 s.
 fn shows_the_defaults_after_a_detent(bench: &mut Bench<'_>) -> io::Result<()> {
     assert_eq!(
         bench.motor,
@@ -2473,7 +2415,6 @@ fn a_store_that_fails_yields_the_defaults() -> io::Result<()> {
     shows_the_defaults_after_a_detent(&mut bench)
 }
 
-/// The name that the device gives in its welcome.
 const FIRMWARE: &[u8] = concat!("knob ", env!("CARGO_PKG_VERSION")).as_bytes();
 const SECOND_ICON: Icon = Icon::Bedtime;
 const NOTHING: [Vec<u8>; 0] = [];
@@ -2486,7 +2427,6 @@ fn slot(index: u8) -> Slot {
     Slot::new(index).unwrap_or(Slot::FIRST)
 }
 
-/// A profile of one layer, whose home index equals the one of the built-in profile.
 fn second() -> Profile {
     let layer = Layer::new(label("Second"))
         .with_icon(SECOND_ICON)
@@ -2495,7 +2435,6 @@ fn second() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the second profile is valid: {fault:?}"))
 }
 
-/// A profile whose tap selects the next filled slot.
 fn switching() -> Profile {
     let layer = Layer::new(label("Switch"))
         .bind(Trigger::Tap, Action::Profile(ProfileChange::Next))
@@ -2535,7 +2474,6 @@ fn a_profile_action_selects_the_next_filled_slot_and_takes_its_home() -> io::Res
     Ok(())
 }
 
-/// A profile whose clockwise step selects the next filled slot.
 fn stepping() -> Profile {
     let layer =
         Layer::new(label("Step")).bind(Trigger::Clockwise, Action::Profile(ProfileChange::Next));
@@ -2565,7 +2503,6 @@ fn two_queued_profile_steps_select_two_slots_in_turn() -> io::Result<()> {
     Ok(())
 }
 
-/// A profile whose tap and clockwise step ask the host to run a command, and whose other step turns the volume down.
 fn hosting() -> Profile {
     let layer = Layer::new(label("Host"))
         .bind(Trigger::Tap, Action::Host(7))
@@ -2745,9 +2682,7 @@ fn a_profile_that_fails_its_decoder_or_the_store_never_ends_the_run() -> io::Res
     Ok(())
 }
 
-/// A network name that exists in these tests alone.
 const NETWORK: &[u8] = b"synthetic-net";
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
 fn network() -> Ssid {
@@ -2771,7 +2706,6 @@ fn open_record() -> Vec<u8> {
     credentials_record(&Credentials::open(network()))
 }
 
-/// Wraps the parts of a body into a credentials record with a valid envelope.
 fn sealed_credentials(parts: &[&[u8]]) -> Vec<u8> {
     let body = parts.concat();
     let mut record = Vec::from(wifi::MAGIC);
@@ -2900,10 +2834,8 @@ fn a_forget_drops_the_kept_credentials_and_the_host_hears_that_they_are_forgotte
     Ok(())
 }
 
-/// The password of the test broker, which exists in these cases alone.
 const BROKER_PASSWORD: &str = "synthetic-pass";
 
-/// The record of the test broker as the core writes it, with the user and the password, or without a user.
 fn broker_record(user: Option<&str>) -> Vec<u8> {
     let host =
         Host::new(b"broker.home").unwrap_or_else(|_| unreachable!("the test host passes the core"));
@@ -2963,7 +2895,6 @@ fn a_broker_record_that_the_core_refuses_comes_back_refused_and_keeps_nothing() 
     }
     let mut underscore = broker_record(None);
     if let Some(byte) = underscore.get_mut(8 + 6) {
-        // The seventh byte of the host turns into an underscore, and the envelope takes a new checksum.
         *byte = b'_';
     }
     let resealed = reseal(&underscore);
@@ -2988,7 +2919,6 @@ fn a_broker_record_that_the_core_refuses_comes_back_refused_and_keeps_nothing() 
     Ok(())
 }
 
-/// Writes the checksum of a record again over its changed body.
 fn reseal(record: &[u8]) -> Vec<u8> {
     let body_end = record.len().saturating_sub(4);
     let mut resealed = record.get(..body_end).unwrap_or_default().to_vec();
@@ -3042,13 +2972,11 @@ fn a_broker_forget_drops_the_kept_broker_and_the_host_hears_that_it_is_forgotten
     Ok(())
 }
 
-/// The node of the knob of the bench and its topics.
 const NODE: &str = "p4knob-0a1b2c";
 const AVAILABILITY: &str = "p4knob/p4knob-0a1b2c/availability";
 const STATE: &str = "p4knob/p4knob-0a1b2c/dial";
 const DISCOVERY: &str = "homeassistant/device/p4knob-0a1b2c/config";
 
-/// A layer whose detents and tap publish their event types of the dial to Home Assistant.
 const ASSISTED: Profile = match Profile::new(
     name("Assisted"),
     &[Layer::new(name("Lights"))
@@ -3065,7 +2993,6 @@ const ASSISTED: Profile = match Profile::new(
     Err(_) => unreachable!(),
 };
 
-/// The discovery payload of the knob of the bench as the writer of the core gives it.
 fn discovery_payload() -> String {
     let named = NodeName::of(BrokerHost::CHIP);
     let device = Device {
@@ -3078,7 +3005,6 @@ fn discovery_payload() -> String {
     String::from_utf8_lossy(out.get(..length).unwrap_or_default()).into_owned()
 }
 
-/// The start of a client for the test broker, with the user and the password or without a user.
 fn started(user: bool) -> MqttStep {
     MqttStep::Started {
         lengths: broker::Lengths {
@@ -3102,7 +3028,6 @@ fn published(topic: &str, payload: &str, delivery: Delivery, retain: bool) -> Mq
     }
 }
 
-/// The discovery payload and then the availability, each at least once, and the availability retained.
 fn announcement() -> [MqttStep; 2] {
     [
         published(
@@ -3115,12 +3040,10 @@ fn announcement() -> [MqttStep; 2] {
     ]
 }
 
-/// The word that the knob leaves, retained, which a forget or a new broker publishes before the client stops.
 fn farewell() -> MqttStep {
     published(AVAILABILITY, "offline", Delivery::AtLeastOnce, true)
 }
 
-/// One event of the dial, at most once and never retained.
 fn event(event_type: &str) -> MqttStep {
     published(
         STATE,
@@ -3130,7 +3053,6 @@ fn event(event_type: &str) -> MqttStep {
     )
 }
 
-/// The steps of a client of the test broker with a user that connected at the start.
 fn connected_from_start() -> Vec<MqttStep> {
     [
         Vec::from([started(true), MqttStep::Connected]),
@@ -3255,7 +3177,6 @@ fn each_detent_and_tap_of_an_assistant_binding_publishes_its_event_once() -> io:
     bench.detent(Turn::Clockwise)?;
     bench.detent(Turn::Clockwise)?;
     bench.detent(Turn::Counterclockwise)?;
-    // A step that a resting finger meets counts as a held step, so the tap waits for the last step.
     bench.advance_us(200_000)?;
     bench.rest(CENTER, 60_000)?;
     bench.lift()?;
@@ -3367,18 +3288,15 @@ fn the_console_reports_where_the_broker_client_stands() -> io::Result<()> {
     Ok(())
 }
 
-/// The lengths of the protected test credentials: the octets of the name and the characters of the passphrase.
 const PROTECTED_LENGTHS: Lengths = Lengths {
     ssid: 13,
     passphrase: Some(18),
 };
 
-/// The steps that the Wi-Fi radio took, without their times.
 fn wifi_steps(bench: &Bench<'_>) -> Vec<WifiStep> {
     bench.wifi.iter().map(|(_, step)| *step).collect()
 }
 
-/// The times of the joins that the Wi-Fi radio took, in microseconds after the first one.
 fn join_times(bench: &Bench<'_>) -> Vec<u64> {
     let joins: Vec<u64> = bench
         .wifi
@@ -3390,7 +3308,6 @@ fn join_times(bench: &Bench<'_>) -> Vec<u64> {
     joins.iter().map(|at| at - first).collect()
 }
 
-/// Opens the Wi-Fi page from the layer view of the built-in profile through the wireless list.
 fn open_wifi_page(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Wireless)?;
     bench.press(Key::Boot)?;
@@ -3399,12 +3316,10 @@ fn open_wifi_page(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the Wi-Fi sheet without a broker as the panel takes it.
 fn wifi_frame(reading: WifiReading) -> io::Result<Vec<u8>> {
     wifi_broker_frame(reading, ClientPhase::Unset)
 }
 
-/// The frame of the Wi-Fi sheet with the phase of the broker client as the panel takes it.
 fn wifi_broker_frame(reading: WifiReading, broker: ClientPhase) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -3453,7 +3368,6 @@ fn a_board_with_wifi_alone_shows_the_wireless_row_and_opens_wifi_from_a_list_of_
         wifi: true,
     };
     bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
-    // The row Wi-Fi waits for kept credentials.
     bench.host(Incoming::Arrive)?;
     let protected = protected_record();
     bench.host_sends(&credentials_message(&protected))?;
@@ -3520,7 +3434,6 @@ fn a_store_without_credentials_joins_no_network() -> io::Result<()> {
     Ok(())
 }
 
-/// The line that the console cases type to join a network, and the lengths of its name and passphrase.
 const TYPED_JOIN: &str = "wifi join console-net\tcorrect horse battery";
 const TYPED_LENGTHS: Lengths = Lengths {
     ssid: 11,
@@ -3619,7 +3532,6 @@ fn a_store_that_refuses_a_console_keep_or_forget_replies_with_its_refusal() -> i
     Ok(())
 }
 
-/// The line that the console cases type to keep the test broker with its user and password.
 fn typed_broker() -> String {
     format!("broker broker.home:1884\tknob\t{BROKER_PASSWORD}")
 }
@@ -3817,10 +3729,8 @@ fn a_joined_link_hands_the_network_time_to_the_clock_with_the_kept_offset() -> i
     Ok(())
 }
 
-/// The seconds since the Unix epoch that the time server of the synchronization cases gives at the start of the bench clock.
 const SERVED: u64 = 1_794_832_496;
 
-/// Each ask for the clock in microseconds after the first one, with the seconds that its answer gave.
 fn asks(bench: &Bench<'_>) -> Vec<(u64, Option<u64>)> {
     let first = bench.times.first().map_or(0, |(at, _)| *at);
     bench
@@ -3911,14 +3821,9 @@ fn a_link_that_stays_up_synchronizes_the_clock_again_after_an_hour() -> io::Resu
     Ok(())
 }
 
-/// The offset of `min_chip_rev_full` in the image header of `esp_app_format.h`.
 const LOWEST_AT: usize = 15;
-/// The offset of `max_chip_rev_full` in the same header.
 const HIGHEST_AT: usize = 17;
 
-/// An app image of `length` bytes whose first bytes pass the update check for the chip revisions from 300 to 399.
-///
-/// The texts of its descriptor are empty, and the bytes after the checked ones count up, so a cut or a shifted image differs.
 fn app_image(length: usize) -> Vec<u8> {
     let mut image: Vec<u8> = (0..length).map(|index| index.to_le_bytes()[0]).collect();
     image[..update::PREFIX_BYTES].fill(0);
@@ -3935,7 +3840,6 @@ fn app_image(length: usize) -> Vec<u8> {
     image
 }
 
-/// The chunk message that carries the bytes from an offset.
 fn chunk_at(offset: usize, bytes: &[u8]) -> Message<'_> {
     Message::Chunk {
         offset: u32::try_from(offset).unwrap_or(u32::MAX),
@@ -3944,7 +3848,6 @@ fn chunk_at(offset: usize, bytes: &[u8]) -> Message<'_> {
     }
 }
 
-/// Sends the image from an offset on in chunks of the longest length.
 fn send_from(bench: &mut Bench<'_>, image: &[u8], from: usize) -> io::Result<()> {
     for (index, bytes) in image[from..].chunks(CHUNK_LIMIT).enumerate() {
         bench.host_sends(&chunk_at(from + index * CHUNK_LIMIT, bytes))?;
@@ -3966,7 +3869,6 @@ fn updated() -> Vec<u8> {
     payload(&Message::Updated)
 }
 
-/// The length of the bytes of the update slot, which a failed assertion prints in place of the bytes.
 fn length_of(bytes: Option<Vec<u8>>) -> Option<usize> {
     bytes.map(|bytes| bytes.len())
 }
@@ -4304,7 +4206,6 @@ fn a_frame_cut_by_a_departure_leaves_no_trace_in_the_next_frame() -> io::Result<
     Ok(())
 }
 
-/// The frame of one layer with the level that it shows.
 fn level_frame(profile: &Profile, layer: u8, level: Option<Level>) -> io::Result<Vec<u8>> {
     let shown = profile
         .layer(layer)
@@ -4380,12 +4281,10 @@ fn a_greeting_in_the_read_of_a_selection_names_the_selected_slot() -> io::Result
     Ok(())
 }
 
-/// The frame of one tool as the panel takes it.
 fn tool_frame(readout: Readout) -> io::Result<Vec<u8>> {
     tool_frame_at(readout, Shift::MIDDLE)
 }
 
-/// The frame of the view of one tool as the panel takes it at an offset.
 fn tool_frame_at(readout: Readout, shift: Shift) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -4404,7 +4303,6 @@ fn a_countdown_that_ends_plays_the_signal_whatever_the_vibration_setting() -> io
     open_row(&mut bench, SystemRow::Tools)?;
     bench.press(Key::Boot)?;
     bench.detent(Turn::Clockwise)?;
-    // The timers row opens the timers list with the countdown highlighted.
     bench.press(Key::Boot)?;
     bench.press(Key::Boot)?;
     for _ in 0..4 {
@@ -4477,7 +4375,6 @@ fn a_host_time_sets_the_clock_that_the_panel_shows() -> io::Result<()> {
     Ok(())
 }
 
-/// The commands of the brightness, of the pixel switch, and of the sleep among the steps of the panel.
 fn light_steps(steps: &[PanelStep]) -> Vec<PanelStep> {
     let light = [
         BRIGHTNESS,
@@ -4493,7 +4390,6 @@ fn light_steps(steps: &[PanelStep]) -> Vec<PanelStep> {
         .collect()
 }
 
-/// The brightness command of a light under the default settings.
 fn light_level(light: Light) -> io::Result<PanelStep> {
     let level = light
         .brightness(Settings::DEFAULT)
@@ -4523,20 +4419,17 @@ fn a_quiet_panel_dims_turns_off_and_a_detent_wakes_it_without_a_report() -> io::
     Ok(())
 }
 
-/// 2026-11-16 12:34:56 in universal time with the offset of Japan, which the clock tool shows as 21:34.
 const KEPT: Kept = Kept {
     seconds: 1_794_832_496,
     offset_minutes: 540,
 };
 
-/// Opens the clock tool from the layer view of the built-in profile.
 fn open_clock(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Tools)?;
     bench.press(Key::Boot)?;
     bench.press(Key::Boot)
 }
 
-/// Whether a frame shows the clock tool at 21:34 with any second.
 fn shows_twenty_one_thirty_four(frame: Option<&Vec<u8>>) -> io::Result<bool> {
     for second in 0..60 {
         let at = tool_frame(Readout::Clock(Some(TimeOfDay {
@@ -4551,7 +4444,6 @@ fn shows_twenty_one_thirty_four(frame: Option<&Vec<u8>>) -> io::Result<bool> {
     Ok(false)
 }
 
-/// The write of the kept time: the first register, the RAM byte of the offset, and the time of a Monday.
 const KEPT_BYTES: [u8; 9] = [0x03, 0xA4, 0x56, 0x34, 0x12, 0x16, 0x01, 0x11, 0x26];
 
 #[test]
@@ -4589,7 +4481,6 @@ fn a_host_time_reaches_the_real_time_clock() -> io::Result<()> {
     Ok(())
 }
 
-/// The kept time with the flag of a stopped oscillator in the seconds register.
 const LOST_BYTES: [u8; 9] = [0x03, 0xA4, 0xD6, 0x34, 0x12, 0x16, 0x01, 0x11, 0x26];
 
 #[test]
@@ -4634,7 +4525,6 @@ fn a_dead_real_time_clock_costs_one_read_in_each_run_and_drops_a_write() -> io::
     Ok(())
 }
 
-/// The frame of the battery view as the panel takes it.
 fn battery_frame(battery: Battery) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -4642,7 +4532,6 @@ fn battery_frame(battery: Battery) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// Opens the battery view from the layer view of the built-in profile.
 fn open_battery(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -4719,7 +4608,6 @@ fn each_kind_of_power_reading_reaches_the_battery_view() -> io::Result<()> {
     Ok(())
 }
 
-/// The transfers of one reading of the power manager, one for each register.
 const READING_TRANSFERS: u32 = 4;
 
 #[test]
@@ -4743,7 +4631,6 @@ fn the_bus_task_reads_the_four_registers_every_two_seconds() -> io::Result<()> {
     Ok(())
 }
 
-/// The light commands that a quiet panel takes until it goes dark, and those of its wake.
 fn dark_and_lit() -> io::Result<[PanelStep; 6]> {
     Ok([
         light_level(Light::Dim)?,
@@ -4755,7 +4642,6 @@ fn dark_and_lit() -> io::Result<[PanelStep; 6]> {
     ])
 }
 
-/// Whether the steps of the panel after a mark hold a write of the command.
 fn wrote(bench: &Bench<'_>, from: usize, opcode: u8) -> bool {
     bench
         .panel
@@ -4831,7 +4717,6 @@ fn a_tilted_device_wakes_a_dark_panel_without_a_report() -> io::Result<()> {
     Ok(())
 }
 
-/// Leaves a bench quiet until its panel goes dark, tilts its sensor, and gives the light commands after the start.
 fn tilted_in_the_dark(bench: &mut Bench<'_>, rig: &Rig) -> io::Result<Vec<PanelStep>> {
     bench.link(true)?;
     bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
@@ -4931,7 +4816,6 @@ fn a_dark_panel_takes_nothing_while_the_offset_steps() -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the bus sheet from the layer view of the built-in profile.
 fn open_bus_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -4941,7 +4825,6 @@ fn open_bus_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the bus sheet as the panel takes it.
 fn bus_frame(answers: BusAnswers) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -4949,7 +4832,6 @@ fn bus_frame(answers: BusAnswers) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The answers of the chips of the bench, whose clock still holds its reset registers.
 const BENCH_ANSWERS: BusAnswers = BusAnswers {
     power: Answer::Read(PowerRegisters {
         identity: 0x4A,
@@ -5046,7 +4928,6 @@ fn the_bus_page_shows_the_clock_reading_after_a_written_host_time() -> io::Resul
     Ok(())
 }
 
-/// Moves the reading of the sensor every tenth of a second for ten seconds, so each reading differs from the one before.
 fn shake(bench: &mut Bench<'_>, rig: &Rig) -> io::Result<()> {
     for step in 0..100_i16 {
         rig.motion.hold([step, -step, 4096]);
@@ -5085,12 +4966,10 @@ fn readings_under_the_bus_page_draw_one_frame_in_each_power_period() -> io::Resu
     Ok(())
 }
 
-/// A minute of the day for a test.
 fn minute_of_day(hour: u8, minute: u8) -> io::Result<MinuteOfDay> {
     MinuteOfDay::at(hour, minute).ok_or_else(|| io::Error::other("the minute is valid"))
 }
 
-/// The default settings with the tool `Alarm` armed at a minute of the day.
 const fn armed_at(minute: u16) -> Settings {
     match MinuteOfDay::new(minute) {
         Some(at) => Settings::DEFAULT.with_alarm(Alarm { at, armed: true }),
@@ -5098,12 +4977,9 @@ const fn armed_at(minute: u16) -> Settings {
     }
 }
 
-/// The tool `Alarm` armed one minute after the kept time of the clock, 21:34:56.
 const ARMED_AT_21_35: Settings = armed_at(21 * 60 + 35);
-/// The tool `Alarm` armed at 06:55, one step before its default time.
 const ARMED_AT_06_55: Settings = armed_at(6 * 60 + 55);
 
-/// Opens the tool `Alarm` from the layer view of the built-in profile.
 fn open_alarm(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Tools)?;
     bench.press(Key::Boot)?;
@@ -5182,7 +5058,6 @@ fn an_alarm_armed_on_the_device_reaches_the_store_and_a_restart_keeps_it() -> io
     Ok(())
 }
 
-/// A profile on channel 10 whose clockwise step turns controller 16 in binary offset and whose tap plays note 36.
 fn mixer() -> Profile {
     let channel = Channel::new(10).unwrap_or_else(|| unreachable!("10 is a channel"));
     let controller = Controller::new(16).unwrap_or_else(|| unreachable!("16 is a controller"));
@@ -5205,12 +5080,10 @@ fn mixer() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the mixer profile is valid: {fault:?}"))
 }
 
-/// The packets that the instrument interface took, without their times.
 fn packets(bench: &Bench<'_>) -> Vec<[u8; 4]> {
     bench.midi.iter().map(|(_, packet)| *packet).collect()
 }
 
-/// The note-on and the note-off of the tap of the mixer.
 const KICK: [[u8; 4]; 2] = [[0x09, 0x99, 36, 100], [0x08, 0x89, 36, 64]];
 
 #[test]
@@ -5284,7 +5157,6 @@ fn a_pair_without_room_for_both_packets_drops_whole() -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the USB sheet, the second page of the diagnostics list, from the layer view of the built-in profile.
 fn open_usb_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -5296,7 +5168,6 @@ fn open_usb_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the USB sheet as the panel takes it.
 fn usb_frame(counters: UsbCounters) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -5304,7 +5175,6 @@ fn usb_frame(counters: UsbCounters) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The counters with a taken count that a step of the bench sets.
 const fn counted(taken: u32) -> UsbCounters {
     UsbCounters {
         ready: true,
@@ -5315,7 +5185,6 @@ const fn counted(taken: u32) -> UsbCounters {
     }
 }
 
-/// Moves the taken count of the port every tenth of a second for five seconds.
 fn count_up(bench: &mut Bench<'_>, rig: &Rig) -> io::Result<()> {
     for taken in 0..50 {
         rig.usb.set(counted(taken));
@@ -5352,7 +5221,6 @@ fn counters_under_the_layer_view_draw_no_frame() -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the card sheet, the third page of the diagnostics list, from the layer view of the built-in profile.
 fn open_card_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -5366,7 +5234,6 @@ fn open_card_sheet(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the card sheet as the panel takes it.
 fn card_frame(answer: Option<CardAnswer>) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -5374,7 +5241,6 @@ fn card_frame(answer: Option<CardAnswer>) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// A ready card with a size and a free space that the sheet shows in tenths of a gigabyte.
 const READY_CARD: CardAnswer = CardAnswer::Ready {
     size: 31_914_983_424,
     free: 27_442_315_264,
@@ -5432,12 +5298,10 @@ fn no_check_runs_while_the_card_page_stays_closed() -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the page that lies the given steps past the bus page on the diagnostics list, from the layer view of the built-in profile.
 fn open_sheet(bench: &mut Bench<'_>, steps: usize) -> io::Result<()> {
     open_sheet_in(bench, &DESK, steps)
 }
 
-/// Opens a page of the diagnostics list under a profile, from its layer view.
 fn open_sheet_in(bench: &mut Bench<'_>, profile: &Profile, steps: usize) -> io::Result<()> {
     open_row_in(bench, profile, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -5451,11 +5315,9 @@ fn open_sheet_in(bench: &mut Bench<'_>, profile: &Profile, steps: usize) -> io::
     bench.press(Key::Boot)
 }
 
-/// The host link page lies three steps past the bus page, and the profiles page four.
 const LINK_STEPS: usize = 3;
 const PROFILES_STEPS: usize = 4;
 
-/// The frame of the host link sheet as the panel takes it.
 fn link_frame(counters: LinkCounters) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -5463,7 +5325,6 @@ fn link_frame(counters: LinkCounters) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The frame of the profiles sheet as the panel takes it.
 fn profiles_frame(shelf: Shelf) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -5471,7 +5332,6 @@ fn profiles_frame(shelf: Shelf) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The frame of a payload, as a program on the host writes it.
 fn frame_of(payload: &[u8]) -> Vec<u8> {
     let mut out = vec![0; FRAME_CAPACITY];
     let length = frame::encode(payload, &mut out).unwrap_or_default();
@@ -5479,7 +5339,6 @@ fn frame_of(payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// A greeting whose kind byte names no message, so the frame arrives whole and its message fails.
 fn unknown_message() -> Vec<u8> {
     let mut unknown = payload(&Message::Hello);
     if let Some(kind) = unknown.get_mut(1) {
@@ -5488,7 +5347,6 @@ fn unknown_message() -> Vec<u8> {
     frame_of(&unknown)
 }
 
-/// A greeting with one bit turned in its first byte past the code byte, so its check fails.
 fn corrupt_frame() -> Vec<u8> {
     let mut corrupt = framed(&Message::Hello);
     if let Some(byte) = corrupt.get_mut(1) {
@@ -5578,13 +5436,10 @@ fn counters_under_the_usb_page_draw_at_most_one_frame_a_second() -> io::Result<(
 const SOFT: Settings = Settings::DEFAULT.with_sound(Sound::Soft);
 const MEDIUM: Settings = Settings::DEFAULT.with_sound(Sound::Medium);
 const LOUD: Settings = Settings::DEFAULT.with_sound(Sound::Loud);
-/// How long the bus task takes at most to serve an ask of the audio task: the start of the controller and two of its periods.
 const PATH_US: u64 = 200_000;
-/// The longest time between an ask for the output path and its answer while the controller answers.
 const ASK_US: u64 = 2 * CONTROLLER_PERIOD_US as u64;
 const LAG_US: u64 = STREAM_LAG_MS as u64 * 1_000;
 
-/// The transfers that a row of codec steps makes over the registers that the codec holds.
 fn transfers(registers: &mut [u8; 256], steps: &[es8389::Step]) -> Vec<CodecTransfer> {
     let mut expected = Vec::new();
     for step in steps {
@@ -5616,7 +5471,6 @@ fn transfers(registers: &mut [u8; 256], steps: &[es8389::Step]) -> Vec<CodecTran
     expected
 }
 
-/// The transfers of a path that opens over a codec whose registers read as zeros.
 fn opening(registers: &mut [u8; 256]) -> Vec<CodecTransfer> {
     let mut expected = transfers(registers, &es8389::OPEN);
     expected.extend(transfers(registers, &es8389::FORMAT));
@@ -5624,7 +5478,6 @@ fn opening(registers: &mut [u8; 256]) -> Vec<CodecTransfer> {
     expected
 }
 
-/// The samples of the tick and of the signal at the sample rate of the board.
 fn tick_samples() -> u64 {
     u64::from(Voice::length(&TICK, SAMPLE_HZ))
 }
@@ -5633,7 +5486,6 @@ fn signal_samples() -> u64 {
     u64::from(Voice::length(&SIGNAL, SAMPLE_HZ))
 }
 
-/// The sizes of the played rows: the samples, the largest sample, and the samples that reached no ear.
 fn sizes(sounds: &[Burst]) -> Vec<(u64, u16, u64)> {
     sounds
         .iter()
@@ -5676,7 +5528,6 @@ fn a_stored_sound_opens_and_starts_the_output_path_with_the_traced_sequences() -
     Ok(())
 }
 
-/// Stores a sound, ticks twice, and expects two ticks of the loudness on a path that started once.
 fn ticks_at(prepare: fn(&Rig), loudness: Loudness) -> io::Result<()> {
     bench!(rig, bench, DESK, prepare);
     bench.link(true)?;
@@ -5713,7 +5564,6 @@ fn a_detent_ticks_the_speaker_once_at_the_stored_loudness() -> io::Result<()> {
     ticks_at(|rig| rig.store.keep(&LOUD), Loudness::Loud)
 }
 
-/// Returns from the countdown tool through the timers list, the tool list, and the system list to the layer view.
 fn leave_the_countdown(bench: &mut Bench<'_>) -> io::Result<()> {
     for _ in 0..4 {
         bench.press(Key::Power)?;
@@ -5721,7 +5571,6 @@ fn leave_the_countdown(bench: &mut Bench<'_>) -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the countdown tool from the layer view through the timers list, sets it to one minute, and starts it.
 fn start_a_minute(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Tools)?;
     bench.press(Key::Boot)?;
@@ -5734,7 +5583,6 @@ fn start_a_minute(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The time of the first spin of the motor after a count of drives.
 fn spin_after(motor: &[(u64, Drive)], drives: usize) -> io::Result<u64> {
     motor
         .iter()
@@ -5797,7 +5645,6 @@ fn a_silent_codec_plays_no_signal_and_the_next_signal_opens_the_codec_again() ->
     assert!(pulses(&bench.motor)?.len() >= 3, "the motor still signals");
 
     rig.codec.silence(false);
-    // The first press ends the showing of the end, and the second one starts the countdown again.
     bench.press(Key::Boot)?;
     bench.press(Key::Boot)?;
     bench.advance_us(63_000_000)?;
@@ -5822,7 +5669,6 @@ fn a_second_signal_starts_the_stopped_path_without_opening_the_codec_again() -> 
     first.extend(transfers(&mut registers, &es8389::STOP));
     assert_eq!(rig.codec.transfers(), first);
 
-    // The first press ends the showing of the end, and the second one starts the countdown again.
     bench.press(Key::Boot)?;
     bench.press(Key::Boot)?;
     bench.advance_us(63_000_000)?;
@@ -5843,7 +5689,6 @@ fn a_second_signal_starts_the_stopped_path_without_opening_the_codec_again() -> 
     Ok(())
 }
 
-/// The transfers of an opening path before the last update of its start sequence, which ends the silence.
 fn transfers_before_the_sound() -> u32 {
     u32::try_from(opening(&mut [0; 256]).len() - 2).unwrap_or(u32::MAX)
 }
@@ -6065,7 +5910,6 @@ fn a_tick_during_the_signal_makes_no_sound_and_a_tick_after_it_plays() -> io::Re
     bench.advance_us(1_000_000)?;
     let ticks = bench.sounds.len();
     let drives = bench.motor.len();
-    // The countdown started less than three seconds ago, so its end lies within the next minute.
     for _ in 0..6_000 {
         if bench.motor.len() > drives {
             break;
@@ -6073,7 +5917,6 @@ fn a_tick_during_the_signal_makes_no_sound_and_a_tick_after_it_plays() -> io::Re
         bench.advance_us(10_000)?;
     }
     assert!(bench.motor.len() > drives, "the countdown never ended");
-    // The first detent ends the showing of the end, and the second one steps on the layer.
     bench.detent(Turn::Clockwise)?;
     bench.detent(Turn::Clockwise)?;
     bench.advance_us(3_000_000)?;
@@ -6089,7 +5932,6 @@ fn a_tick_during_the_signal_makes_no_sound_and_a_tick_after_it_plays() -> io::Re
     Ok(())
 }
 
-/// Opens the audio page, which the third row of the device list holds, from the layer view of the built-in profile.
 fn open_the_audio_page(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -6100,17 +5942,14 @@ fn open_the_audio_page(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the audio sheet as the panel takes it in the first minute.
 fn audio_frame(counters: AudioCounters) -> io::Result<Vec<u8>> {
     audio_frame_at(counters, Shift::MIDDLE)
 }
 
-/// The frame of the audio sheet as the panel takes it in the second minute, at the second offset.
 fn late_audio_frame(counters: AudioCounters) -> io::Result<Vec<u8>> {
     audio_frame_at(counters, Shift::PATH[1])
 }
 
-/// The frame of the audio sheet as the panel takes it at an offset.
 fn audio_frame_at(counters: AudioCounters, shift: Shift) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -6121,14 +5960,12 @@ fn audio_frame_at(counters: AudioCounters, shift: Shift) -> io::Result<Vec<u8>> 
         .collect())
 }
 
-/// Starts a countdown of one minute, returns to the layer view, and opens the audio page.
 fn open_the_audio_page_over_a_countdown(bench: &mut Bench<'_>) -> io::Result<()> {
     start_a_minute(bench)?;
     leave_the_countdown(bench)?;
     open_the_audio_page(bench)
 }
 
-/// Runs until the amplifier turns on for the signal of an end, which lies within the next minute.
 fn wait_for_the_signal(bench: &mut Bench<'_>) -> io::Result<()> {
     for _ in 0..6_500 {
         if !bench.amplifier.is_empty() {
@@ -6153,7 +5990,6 @@ fn the_audio_page_counts_one_signal_and_states_a_stopped_path() -> io::Result<()
     wait_for_the_signal(&mut bench)?;
     bench.advance_us(3_000_000)?;
     assert_eq!(sizes(&bench.sounds).len(), 1, "the end played its signal");
-    // The first input ends the showing of the end and does nothing else, so the page shows again.
     bench.press(Key::Power)?;
     bench.advance_us(1_100_000)?;
     assert!(
@@ -6244,7 +6080,6 @@ fn the_audio_page_counts_the_ticks_that_played_and_no_tick_that_a_signal_discard
     leave_the_countdown(&mut bench)?;
     bench.advance_us(1_000_000)?;
     let drives = bench.motor.len();
-    // The countdown started less than three seconds ago, so its end lies within the next minute.
     for _ in 0..6_000 {
         if bench.motor.len() > drives {
             break;
@@ -6252,7 +6087,6 @@ fn the_audio_page_counts_the_ticks_that_played_and_no_tick_that_a_signal_discard
         bench.advance_us(10_000)?;
     }
     assert!(bench.motor.len() > drives, "the countdown never ended");
-    // The first detent ends the showing of the end, and the signal discards the tick of the second one.
     bench.detent(Turn::Clockwise)?;
     bench.detent(Turn::Clockwise)?;
     bench.advance_us(3_000_000)?;
@@ -6298,7 +6132,6 @@ fn audio_counters_under_the_layer_view_draw_no_frame() -> io::Result<()> {
     Ok(())
 }
 
-/// Opens the microphones page, which the fourth row of the device list holds, from the layer view of the built-in profile.
 fn open_the_microphones_page(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -6309,7 +6142,6 @@ fn open_the_microphones_page(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the microphones sheet as the panel takes it in the first minute.
 fn microphones_frame(reading: MicrophoneReading) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -6317,7 +6149,6 @@ fn microphones_frame(reading: MicrophoneReading) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The transfers of the input codec that the steps make over its registers, with the value that the last keep read.
 fn input_transfers(
     registers: &mut [u8; 256],
     steps: &[es7210::Step],
@@ -6365,7 +6196,6 @@ fn input_transfers(
     Ok(expected)
 }
 
-/// The transfers of an open of the input codec over its registers: open, format, and start.
 fn input_opening(
     registers: &mut [u8; 256],
     kept: &mut Option<u8>,
@@ -6376,7 +6206,6 @@ fn input_opening(
     Ok(expected)
 }
 
-/// The clock gates that the selection of both microphones leaves: the open writes `0x3F`, and each selection clears `0x0B`.
 const KEPT_GATES: u8 = 0x34;
 
 #[test]
@@ -6434,7 +6263,6 @@ fn frames_from_before_the_input_path_ran_never_reach_the_microphones_page() -> i
         bench.detent(Turn::Clockwise)?;
         bench.advance_us(200_000)?;
     }
-    // A stopped codec leaves these frames on the wire until the input path runs, and the microphones stay quiet.
     bench.idle_frames([12_000, 12_000]);
     bench.advance_us(100_000)?;
     bench.press(Key::Boot)?;
@@ -6614,7 +6442,6 @@ fn an_end_over_the_microphones_page_stops_the_input_path_until_the_page_shows_ag
     bench.advance_us(300_000)?;
     assert!(rig.input.runs());
     let drives = bench.motor.len();
-    // The countdown started less than four seconds ago, so its end lies within the next minute.
     for _ in 0..6_000 {
         if bench.motor.len() > drives {
             break;
@@ -6681,12 +6508,9 @@ fn a_silent_controller_leaves_the_input_path_to_the_microphones_page() -> io::Re
     Ok(())
 }
 
-/// The reads of the sampler in a second, one every period.
 const SAMPLER_RATE: u32 = 1_000_000 / KNOB_SAMPLE_US;
-/// The fewest free bytes of the main stack that the cases give the program.
 const STACK_FREE: u32 = 49_112;
 
-/// Opens the program page, the last row of the device list, from the layer view of the built-in profile.
 fn open_the_program_page(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Device)?;
     bench.press(Key::Boot)?;
@@ -6697,7 +6521,6 @@ fn open_the_program_page(bench: &mut Bench<'_>) -> io::Result<()> {
     bench.press(Key::Boot)
 }
 
-/// The frame of the program sheet as the panel takes it in the first minute.
 fn program_frame(reading: ProgramReading) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -6705,7 +6528,6 @@ fn program_frame(reading: ProgramReading) -> io::Result<Vec<u8>> {
     Ok(canvas.panel_pixels().flat_map(u16::to_le_bytes).collect())
 }
 
-/// The reading of a program whose every part started, at the rate of the sampler, after one start of the panel.
 const fn steady(lost: u32, repairs: u32) -> ProgramReading {
     ProgramReading {
         start: Some(ProgramStart::STARTED),
@@ -6761,7 +6583,6 @@ fn a_stall_keeps_the_read_rate_of_the_program_page() -> io::Result<()> {
     open_the_program_page(&mut bench)?;
     bench.advance_us(2_100_000)?;
     assert!(bench.frames.last() == Some(&program_frame(steady(0, 0))?));
-    // The frame of the next reading holds the thread past the second after that reading, so the reading after it comes late.
     rig.panel.stall(1_250_000);
     rig.program.lose(3);
     bench.advance_us(4_000_000)?;
@@ -6810,7 +6631,6 @@ fn program_readings_under_another_view_draw_no_frame() -> io::Result<()> {
     Ok(())
 }
 
-/// The frame of a drawing as the panel takes it upright at the middle offset.
 fn drawn_frame(draw: impl FnOnce(&mut Canvas<'_>)) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);
@@ -6821,7 +6641,6 @@ fn drawn_frame(draw: impl FnOnce(&mut Canvas<'_>)) -> io::Result<Vec<u8>> {
         .collect())
 }
 
-/// The dial of the host in the cases, from 0 to 100 at a value.
 fn lamp(value: i16) -> io::Result<Dial> {
     Dial::new(b"Lamp", 0, 100, value).map_err(|fault| io::Error::other(format!("{fault:?}")))
 }
@@ -6831,7 +6650,6 @@ fn dial_frame(value: i16) -> io::Result<Vec<u8>> {
     drawn_frame(|canvas| DialView { dial }.draw(canvas))
 }
 
-/// The message of a host that shows a dial between two bounds at a value.
 fn dial_message(label: &[u8], lowest: i16, highest: i16, value: i16) -> io::Result<Message<'_>> {
     Ok(Message::Dial {
         lowest,
@@ -6841,7 +6659,6 @@ fn dial_message(label: &[u8], lowest: i16, highest: i16, value: i16) -> io::Resu
     })
 }
 
-/// Shows the dial of the cases at a value on the volume layer of a linked bench.
 fn show_lamp(bench: &mut Bench<'_>, value: i16) -> io::Result<()> {
     bench.link(true)?;
     bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
@@ -6956,7 +6773,6 @@ fn a_host_value_and_a_host_close_change_the_dial_without_a_reply() -> io::Result
     Ok(())
 }
 
-/// The frame of a gauges message of a host of labels and percentages.
 fn gauges_message(gauges: &[(&[u8], u8)], out: &mut [u8]) -> io::Result<Vec<u8>> {
     let list: Vec<HostGauge<'_>> = gauges
         .iter()
@@ -6970,7 +6786,6 @@ fn gauges_message(gauges: &[(&[u8], u8)], out: &mut [u8]) -> io::Result<Vec<u8>>
     Ok(framed(&Message::Gauges { gauges }))
 }
 
-/// The gauges of the core for labels and percentages.
 fn core_gauges(gauges: &[(&[u8], u8)]) -> io::Result<Gauges> {
     let list: Option<Vec<Gauge>> = gauges
         .iter()
@@ -6984,7 +6799,6 @@ fn gauges_frame(gauges: HostGauges) -> io::Result<Vec<u8>> {
     drawn_frame(|canvas| GaugesSheet { gauges }.draw(canvas))
 }
 
-/// Opens the gauges sheet from the layer view through the last row of the tool list.
 fn open_gauges(bench: &mut Bench<'_>) -> io::Result<()> {
     open_row(bench, SystemRow::Tools)?;
     bench.press(Key::Boot)?;
@@ -7001,7 +6815,6 @@ fn host_gauges_show_on_the_gauges_sheet_and_a_departure_marks_them() -> io::Resu
     bench!(_rig, bench, DESK);
     bench.link(true)?;
     bench.advance_us(panel_start_us() + FIRST_FRAME_US)?;
-    // The row Gauges waits for the first gauges of a host.
     bench.host(Incoming::Arrive)?;
     let mut out = [0; 64];
     bench.host(Incoming::Bytes(gauges_message(&LOAD, &mut out)?))?;
@@ -7070,7 +6883,6 @@ fn a_gauge_label_that_the_core_refuses_comes_back_refused_and_keeps_no_gauge() -
     Ok(())
 }
 
-/// The frame of the tool list with one row highlighted, with the row `Gauges` when a host gave gauges.
 fn tool_list_frame(chosen: ToolRow, gauges: bool) -> io::Result<Vec<u8>> {
     let mut pixels = vec![0; PIXELS];
     let mut canvas = Canvas::new(canvas(&mut pixels)?);

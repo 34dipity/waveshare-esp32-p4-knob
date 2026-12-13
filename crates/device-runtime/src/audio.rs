@@ -16,24 +16,17 @@ use p4knob_bsp::audio::{
     sound,
 };
 
-/// The samples that the task generates before each call of the stream.
 const CHUNK: usize = 160;
-/// How long the task waits before it offers samples again to a stream that took none.
 const RETRY_US: u64 = 2_000;
-/// How long a stream may take nothing before the task drops the rest of a sound.
 const STALL_US: u64 = 1_000_000;
 const SECOND_US: u64 = 1_000_000;
 
-/// Changes the counters that the audio page shows.
 fn tally(system: &System, change: impl FnOnce(&mut AudioCounters)) {
     let mut counters = system.audio.get();
     change(&mut counters);
     system.audio.set(counters);
 }
 
-/// Asks the bus task for the output path of the playback codec, waits for its answer, and keeps the answer for the audio page.
-///
-/// The bus task answers each ask, and the cleared answer keeps the failure of an earlier ask away from this one.
 async fn ask(system: &System, wanted: bool) -> CodecPath {
     system.path_answers.reset();
     system.path_asks.signal(wanted);
@@ -42,26 +35,18 @@ async fn ask(system: &System, wanted: bool) -> CodecPath {
     path
 }
 
-/// What became of one sound.
 enum Outcome {
-    /// The stream took every sample.
     Played,
-    /// The output path failed to start.
     Refused,
-    /// The stream took nothing for a second and left samples of the sound behind.
     Dropped,
 }
 
-/// What the task knows about the output path and the stream.
 struct Player {
-    /// Whether the bus task answered last that the path runs.
     running: bool,
-    /// The instant at which the stream has played every sample that it took, when it plays without a lag.
     ends: Micros,
 }
 
 impl Player {
-    /// Plays a sound and counts what became of it for the audio page.
     async fn sound(
         &mut self,
         system: &System,
@@ -80,10 +65,6 @@ impl Player {
         });
     }
 
-    /// Starts the output path when it stands still, and writes the samples of a sound to the stream.
-    ///
-    /// A path that fails to start drops the sound, and the next sound asks again.
-    /// A stream that takes nothing for a second drops the rest of the sound.
     async fn play(
         &mut self,
         system: &System,
@@ -126,14 +107,12 @@ impl Player {
         }
     }
 
-    /// Starts the output path for a sound setting that is on, so the first tick finds it running.
     async fn start(&mut self, system: &System) {
         if !self.running {
             self.running = ask(system, true).await == CodecPath::Running;
         }
     }
 
-    /// Stops a running output path once the stream has played its samples.
     async fn stop(&mut self, system: &System, time: &impl Timebase) {
         if self.running {
             let lag_us = u64::from(STREAM_LAG_MS) * 1_000;
@@ -144,10 +123,8 @@ impl Player {
     }
 }
 
-/// The frames that one call of the input channel gives at most, one buffer of the ring.
 const DRAIN_FRAMES: usize = STREAM_BUFFER_FRAMES as usize;
 
-/// Asks the bus task for the input path of the input codec, waits for its answer, and keeps the answer for the microphones page.
 async fn ask_input(system: &System, wanted: bool) {
     system.input_answers.reset();
     system.input_asks.signal(wanted);
@@ -158,12 +135,8 @@ async fn ask_input(system: &System, wanted: bool) {
     });
 }
 
-/// Takes every frame that waits in the input channel and merges the loudest sample of each microphone into the reading.
-///
-/// The frames live in this function alone, so they take no room in the future of the task.
 fn drain(system: &System, audio: &mut impl AudioIo) {
     let mut frames = [[0_i16; 2]; DRAIN_FRAMES];
-    // The ring holds no more buffers than this, so the drain ends even under a stream that keeps giving frames.
     for _ in 0..=STREAM_BUFFERS {
         let given = audio.listen(&mut frames).min(frames.len());
         let Some(peaks) = frames.get(..given).and_then(loudest) else {
@@ -178,7 +151,6 @@ fn drain(system: &System, audio: &mut impl AudioIo) {
     }
 }
 
-/// Takes every frame that waits in the input channel and drops it, so frames from before the input path ran reach no reading.
 fn discard(audio: &mut impl AudioIo) {
     let mut frames = [[0_i16; 2]; DRAIN_FRAMES];
     for _ in 0..=STREAM_BUFFERS {
@@ -188,16 +160,12 @@ fn discard(audio: &mut impl AudioIo) {
     }
 }
 
-/// Whether the microphones page needs the input path, and when the next drain of the input channel comes.
 struct Listener {
     wanted: bool,
     next: Micros,
 }
 
 impl Listener {
-    /// Waits for a change of the microphones page, or for the next drain while the page needs the input path.
-    ///
-    /// Gives the change, or none for a drain, so no drain wakes the task while the page stays closed.
     async fn event(&self, system: &System, time: &impl Timebase) -> Option<bool> {
         if !self.wanted {
             return Some(system.listening.wait().await);
@@ -208,7 +176,6 @@ impl Listener {
         }
     }
 
-    /// Follows a change of the microphones page, or drains the input channel.
     async fn follow(
         &mut self,
         system: &System,
@@ -235,16 +202,6 @@ impl Listener {
     }
 }
 
-/// Plays each sound that the core asks for, and keeps the output path of the playback codec running while a sound needs it.
-///
-/// The path runs while the sound setting is on, so a tick starts without a wait for the codec.
-/// With the setting off, the signal of an end starts the path, and the path stops after the last sample of the signal.
-/// The signal comes ahead of a tick that waits, and a tick that arrives during the signal makes no sound.
-/// A sound that arrives while another one plays waits for its end.
-/// A setting that turns on and each sound ask for a path that stands still once, so a codec that refuses costs one walk each.
-///
-/// The task also keeps the input path running while the microphones page shows on a lit panel, and it drains the input channel on a period then.
-/// A sound holds the task, so the input channel drops the frames that wait longer than its queue holds during a long sound.
 pub async fn audio_task(
     system: &System,
     time: &impl Timebase,
@@ -271,7 +228,6 @@ pub async fn audio_task(
             listener.event(system, time),
         )
         .await;
-        // A setting that changed in the transition of a sound applies ahead of the sound.
         let changed = match event {
             Either4::Third(sound) => Some(sound),
             Either4::First(()) | Either4::Second(_) => system.sounds.try_take(),

@@ -1,6 +1,3 @@
-//! The tasks that the device runs, behind the ports of its peripherals.
-//!
-//! The firmware and the host tests call the same [`run`], so the tests execute the production composition.
 #![no_std]
 
 mod audio;

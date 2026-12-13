@@ -42,13 +42,8 @@ use embassy_futures::{
 use p4knob_bsp::timing::{TICK_US, TUNING};
 use pcf85063::Kept;
 
-/// How often the core task reads the counters of the USB port.
 const COUNT_PERIOD_US: u64 = 1_000_000;
 
-/// Runs every task of the device on the given board until the profile store takes a profile from the host.
-///
-/// One thread polls the returned future, and each task keeps running when another one waits.
-/// The tasks borrow the frame that they draw and the buffers of the host link, so the returned future stays small.
 pub async fn run<P: Ports>(
     board: Board<P>,
     system: &System,
@@ -139,7 +134,6 @@ pub async fn run<P: Ports>(
     }
 }
 
-/// Passes each queued knob sample to the core.
 async fn knob_task(system: &System, mut knob: impl KnobIo) -> Infallible {
     loop {
         let sample = knob.next().await;
@@ -147,7 +141,6 @@ async fn knob_task(system: &System, mut knob: impl KnobIo) -> Infallible {
     }
 }
 
-/// Passes each queued key sample to the core.
 async fn keys_task(system: &System, mut keys: impl KeysIo) -> Infallible {
     loop {
         let sample = keys.next().await;
@@ -155,7 +148,6 @@ async fn keys_task(system: &System, mut keys: impl KeysIo) -> Infallible {
     }
 }
 
-/// Passes the time to the core, so a wait completes without another input.
 async fn tick_task(system: &System, time: &impl Timebase) -> Infallible {
     let mut next = time.now();
     loop {
@@ -165,12 +157,10 @@ async fn tick_task(system: &System, time: &impl Timebase) -> Infallible {
         if now > next {
             next = now;
         }
-        // A full queue holds inputs that carry their own time, so the core needs no tick then.
         let _ = system.events.try_send(Event::Tick(now));
     }
 }
 
-/// The ports that the core task owns.
 struct CorePorts<S, M, U, C, P> {
     store: S,
     midi: M,
@@ -179,7 +169,6 @@ struct CorePorts<S, M, U, C, P> {
     program: P,
 }
 
-/// The counters that the core task reads once a second, with the reading of the microphones that it takes then.
 #[derive(Clone, Copy, PartialEq, Eq)]
 struct Counters {
     usb: UsbCounters,
@@ -192,7 +181,6 @@ struct Counters {
     gauges: HostGauges,
 }
 
-/// What the panel has to show for the state of the core and the last status of each source.
 fn scene(
     carrier: Option<Transport>,
     app: &App,
@@ -225,10 +213,6 @@ fn scene(
     }
 }
 
-/// Runs the core, hands each report that it asks for to the link task, and writes the settings that a key kept.
-///
-/// The store takes the kept settings when they differ from the record that it last gave or took.
-/// The card slot answers when the core asks for a check, and the scene keeps the last answer.
 async fn app_task(
     system: &System,
     slots: Slots<'_>,
@@ -245,7 +229,6 @@ async fn app_task(
         mut program,
     } = ports;
     let mut card_answer = None;
-    // The carrying link that the last scene of an event named.
     let mut shown_carrier = None;
     let mut sound = settings.sound();
     let mut app = App::new(TUNING, slots.first().home(), settings).with_radios(radios);
@@ -268,13 +251,10 @@ async fn app_task(
         gauges: HostGauges::Unset,
     };
     let mut next_count = Micros(0);
-    // The reads of the sampler at the reading before, so the next reading divides their growth by the time between the two.
     let mut reads_before: Option<Counted> = None;
     let mut listening = false;
-    // The slot that a profile action of the last transition selected, which goes before any event that waits.
     let mut owed: Option<u8> = None;
     loop {
-        // The gauges of a host and the kept credentials decide rows of the lists, so the core takes each change before the next event.
         let held = Holdings::of(system.gauges.get(), system.wifi.get().station);
         let (event, selected) = if held != app.holdings() {
             (Event::Holdings(held), false)
@@ -292,12 +272,10 @@ async fn app_task(
             .await
             {
                 Either4::First(event) => {
-                    // The counters change with each report, frame, and sound, so a tick reads them once a second, and they draw only while their sheet shows.
                     if let Event::Tick(at) = event
                         && at >= next_count
                     {
                         next_count = Micros(at.0.saturating_add(COUNT_PERIOD_US));
-                        // The reading of the microphones covers the second since the last tick, so the tick takes its peaks.
                         let microphones = system.microphones.get();
                         system.microphones.set(microphones.without_peaks());
                         let kept = program.counters();
@@ -373,7 +351,6 @@ async fn app_task(
                     continue;
                 }
                 Either4::Fourth(read) => {
-                    // The answers change with each reading, so they draw a frame only while their sheet shows.
                     let shown = read.battery != report.battery
                         || (read.answers != report.answers
                             && app.view() == View::Sheet(Sheet::Bus));
@@ -398,40 +375,32 @@ async fn app_task(
             link_changes = link_changes.wrapping_add(1);
         }
         let profile = slots.get(active).unwrap_or(slots.first());
-        // The effects end with this block, so no copy of them waits beside a report for the link.
         let sent = {
             let Transition { state, effects } = app.transition(profile, event);
             app = state;
-            // Every way on and off the microphones page and every change of the light passes through a transition.
             if app.listening() != listening {
                 listening = app.listening();
                 system.listening.signal(listening);
             }
             if let Some(id) = effects.host {
-                // A full queue drops the host action, so no wait for the host holds the core.
                 let _dropped = system.asks.try_send(HostAsk::Action(id));
             }
             if let Some(slot) = effects
                 .select
                 .and_then(|change| profile::chosen(slots.filled(), active, change))
             {
-                // The next round takes the slot before any event that waits, as a selection from a host, so it lets go of every key first.
                 owed = Some(slot);
             }
             if let Some(event) = effects.dial {
-                // A full queue drops the detent or the press, as it drops a host action.
                 let _dropped = system.asks.try_send(HostAsk::Dial(event));
             }
             if effects.dial_closed {
-                // The close keeps a slot of its own, so the host hears it even after a full queue.
                 system.dial_closed.signal(());
             }
             if let Some(event) = effects.assistant {
-                // A full queue drops the event, so no wait for the broker holds the core.
                 let _dropped = system.assistant.try_send(event);
             }
             if let Some(sent) = effects.midi {
-                // The port queues every packet of the transition or none without waiting, so a refused note drops whole.
                 let _dropped = midi.send(sent.packets().as_slice());
             }
             if let Some(strength) = effects.haptic {
@@ -440,7 +409,6 @@ async fn app_task(
             if effects.signal {
                 system.signal.signal(());
             }
-            // A changed sound reaches the audio task ahead of the sound of the same transition.
             if let Some(changed) = effects.settings.map(Settings::sound)
                 && changed != sound
             {
@@ -453,7 +421,6 @@ async fn app_task(
                 None => {}
             }
             if let Some(set) = effects.clock {
-                // A network time reaches the real-time clock as a host time does, with the instant of its arrival.
                 let kept = Kept {
                     seconds: set.seconds,
                     offset_minutes: set.offset_minutes,
@@ -463,13 +430,11 @@ async fn app_task(
             if let Some(kept) = effects.kept
                 && written != Some(kept)
             {
-                // The kept value applies without its record, so a failed write leaves the next keep to write.
                 written = save(&mut store, &kept).ok().map(|()| kept);
             }
             if effects.pair {
                 system.pairings.signal(());
             }
-            // A highlight previews no host, so the radio moves on a kept host alone.
             if let Some(kept) = effects.kept
                 && kept.radio_host() != radio_host
             {
@@ -484,7 +449,6 @@ async fn app_task(
             if let Some(answer) = checked {
                 card_answer = Some(answer);
             }
-            // The report task sets the carrying link before it sends the link event of the change, so the change draws here.
             let carrier = system.carrier.get();
             if selected
                 || effects.view.is_some()
@@ -520,22 +484,12 @@ async fn app_task(
     }
 }
 
-/// What a key asked of the radio, which moves its link away from the host that carried.
 #[derive(Clone, Copy)]
 enum RadioAsk {
-    /// Move to another host.
     Choose(RadioHost),
-    /// Forget the bond of the chosen host and accept a new one in its place.
     Pair,
 }
 
-/// Reports each change of the carrying link to the core and sends each report that the core asks for over that link.
-///
-/// The core chooses the carrying link from the hosts that the USB link and the radio link hold.
-/// A change of the carrying link reaches the core as a loss and a new link, so the next link starts with the releases.
-/// A link that stops carrying while its host stays takes the releases first, so no key stays down on that host.
-/// The core asks for a report under the link changes that it has taken.
-/// A report from before a change that the core hasn't taken yet belongs to an earlier link, so it goes nowhere.
 async fn hid_task(
     system: &System,
     mut usb: impl HidIo,
@@ -546,7 +500,6 @@ async fn hid_task(
     let mut usb_held = false;
     let mut radio_held = false;
     let mut carrying = None;
-    // The stored host reaches the radio ahead of any change of a link.
     radio.choose(host);
     loop {
         let waited = select(
@@ -591,7 +544,6 @@ async fn hid_task(
             Either::Second(()) => Some(RadioAsk::Pair),
         };
         if let Some(ask) = ask {
-            // The radio host that carries takes the releases while it still holds the link.
             if carrying == Some(Transport::Radio) {
                 for report in RELEASES {
                     if radio.send(report).await.is_err() {
@@ -612,13 +564,11 @@ async fn hid_task(
         if next == carrying {
             continue;
         }
-        // The core task reads the link with the next link event, and the layer view names it.
         system.carrier.set(next);
         if carrying.is_some() {
             link_changes = link_changes.wrapping_add(1);
             system.events.send(Event::LinkDown).await;
         }
-        // The core forgets what was down on a lost link, so a host that stays takes the releases from this task.
         let released = handover(carrying, usb_held, radio_held);
         for report in RELEASES {
             let sent = match released {

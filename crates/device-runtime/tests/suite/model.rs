@@ -1,9 +1,7 @@
 use cst9217::{Report, ReportFault, report};
 use device_preview::board::Rig;
 
-/// The report that the publisher trace holds for a finger at 100 and 300.
 const TRACED_CONTACT: [u8; 10] = [0x06, 0x06, 0x12, 0x4C, 0x00, 0x01, 0xAB, 0x00, 0x00, 0x00];
-/// The report that the publisher trace holds for a lifted finger.
 const TRACED_RELEASE: [u8; 10] = [0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xAB, 0x00, 0x00, 0x00];
 
 #[test]
