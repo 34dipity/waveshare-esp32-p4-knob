@@ -1,20 +1,15 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# A program arrives and gives two gauges, which let the tool list offer the gauges row.
 host up
 gauges CPU 37 Memory 70
 wait 1100
-# The power key opens the system list, two steps highlight the tools row, and the boot key opens the tool list.
 press power
 turn cw 2
 wait 200
 press boot
-# Three steps highlight the gauges row, and the boot key opens the gauges sheet, which shows the two gauges.
 turn cw 3
 wait 200
 press boot
 wait 1100
-# The program leaves, and the sheet marks its gauges within a second.
 host down
 wait 1100

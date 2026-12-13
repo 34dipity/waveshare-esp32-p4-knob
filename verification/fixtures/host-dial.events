@@ -1,11 +1,8 @@
-# The link comes up, the panel starts, and a program arrives on the serial channel.
 link up
 wait 600
 host up
-# The program shows a dial from 0 to 100 at 30 in place of the volume layer.
 dial show 0 100 30 Lamp
 wait 200
-# Two steps turn the dial to 32, and a tap presses it, so the program hears each of them.
 turn cw 2
 wait 200
 tap 233 233
