@@ -84,12 +84,7 @@ const PAGE_SCRIPT: &str = "crates/preview/web/page.js";
 const COMPONENT_CASES: &str = "verification/component-cases";
 const COMPONENT_PROGRAMS: &str = "target/component-cases";
 /// Each C component with a case program, which includes the source of the component.
-const CASED_COMPONENTS: [CasedComponent; 3] = [
-    CasedComponent {
-        name: "knob_usb",
-        directory: "firmware/components/knob_usb",
-        includes: &[".", "include"],
-    },
+const CASED_COMPONENTS: [CasedComponent; 2] = [
     CasedComponent {
         name: "knob_card",
         directory: "firmware/components/knob_card",
