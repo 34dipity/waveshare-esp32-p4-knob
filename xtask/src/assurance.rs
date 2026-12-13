@@ -229,6 +229,12 @@ fn mutants(
         }
     }
     words.extend(command(&["--no-shuffle", "--gitignore", "true"]));
+    if package.map_or_else(
+        || inventory.mutation_packages().contains("device-runtime"),
+        |name| name == "device-runtime",
+    ) {
+        words.extend(command(&["--profile", "mutation"]));
+    }
     words.extend(command(selection));
     words.extend(command(&[
         "--minimum-test-timeout",

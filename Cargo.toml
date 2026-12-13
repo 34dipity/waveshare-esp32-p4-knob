@@ -52,3 +52,20 @@ let_underscore_future = "deny"
 [profile.release]
 lto = "thin"
 overflow-checks = true
+
+[profile.mutation]
+inherits = "test"
+debug = 0
+incremental = true
+
+[profile.mutation.package.device-core]
+opt-level = 2
+
+[profile.mutation.package.device-preview]
+opt-level = 2
+
+[profile.mutation.package.device-runtime]
+opt-level = 1
+
+[profile.mutation.package.device-ui]
+opt-level = 3

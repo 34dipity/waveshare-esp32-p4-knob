@@ -276,7 +276,13 @@ fn contained(suite: Suite, index: usize, image: &str, sources: &str) -> Result<(
     let inner = [
         "env",
         "CARGO_TARGET_DIR=/tmp/p4knob-verification",
-        "CARGO_INCREMENTAL=0",
+        if matches!(suite, Suite::Campaign | Suite::Mutations) {
+            "CARGO_INCREMENTAL=1"
+        } else {
+            "CARGO_INCREMENTAL=0"
+        },
+        "CARGO_PROFILE_DEV_DEBUG=0",
+        "CARGO_PROFILE_TEST_DEBUG=0",
         &expected,
         "cargo",
         "run",
