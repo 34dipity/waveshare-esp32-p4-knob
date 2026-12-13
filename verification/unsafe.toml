@@ -61,12 +61,20 @@ functions = ["gpio_config", "gpio_set_level"]
 
 [[module]]
 path = "firmware/src/ffi/guard.rs"
-reason = "The guard component writes the system timer counters from an interrupt handler through C alone."
+reason = "The timer interrupt checks both system counters and restores them after a backward jump."
 functions = [
-  "knob_guard_init",
-  "knob_guard_hold",
-  "knob_guard_release",
-  "knob_guard_repairs",
+  "gptimer_stop",
+  "gptimer_set_alarm_action",
+  "gptimer_register_event_callbacks",
+  "gptimer_enable",
+  "esp_rom_get_cpu_ticks_per_us",
+  "gptimer_new_timer",
+  "esp_timer_create",
+  "gptimer_del_timer",
+  "esp_timer_delete",
+  "gptimer_start",
+  "esp_timer_stop",
+  "esp_timer_start_once",
 ]
 
 [[module]]

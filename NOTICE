@@ -6,8 +6,8 @@ The [preserved source catalog](.agents/skills/waveshare-esp32-p4-knob/references
 The preserved example sources come from the [Waveshare example repository](https://github.com/waveshareteam/ESP32-P4-Knob-Touch-AMOLED-1.75/tree/7671170de4f5fe04ae9c9a9273f6b6119eb7fb0b).
 Copyright 2026 Waveshare.
 The repository uses the [Apache License 2.0](.agents/skills/waveshare-esp32-p4-knob/references/upstream/knob/LICENSE).
-The [timer guard component](firmware/components/knob_guard/knob_guard.c) derives from the system timer guard of `haptic_service.c` in that repository.
-This project changed that code, and the component keeps its Apache License 2.0 and the notice of its source.
+The [Rust timer guard](firmware/src/ffi/guard.rs) derives from the system timer guard of `haptic_service.c` in that repository.
+The Rust port changes the timer control and keeps the Apache License 2.0 and the source notice.
 
 The preserved coprocessor boot sequence comes from `esp-extconn` 0.3.3 as that repository carries it.
 Copyright 2024 `Espressif Systems (Shanghai) CO LTD`.

@@ -88,9 +88,10 @@ const TRANSPORT_SYMBOLS: [&str; 5] = [
     "esp_bluedroid_attach_hci_driver",
 ];
 const PROGRAM_SYMBOLS: [&str; 1] = ["esp_lcd_panel_init"];
-const REQUIRED_SETTINGS: [(&str, &str); 20] = [
+const REQUIRED_SETTINGS: [(&str, &str); 21] = [
     ("CONFIG_SPIRAM_XIP_FROM_PSRAM", "y"),
     ("CONFIG_COMPILER_OPTIMIZATION_PERF", "y"),
+    ("CONFIG_GPTIMER_ISR_CACHE_SAFE", "y"),
     ("CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS", "y"),
     ("CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64", "y"),
     ("CONFIG_APP_PROJECT_VER_FROM_CONFIG", "y"),

@@ -19,7 +19,7 @@ void net80211_en_txdq(esf_buf_t *);
 void esp_sip_txd_post(void);
 void esp_sip_recycle(esf_buf_t *);
 void esf_buf_recycle(esf_buf_t *);
-#include "knob_guard.h"
+#include "driver/gptimer.h"
 #include "esp_private/usb_phy.h"
 
 #if defined(CONFIG_BT_ENABLED) && defined(CONFIG_BT_BLUEDROID_ENABLED)
