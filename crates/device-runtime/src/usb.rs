@@ -1,16 +1,107 @@
 //! Composite device for the knob's high-speed USB port.
 
-use embassy_usb::{Builder, Config, UsbDevice, driver::Driver};
+use device_core::hid::REPORT_DESCRIPTOR;
+use embassy_usb::{
+    Builder, Config, EndpointOptions, Handler, UsbDevice,
+    class::{
+        hid::{HidBootProtocol, HidSubclass, device as hid},
+        midi::device::{MidiClass, MidiClassConfig, MidiClassState},
+    },
+    driver::{Driver, EndpointAllocError, EndpointConfig, Speed},
+    types::StringIndex,
+};
 
-pub struct Buffers {
+// The two bulk OUT addresses match their IN peers even on drivers that allocate each direction separately.
+pub struct Wiring<D>(D);
+
+impl<'d, D: Driver<'d>> Driver<'d> for Wiring<D> {
+    type EndpointIn = D::EndpointIn;
+    type EndpointOut = D::EndpointOut;
+    type Bus = D::Bus;
+
+    fn max_speed(&self) -> Speed {
+        self.0.max_speed()
+    }
+
+    fn alloc_endpoint_in(
+        &mut self,
+        config: &EndpointConfig,
+    ) -> Result<Self::EndpointIn, EndpointAllocError> {
+        self.0.alloc_endpoint_in(config)
+    }
+
+    fn alloc_endpoint_out(
+        &mut self,
+        config: &EndpointConfig,
+    ) -> Result<Self::EndpointOut, EndpointAllocError> {
+        let mut config = *config;
+        // The serial interface requests endpoint 2, and the MIDI class leaves the address open.
+        config.addr.get_or_insert(4.into());
+        self.0.alloc_endpoint_out(&config)
+    }
+
+    fn start(self, packet: u16) -> Self::Bus {
+        self.0.start(packet)
+    }
+}
+
+#[derive(Default)]
+struct Control {
+    name: Option<StringIndex>,
+}
+
+impl Handler for Control {
+    fn get_string(&mut self, index: StringIndex, _: u16) -> Option<&str> {
+        (Some(index) == self.name).then_some("P4 knob host link")
+    }
+}
+
+struct Serial<'d, D: Driver<'d>> {
+    _interrupt: D::EndpointIn,
+    input: D::EndpointOut,
+    output: D::EndpointIn,
+}
+
+fn serial<'d, D: Driver<'d>>(
+    builder: &mut Builder<'d, D>,
+    control: &'d mut Control,
+) -> Serial<'d, D> {
+    let name = builder.string();
+    control.name = Some(name);
+    builder.handler(control);
+    let mut function = builder.function(2, 2, 0);
+    let mut commands = function.interface();
+    let mut interface = commands.alt_setting(2, 2, 0, Some(name));
+    // The host link advertises line coding and the two interfaces of one serial function.
+    interface.descriptor(0x24, &[0, 0x20, 1]);
+    interface.descriptor(0x24, &[1, 0, 1]);
+    interface.descriptor(0x24, &[2, 2]);
+    interface.descriptor(0x24, &[6, 0, 1]);
+    let interrupt = interface.endpoint_interrupt_in(Some(0x81.into()), 8, 16);
+    let mut data = function.interface();
+    let mut interface = data.alt_setting(10, 0, 0, None);
+    Serial {
+        _interrupt: interrupt,
+        input: interface.endpoint_bulk_out(Some(2.into()), EndpointOptions::new()),
+        output: interface.endpoint_bulk_in(Some(0x82.into()), EndpointOptions::new()),
+    }
+}
+
+pub struct Buffers<'d> {
+    hid: hid::State<'d>,
+    midi: MidiClassState<'d>,
+    lines: Control,
     configuration: [u8; 512],
     bos: [u8; 64],
     control: [u8; 256],
 }
 
-impl Default for Buffers {
+impl Default for Buffers<'_> {
     fn default() -> Self {
         Self {
+            hid: hid::State::new(),
+            midi: MidiClassState::new(),
+            lines: Control::default(),
             configuration: [0; 512],
             bos: [0; 64],
             control: [0; 256],
@@ -20,9 +111,15 @@ impl Default for Buffers {
 
 pub struct Composite<'d, D: Driver<'d>> {
     pub device: UsbDevice<'d, D>,
+    hid: hid::HidWriter<'d, D, 64>,
+    midi: MidiClass<'d, D>,
+    serial: Serial<'d, D>,
 }
 
-pub fn build<'d, D: Driver<'d>>(driver: D, buffers: &'d mut Buffers) -> Composite<'d, D> {
+pub fn build<'d, D: Driver<'d>>(
+    driver: D,
+    buffers: &'d mut Buffers<'d>,
+) -> Composite<'d, Wiring<D>> {
     // The pid.codes test allocation serves development builds.
     let mut config = Config::new(0x1209, 0x0001);
     config.bcd_usb = embassy_usb::UsbVersion::Two;
@@ -31,15 +128,41 @@ pub fn build<'d, D: Driver<'d>>(driver: D, buffers: &'d mut Buffers) -> Composit
     config.manufacturer = Some("P4 knob firmware");
     config.product = Some("P4 knob");
     config.serial_number = Some("000000000001");
-    let builder = Builder::new(
-        driver,
+    let bulk = if driver.max_speed() == Speed::High {
+        512
+    } else {
+        64
+    };
+    let mut builder = Builder::new(
+        Wiring(driver),
         config,
         &mut buffers.configuration,
         &mut buffers.bos,
         &mut [],
         &mut buffers.control,
     );
+    let serial = serial(&mut builder, &mut buffers.lines);
+    let hid = hid::HidWriter::new(
+        &mut builder,
+        &mut buffers.hid,
+        hid::Config {
+            report_descriptor: &REPORT_DESCRIPTOR,
+            request_handler: None,
+            poll_ms: 1,
+            max_packet_size: 64,
+            hid_subclass: HidSubclass::No,
+            hid_boot_protocol: HidBootProtocol::None,
+            interface_name: Some("P4 knob input"),
+        },
+    );
+    let mut music = MidiClassConfig::default();
+    music.max_packet_size = bulk;
+    music.interface_name = Some("P4 knob controller");
+    let midi = MidiClass::new_with_names(&mut builder, &mut buffers.midi, music);
     Composite {
+        hid,
+        midi,
+        serial,
         device: builder.build(),
     }
 }
