@@ -167,6 +167,23 @@ const MUTANT_TEST_SECONDS: &str = "60";
 
 pub const MUTATION_DIFF: &str = "target/mutants/base.diff";
 
+pub(crate) fn selection(name: &str) -> (&str, &str) {
+    name.split_once("::").unwrap_or((CORE, name))
+}
+
+impl Inventory {
+    pub(crate) fn mutation_packages(&self) -> std::collections::BTreeSet<&str> {
+        self.mutation_files
+            .iter()
+            .filter_map(|file| {
+                file.strip_prefix("crates/")?
+                    .split_once("/src/")
+                    .map(|(package, _)| package)
+            })
+            .collect()
+    }
+}
+
 fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|&word| word.to_owned()).collect()
 }

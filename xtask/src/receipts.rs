@@ -1,10 +1,9 @@
-use crate::assurance::{INVENTORY, Inventory, Suite, commands, inventory, is_commit};
+use crate::assurance::{INVENTORY, Inventory, Suite, commands, inventory, is_commit, selection};
 use sha2::{Digest, Sha256};
 use std::{fmt, fs, io, path::Path};
 
 pub const RECEIPTS: &str = "verification/receipts";
 const RECEIPT_VERSION: i64 = 1;
-const CORE: &str = "crates/device-core";
 const FUZZ: &str = "fuzz";
 const CORE_LOCKFILE: &str = "Cargo.lock";
 const FUZZ_LOCKFILE: &str = "fuzz/Cargo.lock";
@@ -283,39 +282,57 @@ pub fn covered(
     suite: Suite,
     inventory: &Inventory,
 ) -> Result<Vec<String>, CheckoutFault> {
-    let (package, lockfile) = match suite {
-        Suite::Proofs | Suite::Mutations | Suite::Miri | Suite::Campaign => (CORE, CORE_LOCKFILE),
-        Suite::Fuzz => (FUZZ, FUZZ_LOCKFILE),
-    };
     let mut files = Vec::new();
-    if packages(root, package, &mut files)? {
-        files.push(lockfile.to_owned());
-    }
+    let mut roots = Vec::new();
     match suite {
-        Suite::Proofs => {}
+        Suite::Proofs => roots.extend(
+            inventory
+                .core_harnesses
+                .iter()
+                .map(|name| format!("crates/{}", selection(name).0)),
+        ),
         Suite::Mutations | Suite::Campaign => {
-            rust_files(root, &format!("{CORE}/tests"), &mut files)?;
+            for package in inventory.mutation_packages() {
+                let directory = format!("crates/{package}");
+                rust_files(root, &format!("{directory}/tests"), &mut files)?;
+                roots.push(directory);
+            }
         }
-        Suite::Miri => files.extend(
-            inventory
-                .miri_tests
-                .iter()
-                .map(|test| format!("{CORE}/tests/{test}.rs")),
-        ),
-        Suite::Fuzz => files.extend(
-            inventory
-                .fuzz_targets
-                .iter()
-                .map(|target| format!("{FUZZ}/fuzz_targets/{target}.rs")),
-        ),
+        Suite::Miri => {
+            for name in &inventory.miri_tests {
+                let (package, test) = selection(name);
+                roots.push(format!("crates/{package}"));
+                files.push(format!("crates/{package}/tests/{test}.rs"));
+            }
+        }
+        Suite::Fuzz => {
+            roots.push(FUZZ.to_owned());
+            files.extend(
+                inventory
+                    .fuzz_targets
+                    .iter()
+                    .map(|target| format!("{FUZZ}/fuzz_targets/{target}.rs")),
+            );
+        }
+    }
+    if packages(root, roots, &mut files)? {
+        let lockfile = if suite == Suite::Fuzz {
+            FUZZ_LOCKFILE
+        } else {
+            CORE_LOCKFILE
+        };
+        files.push(lockfile.to_owned());
     }
     files.sort();
     files.dedup();
     Ok(files)
 }
 
-fn packages(root: &Path, first: &str, files: &mut Vec<String>) -> Result<bool, CheckoutFault> {
-    let mut pending = Vec::from([first.to_owned()]);
+fn packages(
+    root: &Path,
+    mut pending: Vec<String>,
+    files: &mut Vec<String>,
+) -> Result<bool, CheckoutFault> {
     let mut seen: Vec<String> = Vec::new();
     let mut registry = false;
     while let Some(package) = pending.pop() {
