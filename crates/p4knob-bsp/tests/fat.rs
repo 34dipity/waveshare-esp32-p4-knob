@@ -127,3 +127,55 @@ fn impossible_geometry_and_incomplete_reads_remain_distinct() {
     disk.sector(0)[458..462].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(Volume::mount(&mut disk).err(), Some(Fault::Unformatted));
 }
+
+fn directory() -> Sector {
+    let mut root = [0; 512];
+    for (record, (first, attributes)) in root.chunks_exact_mut(32).zip([
+        (65, 0x20),
+        (0xe5, 0x20),
+        (66, 8),
+        (67, 0x0f),
+        (68, 0x10),
+        (0, 0),
+        (69, 0x20),
+    ]) {
+        record[0] = first;
+        record[11] = attributes;
+    }
+    root
+}
+
+#[test]
+fn root_count_skips_deleted_names_labels_and_long_name_fragments() -> Result<(), Fault> {
+    for (bits, clusters) in [(12, 300), (16, 5000)] {
+        let mut disk = Card::volume(bits, 3, clusters);
+        let root = 4 + ((clusters + 2) * u32::from(bits)).div_ceil(4096);
+        *disk.sector(root) = directory();
+        assert_eq!(Volume::mount(&mut disk)?.root_entries(&mut disk)?, 2);
+    }
+    Ok(())
+}
+
+#[test]
+fn follow_fragmented_roots_and_stop_on_corrupt_chains() -> Result<(), Fault> {
+    let mut disk = Card::volume(32, 0, 65536);
+    let root = 1 + ((65536 + 2) * 32u32).div_ceil(4096);
+    for sector in [root, root + 1] {
+        for record in disk.sector(sector).chunks_exact_mut(32) {
+            record[0] = 65;
+        }
+    }
+    *disk.sector(root + 6) = directory();
+    disk.sector(1)[8..12].copy_from_slice(&5u32.to_le_bytes());
+    let volume = Volume::mount(&mut disk)?;
+    assert_eq!(volume.root_entries(&mut disk)?, 34);
+    disk.sector(1)[8..12].copy_from_slice(&0x0fff_fff8u32.to_le_bytes());
+    assert_eq!(volume.root_entries(&mut disk)?, 32);
+    for bad in [0, 1, 2, 65538, 0x0fff_fff7u32] {
+        disk.reads.clear();
+        disk.sector(1)[8..12].copy_from_slice(&bad.to_le_bytes());
+        assert_eq!(volume.root_entries(&mut disk), Err(Fault::Unformatted));
+        assert!(disk.reads.len() <= 6);
+    }
+    Ok(())
+}

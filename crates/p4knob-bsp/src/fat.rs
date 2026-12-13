@@ -183,3 +183,9 @@ impl Table {
         })
     }
 }
+
+impl Volume {
+    pub fn root_entries(&self, _disk: &mut impl Disk) -> Result<u64, Fault> {
+        Ok(0)
+    }
+}
