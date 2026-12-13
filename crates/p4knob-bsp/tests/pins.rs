@@ -2,8 +2,8 @@ use p4knob_bsp::pins::{
     AMPLIFIER_ENABLE, AMPLIFIER_ENABLED, BOOT_KEY, BOOT_KEY_PRESSED, BUS_CLOCK, BUS_DATA,
     CARD_DATA, CONTROLLER_HAS_REPORT, CONTROLLER_IN_RESET, CONTROLLER_RESET, FIRST_LEVELS,
     KNOB_CLOCKWISE, KNOB_SWITCH_CLOSED, Level, MOTOR_INPUTS, PANEL_IN_RESET, PANEL_RESET,
-    POWER_KEY, POWER_KEY_PRESSED, RADIO_ENABLE, RADIO_ENABLED, RESERVED, Wire, field_number,
-    first_level, shared,
+    POWER_KEY, POWER_KEY_PRESSED, RADIO_BOOT_STRAP, RADIO_ENABLE, RADIO_ENABLED, RESERVED, Wire,
+    field_number, first_level, shared,
 };
 
 #[test]
@@ -14,6 +14,7 @@ fn each_output_wire_starts_inactive_or_in_reset() {
         (CONTROLLER_RESET, CONTROLLER_IN_RESET),
         (PANEL_RESET, PANEL_IN_RESET),
         (AMPLIFIER_ENABLE, AMPLIFIER_ENABLED.when(false)),
+        (RADIO_BOOT_STRAP, Level::Low),
         (RADIO_ENABLE, RADIO_ENABLED.when(false)),
     ];
     assert_eq!(FIRST_LEVELS.len(), starts.len());
