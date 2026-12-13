@@ -123,3 +123,97 @@ fn the_device_keeps_its_identity_at_both_speeds() {
         assert_eq!(data[4], [10, 6, 0, 2, 0xef, 2, 1, 64, 1, 0]);
     }
 }
+
+fn descriptors(mut bytes: &[u8]) -> Vec<&[u8]> {
+    let mut result = Vec::new();
+    while !bytes.is_empty() {
+        let size = usize::from(bytes[0]);
+        assert!((2..=bytes.len()).contains(&size));
+        result.push(&bytes[..size]);
+        bytes = &bytes[size..];
+    }
+    result
+}
+
+fn check_configuration(data: &[u8], kind: u8, bulk: u16, interval: u8) {
+    assert_eq!(data[..2], [9, kind]);
+    assert_eq!(
+        usize::from(u16::from_le_bytes([data[2], data[3]])),
+        data.len()
+    );
+    assert_eq!(data[4..9], [5, 1, 0, 0x80, 250]);
+    let parts = descriptors(data);
+    let interfaces: Vec<_> = parts
+        .iter()
+        .filter(|d| d[1] == 4)
+        .map(|d| (d[2], d[4], d[5], d[6]))
+        .collect();
+    assert_eq!(
+        interfaces,
+        [
+            (0, 1, 2, 2),
+            (1, 2, 10, 0),
+            (2, 1, 3, 0),
+            (3, 0, 1, 1),
+            (4, 2, 1, 3)
+        ]
+    );
+    let endpoints: Vec<_> = parts
+        .iter()
+        .filter(|d| d[1] == 5)
+        .map(|d| (d[2], d[3], u16::from_le_bytes([d[4], d[5]])))
+        .collect();
+    assert_eq!(
+        endpoints,
+        [
+            (0x81, 3, 8),
+            (2, 2, bulk),
+            (0x82, 2, bulk),
+            (0x83, 3, 64),
+            (4, 2, bulk),
+            (0x84, 2, bulk)
+        ]
+    );
+    assert!(
+        parts
+            .iter()
+            .any(|d| d[1] == 5 && d[2] == 0x83 && d[6] == interval)
+    );
+    assert!(
+        parts
+            .iter()
+            .any(|d| d[1] == 0x21 && d[6..] == [0x22, 171, 0])
+    );
+    assert_eq!(
+        parts.iter().filter(|d| d[1] == 0x25 && d[3] == 1).count(),
+        2
+    );
+}
+
+#[test]
+fn the_host_can_read_both_configurations_and_the_report_descriptor() {
+    for speed in [Speed::Full, Speed::High] {
+        let data = requests(
+            speed,
+            &[
+                get(2, 0),
+                get(7, 0),
+                get(2, 0),
+                get(3, 4),
+                get(3, 5),
+                get(3, 6),
+                Event::Setup([0, 5, 1, 0, 0, 0, 0, 0]),
+                Event::Setup([0, 9, 1, 0, 0, 0, 0, 0]),
+                Event::Setup([0x81, 6, 0, 0x22, 2, 0, 255, 0]),
+            ],
+        );
+        let (full, high) = if speed == Speed::Full { (0, 1) } else { (1, 0) };
+        check_configuration(&data[full], if full == 0 { 2 } else { 7 }, 64, 1);
+        check_configuration(&data[high], if high == 0 { 2 } else { 7 }, 512, 4);
+        assert_eq!(data[2], data[0]);
+        assert_eq!(data[3], string("P4 knob host link"));
+        assert_eq!(data[4], string("P4 knob input"));
+        assert_eq!(data[5], string("P4 knob controller"));
+        assert_eq!(data[6], device_core::hid::REPORT_DESCRIPTOR);
+    }
+}
