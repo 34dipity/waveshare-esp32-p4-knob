@@ -103,6 +103,12 @@ pub fn acknowledge(identifier: u16) -> Vec<u8> {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Packet {
+    Acknowledged(u16),
+    Subscription {
+        identifier: u16,
+        granted: u8,
+    },
+    Pong,
     ConnectAnswer {
         code: u8,
     },

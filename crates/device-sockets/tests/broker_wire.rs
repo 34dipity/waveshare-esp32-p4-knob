@@ -170,3 +170,40 @@ fn every_prefix_of_a_valid_multibyte_packet_waits_for_more_data() {
         ))
     );
 }
+
+#[test]
+fn the_diagnostic_client_never_publishes_a_will() {
+    let request = connect(&Connect {
+        client: "c",
+        will_topic: "",
+        will_payload: &[],
+        user: None,
+        password: None,
+        keep_alive: 120,
+    });
+    assert_eq!(
+        request,
+        [
+            0x10, 13, 0, 4, b'M', b'Q', b'T', b'T', 4, 2, 0, 120, 0, 1, b'c'
+        ]
+    );
+}
+
+#[test]
+fn answers_keep_the_operation_identifier_and_subscription_result() {
+    assert_eq!(
+        next(&[0x40, 2, 0xfc, 0xab]),
+        Some((Packet::Acknowledged(0xfcab), 4))
+    );
+    assert_eq!(
+        next(&[0x90, 3, 0, 9, 0x80]),
+        Some((
+            Packet::Subscription {
+                identifier: 9,
+                granted: 0x80
+            },
+            5
+        ))
+    );
+    assert_eq!(next(&[0xd0, 0]), Some((Packet::Pong, 2)));
+}

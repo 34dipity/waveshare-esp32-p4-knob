@@ -420,7 +420,10 @@ impl Relay {
                         rig.broker.publish_status(status);
                     }
                 }
-                Packet::Other { .. } => {}
+                Packet::Other { .. }
+                | Packet::Acknowledged(_)
+                | Packet::Subscription { .. }
+                | Packet::Pong => {}
             }
         }
         if closed {
