@@ -10,29 +10,49 @@ struct Markers {
 }
 
 impl Markers {
-    fn visit(&mut self, stream: TokenStream, attribute: bool) {
+    fn attribute(&mut self, tokens: &[TokenTree]) {
+        match tokens {
+            [TokenTree::Ident(name), TokenTree::Punct(equal), value @ ..]
+                if name.unraw() == "doc" && equal.as_char() == '=' =>
+            {
+                let value: TokenStream = value.iter().cloned().collect();
+                self.documents
+                    .push((name.span().start().line, value.to_string()));
+            }
+            [TokenTree::Ident(name), TokenTree::Group(options)] if name.unraw() == "cfg_attr" => {
+                let args: Vec<_> = options.stream().into_iter().collect();
+                let comma = |t: &TokenTree| matches!(t, TokenTree::Punct(p) if p.as_char() == ',');
+                for item in args.split(comma).skip(1) {
+                    self.attribute(item);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn visit(&mut self, stream: TokenStream) {
         let mut tokens = stream.into_iter().peekable();
         while let Some(token) = tokens.next() {
             match token {
                 TokenTree::Ident(name) if name == "unsafe" => {
-                    if matches!(tokens.peek(),Some(TokenTree::Group(body)) if body.delimiter()==Delimiter::Brace)
-                        || matches!(tokens.peek(),Some(TokenTree::Ident(next)) if next=="impl")
-                    {
+                    let block = matches!(tokens.peek(), Some(TokenTree::Group(g)) if g.delimiter() == Delimiter::Brace);
+                    let implementation =
+                        matches!(tokens.peek(), Some(TokenTree::Ident(next)) if next == "impl");
+                    if block || implementation {
                         self.operations.push(name.span().start().line);
                     }
                 }
-                TokenTree::Ident(name) if attribute && name.unraw() == "doc" => {
-                    if matches!(tokens.peek(),Some(TokenTree::Punct(equal)) if equal.as_char()=='=')
+                TokenTree::Punct(hash) if hash.as_char() == '#' => {
+                    if matches!(tokens.peek(), Some(TokenTree::Punct(p)) if p.as_char() == '!') {
+                        tokens.next();
+                    }
+                    if let Some(TokenTree::Group(group)) = tokens.peek()
+                        && group.delimiter() == Delimiter::Bracket
                     {
-                        let value=tokens.clone().take_while(|token| !matches!(token, TokenTree::Punct(sep) if sep.as_char()==',')).collect::<TokenStream>();
-                        self.documents
-                            .push((name.span().start().line, value.to_string()));
+                        self.attribute(&group.stream().into_iter().collect::<Vec<_>>());
                     }
                 }
-                TokenTree::Group(group) => self.visit(
-                    group.stream(),
-                    attribute || group.delimiter() == Delimiter::Bracket,
-                ),
+                TokenTree::Group(group) => self.visit(group.stream()),
                 TokenTree::Ident(_) | TokenTree::Literal(_) | TokenTree::Punct(_) => {}
             }
         }
@@ -168,7 +188,7 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
         let Ok(stream) = source.parse::<TokenStream>() else {
             return Some(1);
         };
-        markers.visit(stream, false);
+        markers.visit(stream);
         if let Some((line, _)) = markers.documents.first() {
             return Some(*line);
         }
@@ -247,7 +267,7 @@ fn patch_comments(language: Language, source: &str) -> Option<Vec<(usize, String
     }
     if language == Language::Rust {
         let mut markers = Markers::default();
-        markers.visit(source.parse().ok()?, false);
+        markers.visit(source.parse().ok()?);
         items.extend(markers.documents);
         items.sort_by_key(|(line, _)| *line);
     }
