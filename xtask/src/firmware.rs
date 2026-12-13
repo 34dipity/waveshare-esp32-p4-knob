@@ -1,22 +1,13 @@
-use p4knob_bsp::pins::{RADIO_BOOT_STRAP, RADIO_CLOCK, RADIO_COMMAND, RADIO_DATA, RADIO_ENABLE};
 use sha2::{Digest, Sha256};
 
 const DIGEST_CHARACTERS: usize = 16;
 const BOARD_DEFAULTS: &str = "sdkconfig.defaults";
 const NEWLIB_DEFAULTS: &str = "sdkconfig.defaults.newlib";
 const EMULATOR_DEFAULTS: &str = "sdkconfig.defaults.emulator";
-const REGISTRY_COMPONENT: &str = "espressif/esp-extconn";
-const REGISTRY_RELEASE: &str = "0.4.0";
 const MESSAGE_CLIENT: RegistryComponent = RegistryComponent {
     name: "espressif/mqtt",
     version: "1.1.0",
 };
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RadioComponent {
-    Vendored,
-    Registry { version: &'static str },
-}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RegistryComponent {
@@ -35,30 +26,14 @@ impl RegistryComponent {
 
 #[derive(Debug, Clone, Copy)]
 pub struct ComponentInputs<'a> {
-    pub vendored_radio: &'a str,
     pub local: &'a str,
     pub bindings: &'a str,
 }
 
-pub fn components_manifest(
-    radio: RadioComponent,
-    registry: &[RegistryComponent],
-    inputs: &ComponentInputs<'_>,
-) -> String {
-    let radio = match radio {
-        RadioComponent::Vendored => format!(
-            "[[extra_components]]\ncomponent_dirs = [{:?}]\n\n",
-            inputs.vendored_radio
-        ),
-        RadioComponent::Registry { version } => RegistryComponent {
-            name: REGISTRY_COMPONENT,
-            version,
-        }
-        .entry(),
-    };
+pub fn components_manifest(registry: &[RegistryComponent], inputs: &ComponentInputs<'_>) -> String {
     let registry: String = registry.iter().map(|component| component.entry()).collect();
     format!(
-        "{radio}{registry}[[extra_components]]\ncomponent_dirs = [{:?}]\nbindings_header = {:?}\n",
+        "{registry}[[extra_components]]\ncomponent_dirs = [{:?}]\nbindings_header = {:?}\n",
         inputs.local, inputs.bindings
     )
 }
@@ -109,15 +84,6 @@ impl Variant {
         }
     }
 
-    pub fn radio(self) -> RadioComponent {
-        match self {
-            Self::RadioA | Self::Idf61 | Self::Emulator => RadioComponent::Vendored,
-            Self::RadioB => RadioComponent::Registry {
-                version: REGISTRY_RELEASE,
-            },
-        }
-    }
-
     pub fn registry_components(self) -> &'static [RegistryComponent] {
         match self {
             Self::RadioA | Self::RadioB | Self::Emulator => &[],
@@ -155,22 +121,6 @@ impl Selection {
             Self::One(variant) => std::slice::from_ref(variant),
         }
     }
-}
-
-#[must_use]
-pub fn pin_settings() -> [(&'static str, u8); 8] {
-    let [data0, data1, data2, data3] = RADIO_DATA;
-    [
-        ("CONFIG_ESP_EXT_CONN_SDIO_CLK_PIN", RADIO_CLOCK),
-        ("CONFIG_ESP_EXT_CONN_SDIO_CMD_PIN", RADIO_COMMAND),
-        ("CONFIG_ESP_EXT_CONN_SDIO_D0_PIN", data0),
-        ("CONFIG_ESP_EXT_CONN_SDIO_D1_PIN", data1),
-        ("CONFIG_ESP_EXT_CONN_SDIO_D2_PIN", data2),
-        ("CONFIG_ESP_EXT_CONN_SDIO_D3_PIN", data3),
-        ("CONFIG_ESP_EXT_CONN_SLAVE_ENABLE_PIN", RADIO_ENABLE),
-        ("CONFIG_ESP_EXT_CONN_SLAVE_BOOT_PIN", RADIO_BOOT_STRAP),
-    ]
-    .map(|(setting, wire)| (setting, wire.pin.number()))
 }
 
 #[must_use]
@@ -489,7 +439,9 @@ pub fn forbidden_symbol<'a>(
         "__wrap_sd_pwr_ctrl_",
     ];
     symbols.into_iter().find(|symbol| {
-        forbidden.contains(symbol) || RETIRED.iter().any(|prefix| symbol.starts_with(prefix))
+        forbidden.contains(symbol)
+            || (*symbol != "esp_extconn_get_mac"
+                && RETIRED.iter().any(|prefix| symbol.starts_with(prefix)))
     })
 }
 

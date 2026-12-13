@@ -14,8 +14,7 @@ use xtask::{
     emulator,
     firmware::{
         ComponentInputs, Selection, Variant, components_manifest, flash_arguments,
-        forbidden_symbol, framework_output, manifest_file_name, missing_symbols, pin_settings,
-        unmet_setting,
+        forbidden_symbol, framework_output, manifest_file_name, missing_symbols, unmet_setting,
     },
     image::{self, Expectation},
     probe::{
@@ -37,7 +36,6 @@ const PROGRAM: &str = "knob";
 const SOURCE_VARIABLE: &str = "KNOB_SOURCE_MARK";
 const MAIN_STACK_SETTING: &str = "CONFIG_ESP_MAIN_TASK_STACK_SIZE";
 const IMAGES: &str = "target/firmware";
-const VENDORED_RADIO: &str = "vendor/esp-extconn";
 const COMPONENTS: &str = "components";
 const BINDINGS_HEADER: &str = "bindings.h";
 const MANIFEST_INPUT: &str = "manifest";
@@ -61,7 +59,7 @@ const PARTITION_TABLE_OFFSET: usize = 0x8000;
 const LOWEST_REVISION: u16 = 300;
 const FORBIDDEN_SYMBOLS: [&str; 2] = ["i2c_acquire_bus_handle", "esp_bt_controller_init"];
 const REQUIRED_SYMBOLS: [&str; 20] = [
-    "esp_extconn_init",
+    "esp_extconn_get_mac",
     "esp_wifi_init",
     "esp_wifi_scan_start",
     "esp_wifi_connect",
@@ -77,19 +75,20 @@ const REQUIRED_SYMBOLS: [&str; 20] = [
     "esp_ldo_acquire_channel",
     "esp_lcd_new_dsi_bus",
     "esp_lcd_new_panel_dpi",
-    "ff_diskio_register_sdmmc",
+    "sdmmc_read_sectors",
     "i2s_channel_init_std_mode",
     "esp_ota_get_running_partition",
     "esp_mqtt_client_init",
 ];
-const WRAPPED_SYMBOLS: [&str; 4] = [
-    "__wrap_sd_pwr_ctrl_new_on_chip_ldo",
-    "__wrap_sd_pwr_ctrl_del_on_chip_ldo",
-    "__wrap_esp_extconn_boot",
-    "__wrap_esp_extconn_fw_init",
+const TRANSPORT_SYMBOLS: [&str; 5] = [
+    "sd_pwr_ctrl_new_on_chip_ldo",
+    "sd_pwr_ctrl_del_on_chip_ldo",
+    "sdmmc_io_rw_extended",
+    "sip_register_tx_cmd_cb",
+    "esp_bluedroid_attach_hci_driver",
 ];
 const PROGRAM_SYMBOLS: [&str; 1] = ["esp_lcd_panel_init"];
-const REQUIRED_SETTINGS: [(&str, &str); 24] = [
+const REQUIRED_SETTINGS: [(&str, &str); 19] = [
     ("CONFIG_SPIRAM_XIP_FROM_PSRAM", "y"),
     ("CONFIG_COMPILER_OPTIMIZATION_PERF", "y"),
     ("CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS", "y"),
@@ -108,11 +107,6 @@ const REQUIRED_SETTINGS: [(&str, &str); 24] = [
     ("CONFIG_BT_BLUEDROID_ENABLED", "y"),
     ("CONFIG_BT_CONTROLLER_DISABLED", "y"),
     ("CONFIG_BT_GATTS_ENABLE", "y"),
-    ("CONFIG_ESP_EXT_CONN_ENABLE", "y"),
-    ("CONFIG_ESP_EXT_CONN_WIFI_ENABLE", "y"),
-    ("CONFIG_ESP_EXT_CONN_BT_ENABLE", "y"),
-    ("CONFIG_ESP_EXT_CONN_VIA_SDIO", "y"),
-    ("CONFIG_ESP_EXT_CONN_SDIO_SLOT", "1"),
     ("CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE", "y"),
 ];
 
@@ -179,19 +173,15 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
     let repository = workspace
         .parent()
         .ok_or_else(|| at(&workspace, "firmware workspace has no parent"))?;
-    let vendored_radio = repository.join(VENDORED_RADIO);
     let components = workspace.join(COMPONENTS);
     let description = components_manifest(
-        variant.radio(),
         variant.registry_components(),
         &ComponentInputs {
-            vendored_radio: text(&vendored_radio)?,
             local: text(&components)?,
             bindings: text(&components.join(BINDINGS_HEADER))?,
         },
     );
     let mut sources = Vec::new();
-    files(&vendored_radio, &mut sources)?;
     files(&components, &mut sources)?;
     let mut inputs = Vec::from([(
         String::from(MANIFEST_INPUT),
@@ -386,12 +376,10 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     let executable = release.join(BINARY);
     let output = Path::new(IMAGES).join(format!("{}.bin", variant.name()));
     merged(variant, &built, BINARY, &DEVICE_FLASH, &output)?;
-    let pins = pin_settings().map(|(key, pin)| (key, pin.to_string()));
     let stack = MAIN_STACK_BYTES.to_string();
     let required: Vec<(&str, &str)> = REQUIRED_SETTINGS
         .iter()
         .copied()
-        .chain(pins.iter().map(|(key, pin)| (*key, pin.as_str())))
         .chain([(MAIN_STACK_SETTING, stack.as_str())])
         .collect();
     if let Some((key, value)) = unmet_setting(&generated_settings(&built.framework)?, &required) {
@@ -409,7 +397,7 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
         .filter_map(|symbol| symbol.name().ok())
         .collect();
     let mut missing = missing_symbols(&symbols, &REQUIRED_SYMBOLS);
-    missing.extend(missing_symbols(&symbols, &WRAPPED_SYMBOLS));
+    missing.extend(missing_symbols(&symbols, &TRANSPORT_SYMBOLS));
     if !missing.is_empty() {
         return Err(at(
             &executable,
@@ -448,7 +436,7 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
         .symbols()
         .filter_map(|symbol| symbol.name().ok())
         .collect();
-    let mut missing = missing_symbols(&symbols, &WRAPPED_SYMBOLS);
+    let mut missing = missing_symbols(&symbols, &TRANSPORT_SYMBOLS);
     missing.extend(missing_symbols(&symbols, &PROGRAM_SYMBOLS));
     if !missing.is_empty() {
         return Err(at(

@@ -1,8 +1,7 @@
 use xtask::firmware::{
-    ComponentInputs, FlashFault, RadioComponent, RegistryComponent, Selection, Variant,
-    components_manifest, flash_arguments, forbidden_symbol, framework_output, manifest_file_name,
-    missing_symbols, pin_settings, swapped_buses, swapped_streams, unbound_pins, unhelped_outputs,
-    unmet_setting,
+    ComponentInputs, FlashFault, RegistryComponent, Selection, Variant, components_manifest,
+    flash_arguments, forbidden_symbol, framework_output, manifest_file_name, missing_symbols,
+    swapped_buses, swapped_streams, unbound_pins, unhelped_outputs, unmet_setting,
 };
 
 #[test]
@@ -241,23 +240,6 @@ let drain = PinDriver::output_od(wire!(pins.gpio8, BUS_CLOCK))?;
 }
 
 #[test]
-fn the_required_pin_settings_follow_the_board_wires() {
-    assert_eq!(
-        pin_settings(),
-        [
-            ("CONFIG_ESP_EXT_CONN_SDIO_CLK_PIN", 18),
-            ("CONFIG_ESP_EXT_CONN_SDIO_CMD_PIN", 19),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D0_PIN", 14),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D1_PIN", 15),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D2_PIN", 16),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D3_PIN", 17),
-            ("CONFIG_ESP_EXT_CONN_SLAVE_ENABLE_PIN", 54),
-            ("CONFIG_ESP_EXT_CONN_SLAVE_BOOT_PIN", 6),
-        ]
-    );
-}
-
-#[test]
 fn a_pin_field_inside_the_wire_macro_is_bound() {
     for source in [
         "let bus = I2cDriver::new(bus, wire!(pins.gpio7, BUS_DATA), wire!(pins.gpio8, BUS_CLOCK))?;",
@@ -311,7 +293,6 @@ fn a_pin_field_outside_the_wire_macro_is_reported_by_its_line() {
 }
 
 const INPUTS: ComponentInputs<'static> = ComponentInputs {
-    vendored_radio: "/repo/vendor/esp-extconn",
     local: "/repo/firmware/components",
     bindings: "/repo/firmware/components/bindings.h",
 };
@@ -324,7 +305,7 @@ fn the_components_manifest_excludes_both_native_radio_drivers() -> Result<(), to
         Variant::Idf61,
         Variant::Emulator,
     ] {
-        let source = components_manifest(variant.radio(), variant.registry_components(), &INPUTS);
+        let source = components_manifest(variant.registry_components(), &INPUTS);
         assert!(!source.contains("esp-extconn"), "{variant:?} {source}");
         let manifest = source.parse::<toml::Table>()?;
         let components = manifest["extra_components"]
@@ -412,7 +393,6 @@ fn the_emulator_variant_stays_out_of_device_selections() {
     assert_eq!(Selection::parse("emulator"), None);
     assert_eq!(Variant::Emulator.name(), "emulator");
     assert_eq!(Variant::Emulator.framework(), Variant::RadioA.framework());
-    assert_eq!(Variant::Emulator.radio(), Variant::RadioA.radio());
     assert_eq!(Variant::Emulator.registry_components(), []);
 
     let device = Variant::RadioA.sdkconfig_defaults();
@@ -425,16 +405,10 @@ fn the_emulator_variant_stays_out_of_device_selections() {
 }
 
 #[test]
-fn variants_differ_in_framework_release_and_radio_component() {
+fn variants_keep_their_framework_release_and_board_defaults() {
     assert_eq!(Variant::RadioA.framework(), "v5.5.6");
     assert_eq!(Variant::RadioB.framework(), "v5.5.6");
     assert_eq!(Variant::Idf61.framework(), "v6.1");
-    assert_eq!(Variant::RadioA.radio(), RadioComponent::Vendored);
-    assert_eq!(Variant::Idf61.radio(), RadioComponent::Vendored);
-    assert_eq!(
-        Variant::RadioB.radio(),
-        RadioComponent::Registry { version: "0.4.0" }
-    );
     assert!(
         Variant::Idf61
             .sdkconfig_defaults()
@@ -534,8 +508,7 @@ fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<()
     assert_eq!(Variant::RadioB.registry_components(), []);
     assert_eq!(Variant::Idf61.registry_components(), [client]);
 
-    let manifest =
-        components_manifest(RadioComponent::Vendored, &[client], &INPUTS).parse::<toml::Table>()?;
+    let manifest = components_manifest(&[client], &INPUTS).parse::<toml::Table>()?;
     assert_eq!(
         manifest["extra_components"].as_array().map(Vec::len),
         Some(2)

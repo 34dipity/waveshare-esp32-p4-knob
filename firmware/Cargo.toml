@@ -53,7 +53,7 @@ esp_idf_sdkconfig_defaults = ["sdkconfig.defaults"]
 mcu = "esp32p4"
 
 [[package.metadata.esp-idf-sys.extra_components]]
-component_dirs = ["../vendor/esp-extconn", "components"]
+component_dirs = ["components"]
 bindings_header = "components/bindings.h"
 
 [patch.crates-io]
