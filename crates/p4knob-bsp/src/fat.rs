@@ -43,7 +43,7 @@ impl Volume {
         if short(&sector, 510) != 0xaa55 {
             return Err(Unformatted);
         }
-        for partition in sector[446..510].chunks_exact(16) {
+        for partition in sector[446..510].as_chunks::<16>().0 {
             let start = word(partition, 8);
             let count = word(partition, 12);
             if partition[4] == 0
@@ -188,7 +188,7 @@ impl Volume {
         let mut count = 0u64;
         let mut scan = |disk: &mut D, index, entries: usize| -> Result<bool, Fault> {
             disk.read(index, &mut sector)?;
-            for record in sector.chunks_exact(32).take(entries) {
+            for record in sector.as_chunks::<32>().0.iter().take(entries) {
                 match record[0] {
                     0 => return Ok(true),
                     0xe5 => continue,
