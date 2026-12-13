@@ -1,15 +1,18 @@
 use device_core::{
     binding::{Action, Layer, Name, Profile, Trigger},
-    mqtt::{EventType, Status, UNAVAILABLE},
+    mqtt::{EventType, UNAVAILABLE},
 };
 use device_preview::board::{Bench, MqttStep, Rig, Turn};
 use device_runtime::ports::Delivery;
-use device_sockets::broker_wire::{self, Connect, Packet};
+use device_sockets::{
+    broker::{self, Event, Session},
+    broker_wire::Connect,
+};
 use serde_json::{Value, json};
 use std::{
     fs,
     io::{self, Read, Write},
-    net::{Shutdown, TcpStream},
+    net::TcpStream,
     path::Path,
     process::Command,
     thread,
@@ -296,56 +299,42 @@ fn add_broker(token: &str) -> io::Result<()> {
 }
 
 struct Relay {
-    stream: Option<TcpStream>,
-    pending: Vec<u8>,
+    client: Option<Session<TcpStream>>,
     seen: usize,
-    identifier: u16,
-    pinged: Instant,
-    status: String,
+    started: Instant,
 }
 
 impl Relay {
     fn new() -> Self {
         Self {
-            stream: None,
-            pending: Vec::new(),
+            client: None,
             seen: 0,
-            identifier: 0,
-            pinged: Instant::now(),
-            status: String::new(),
+            started: Instant::now(),
         }
     }
-
-    fn send(&mut self, bytes: &[u8]) -> io::Result<()> {
-        match self.stream.as_mut() {
-            Some(stream) => stream.write_all(bytes),
-            None => Ok(()),
-        }
-    }
-
     fn forward(&mut self, bench: &Bench<'_>, rig: &Rig) -> io::Result<()> {
-        let steps: Vec<MqttStep> = bench.mqtt.get(self.seen..).unwrap_or_default().to_vec();
-        self.seen = bench.mqtt.len();
-        for step in steps {
+        for step in bench.mqtt.get(self.seen..).unwrap_or_default() {
+            let now = self.started.elapsed();
             match step {
                 MqttStep::Started { .. } => {
                     let started = rig
                         .broker
                         .started_with()
                         .ok_or_else(|| io::Error::other("a start without its fields"))?;
-                    let mut stream = TcpStream::connect((started.host.as_str(), started.port))?;
-                    stream.write_all(&broker_wire::connect(&Connect {
-                        client: &started.client,
-                        will_topic: &started.will,
-                        will_payload: UNAVAILABLE.as_bytes(),
-                        user: started.user.as_deref(),
-                        password: started.password.as_deref(),
-                        keep_alive: 60,
-                    }))?;
-                    stream.set_nonblocking(true)?;
-                    self.stream = Some(stream);
-                    self.status = started.status;
-                    self.pinged = Instant::now();
+                    self.client = Some(broker::connect(
+                        &started.host,
+                        started.port,
+                        &Connect {
+                            client: &started.client,
+                            will_topic: &started.will,
+                            will_payload: UNAVAILABLE.as_bytes(),
+                            user: started.user.as_deref(),
+                            password: started.password.as_deref(),
+                            keep_alive: 120,
+                        },
+                        &started.status,
+                        now,
+                    )?);
                 }
                 MqttStep::Published {
                     topic,
@@ -353,92 +342,40 @@ impl Relay {
                     delivery,
                     retain,
                 } => {
-                    let once = match delivery {
-                        Delivery::AtMostOnce => None,
-                        Delivery::AtLeastOnce => {
-                            self.identifier = self.identifier.wrapping_add(1).max(1);
-                            Some(self.identifier)
-                        }
-                    };
-                    self.send(&broker_wire::publish(
-                        &topic,
-                        payload.as_bytes(),
-                        once,
-                        retain,
-                    ))?;
+                    if let Some(client) = &mut self.client {
+                        client.publish(
+                            topic,
+                            payload.as_bytes(),
+                            *delivery == Delivery::AtLeastOnce,
+                            *retain,
+                            now,
+                        )?;
+                    }
                 }
                 MqttStep::Stopped => {
-                    self.send(&broker_wire::DISCONNECT)?;
-                    self.stream = None;
+                    if let Some(client) = self.client.take() {
+                        client.disconnect()?;
+                    }
                 }
                 MqttStep::Connected | MqttStep::Disconnected => {}
             }
         }
+        self.seen = bench.mqtt.len();
         Ok(())
     }
 
     fn hear(&mut self, rig: &Rig) -> io::Result<()> {
-        let mut closed = false;
-        if let Some(stream) = self.stream.as_mut() {
-            let mut chunk = [0; 1024];
-            loop {
-                match stream.read(&mut chunk) {
-                    Ok(0) => {
-                        closed = true;
-                        break;
-                    }
-                    Ok(count) => self.pending.extend(chunk.get(..count).unwrap_or_default()),
-                    Err(error) if error.kind() == io::ErrorKind::WouldBlock => break,
-                    Err(error) => return Err(error),
-                }
+        if let Some(client) = self.client.as_mut() {
+            match client.poll(self.started.elapsed())? {
+                Some(Event::Connected) => rig.broker.set_reachable(true),
+                Some(Event::Assistant(status)) => rig.broker.publish_status(status),
+                None => {}
             }
-        }
-        while let Some((packet, taken)) = broker_wire::next(&self.pending) {
-            self.pending.drain(..taken);
-            match packet {
-                Packet::ConnectAnswer { code: 0 } => {
-                    let status = self.status.clone();
-                    self.send(&broker_wire::subscribe(1, &status))?;
-                    rig.broker.set_reachable(true);
-                }
-                Packet::ConnectAnswer { code } => {
-                    return Err(io::Error::other(format!(
-                        "the broker refused the knob: {code}"
-                    )));
-                }
-                Packet::Message {
-                    topic,
-                    payload,
-                    once,
-                } => {
-                    if let Some(identifier) = once {
-                        self.send(&broker_wire::acknowledge(identifier))?;
-                    }
-                    if topic == self.status
-                        && let Some(status) = Status::parse(&payload)
-                    {
-                        rig.broker.publish_status(status);
-                    }
-                }
-                Packet::Invalid => return Err(io::Error::other("invalid broker packet")),
-                Packet::Acknowledged(_) | Packet::Subscription { .. } | Packet::Pong => {}
-            }
-        }
-        if closed {
-            self.stream = None;
-            rig.broker.set_reachable(false);
-        }
-        if self.stream.is_some() && self.pinged.elapsed() > Duration::from_secs(20) {
-            self.pinged = Instant::now();
-            self.send(&broker_wire::PING)?;
         }
         Ok(())
     }
-
     fn drop_connection(&mut self) {
-        if let Some(stream) = self.stream.take() {
-            let _ = stream.shutdown(Shutdown::Both);
-        }
+        self.client = None;
     }
 }
 
