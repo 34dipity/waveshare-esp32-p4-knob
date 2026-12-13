@@ -456,3 +456,29 @@ fn imports_must_keep_raw_calls_visible_to_the_registry() {
         format!("{USB}\nuse esp_idf_svc::sys::{{ESP_FAIL, EspError, ESP_ERR_INVALID_ARG}};");
     assert!(check(&sources(&[(path, &valid)]), RECORD).is_ok());
 }
+
+#[test]
+fn implicit_c_callbacks_and_foreign_declarations_cannot_bypass_the_table() {
+    let path = "firmware/src/ffi/usb.rs";
+    let implicit = format!("{USB}\nextern fn notify() {{}}");
+    let recorded = format!("{RECORD}\ncallbacks=[\"notify\"]");
+    let code = sources(&[(path, &implicit)]);
+    assert_eq!(
+        check(&code, RECORD),
+        Err(ForeignFault::Names {
+            module: text(path),
+            field: "callbacks"
+        })
+    );
+    assert!(check(&code, &recorded).is_ok());
+    for external in [
+        "unsafe extern \"C\" { fn unlisted(); }",
+        "unsafe extern { static UNLISTED: u8; }",
+    ] {
+        let source = format!("{USB}\n{external}");
+        assert!(
+            check(&sources(&[(path, &source)]), RECORD).is_err(),
+            "{external}"
+        );
+    }
+}
