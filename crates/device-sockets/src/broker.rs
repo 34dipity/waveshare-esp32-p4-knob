@@ -46,7 +46,13 @@ impl<S: Read + Write> Session<S> {
         status: &str,
         now: Duration,
     ) -> io::Result<Self> {
+        if status.len() > broker_wire::BODY_LIMIT - 5 {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let mut request = broker_wire::connect(config);
+        if request.is_empty() {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let sent = socket.write_all(&request);
         request.fill(0);
         sent?;
