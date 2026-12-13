@@ -7,6 +7,10 @@ use crate::{
     sip::{self, Event, Hci, Session, Wifi},
 };
 
+pub fn reset<E>(_drive: impl FnMut(crate::pins::Level, u64) -> Result<(), E>) -> Result<(), E> {
+    Ok(())
+}
+
 pub trait Driver: Bus {
     fn millis(&self) -> u64;
     fn delay(&mut self, ms: u32);

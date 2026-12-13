@@ -1,5 +1,6 @@
 use p4knob_bsp::{
-    coprocessor::{Driver, Receiver, Transport},
+    coprocessor::{Driver, Receiver, Transport, reset},
+    pins::Level,
     sdio::{
         Bus, Fault,
         Function::{self, Bluetooth, Wifi},
@@ -270,4 +271,33 @@ fn a_failed_bluetooth_write_leaves_the_first_credit_and_sequence_available() -> 
         (Bluetooth, [9, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0].to_vec())
     );
     Ok(())
+}
+
+#[test]
+fn both_resets_hold_the_radio_in_download_mode_and_stop_on_the_first_failed_write() {
+    let expected = [
+        (Level::Low, 30),
+        (Level::High, 1_030),
+        (Level::Low, 30),
+        (Level::High, 30),
+    ];
+    for success in 0..=expected.len() {
+        let mut applied = Vec::new();
+        let result = reset(|level, milliseconds| {
+            if applied.len() == success {
+                return Err(success);
+            }
+            applied.push((level, milliseconds));
+            Ok(())
+        });
+        assert_eq!(applied, &expected[..success]);
+        assert_eq!(
+            result,
+            if success == expected.len() {
+                Ok(())
+            } else {
+                Err(success)
+            }
+        );
+    }
 }
