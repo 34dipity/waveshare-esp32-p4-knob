@@ -6,5 +6,12 @@ retrieved = "2026-11-16"
 license = "MIT OR Apache-2.0"
 archive = "upstream.crate"
 sha256 = "80528df10e8ee316043f0a53bcbec3126a217168813afdcae11078a5f34e60c9"
-modified_files = ["src/bt.rs", "src/bt/ble/gap.rs", "src/lib.rs", "src/nvs.rs"]
-change = "Compile the Wi-Fi and Bluedroid modules on the ESP32-P4 with the host radio, start Bluedroid without controller calls when the controller is disabled, carry the peer address on the pairing request event with a function that answers it, state whether the identity of the peer on the authentication event is a random address, and replace a stored blob without erasing its key first, so a failed write keeps the blob before it."
+modified_files = [
+  "src/bt.rs",
+  "src/bt/ble/gap.rs",
+  "src/io.rs",
+  "src/lib.rs",
+  "src/nvs.rs",
+  "src/partition.rs",
+]
+change = "Compile volume mounts and wear levelling with the matching file system bindings. Compile the Wi-Fi and Bluedroid modules on the ESP32-P4 with the host radio, start Bluedroid without controller calls when the controller is disabled, carry the peer address on the pairing request event with a function that answers it, state whether the identity of the peer on the authentication event is a random address, and replace a stored blob without erasing its key first, so a failed write keeps the blob before it."

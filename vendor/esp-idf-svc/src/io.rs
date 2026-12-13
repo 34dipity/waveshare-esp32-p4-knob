@@ -61,13 +61,13 @@ pub mod vfs {
     }
 
     /// Represents a mounted SPIFFS filesystem.
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_spiffs_enabled))]
     pub struct MountedSpiffs<T> {
         _spiffs: T,
         path: alloc::ffi::CString,
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_spiffs_enabled))]
     impl<T> MountedSpiffs<T> {
         /// Mount a SPIFFS filesystem.
         ///
@@ -97,7 +97,7 @@ pub mod vfs {
         }
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_spiffs_enabled))]
     impl<T> Drop for MountedSpiffs<T> {
         fn drop(&mut self) {
             sys::esp!(unsafe { sys::esp_vfs_spiffs_unregister(self.path.as_ptr()) }).unwrap();
@@ -105,7 +105,7 @@ pub mod vfs {
     }
 
     /// Represents a mounted FAT filesystem.
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_fatfs_enabled))]
     pub struct MountedFatfs<T> {
         _handle: *mut sys::FATFS,
         _fatfs: T,
@@ -113,7 +113,7 @@ pub mod vfs {
         drive: u8,
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_fatfs_enabled))]
     impl<T> MountedFatfs<T> {
         /// Mount a FAT filesystem.
         ///
@@ -174,7 +174,7 @@ pub mod vfs {
         }
     }
 
-    #[cfg(feature = "alloc")]
+    #[cfg(all(feature = "alloc", esp_idf_comp_fatfs_enabled))]
     impl<T> Drop for MountedFatfs<T> {
         fn drop(&mut self) {
             let drive_path = crate::fs::fatfs::Fatfs::<()>::drive_path_from(self.drive);

@@ -7,7 +7,9 @@
 //! To define your partitions, you need to use the ESP-IDF partition table CSV file, as described here:
 //! <https://docs.espressif.com/projects/esp-idf/en/latest/esp32/api-guides/partition-tables.html>
 
-use core::{borrow::BorrowMut, ffi::CStr};
+#[cfg(esp_idf_comp_fatfs_enabled)]
+use core::borrow::BorrowMut;
+use core::ffi::CStr;
 
 use esp_idf_hal::sys::*;
 
@@ -565,11 +567,13 @@ impl RawHandle for EspPartition {
 unsafe impl Send for EspPartition {}
 
 /// Represents a partition wrapped with the ESP-IDF Wear-Leveling algorithm
+#[cfg(esp_idf_comp_fatfs_enabled)]
 pub struct EspWlPartition<T> {
     _partition: T,
     handle: wl_handle_t,
 }
 
+#[cfg(esp_idf_comp_fatfs_enabled)]
 impl<T> EspWlPartition<T>
 where
     T: BorrowMut<EspPartition>,
@@ -662,6 +666,7 @@ where
     }
 }
 
+#[cfg(esp_idf_comp_fatfs_enabled)]
 impl<T> RawHandle for EspWlPartition<T> {
     type Handle = wl_handle_t;
 
@@ -670,16 +675,19 @@ impl<T> RawHandle for EspWlPartition<T> {
     }
 }
 
+#[cfg(esp_idf_comp_fatfs_enabled)]
 impl<T> Drop for EspWlPartition<T> {
     fn drop(&mut self) {
         esp!(unsafe { wl_unmount(self.handle) }).unwrap();
     }
 }
 
+#[cfg(esp_idf_comp_fatfs_enabled)]
 unsafe impl<T> Send for EspWlPartition<T> where T: Send {}
 
 #[cfg(feature = "embedded-storage")]
 mod embedded_storage {
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     use core::borrow::BorrowMut;
     use core::fmt;
 
@@ -690,7 +698,9 @@ mod embedded_storage {
 
     use esp_idf_hal::sys::{EspError, ESP_ERR_INVALID_ARG, ESP_ERR_INVALID_SIZE};
 
-    use super::{EspPartition, EspWlPartition};
+    use super::EspPartition;
+    #[cfg(esp_idf_comp_fatfs_enabled)]
+    use super::EspWlPartition;
 
     impl ReadStorage for EspPartition {
         type Error = EspError;
@@ -775,6 +785,7 @@ mod embedded_storage {
         }
     }
 
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     impl<T> ReadStorage for EspWlPartition<T>
     where
         T: BorrowMut<EspPartition>,
@@ -790,10 +801,12 @@ mod embedded_storage {
         }
     }
 
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     impl<T> ErrorType for EspWlPartition<T> {
         type Error = EspFlashError;
     }
 
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     impl<T> ReadNorFlash for EspWlPartition<T>
     where
         T: BorrowMut<EspPartition>,
@@ -811,6 +824,7 @@ mod embedded_storage {
         }
     }
 
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     impl<T> NorFlash for EspWlPartition<T>
     where
         T: BorrowMut<EspPartition>,
@@ -837,6 +851,7 @@ mod embedded_storage {
         }
     }
 
+    #[cfg(esp_idf_comp_fatfs_enabled)]
     impl<T> MultiwriteNorFlash for EspWlPartition<T> where T: BorrowMut<EspPartition> {}
 
     /// A wrapper marker type for encrypted partitions
