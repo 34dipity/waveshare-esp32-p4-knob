@@ -19,6 +19,9 @@ pub enum Event {
 #[derive(Default)]
 pub struct Usb {
     counts: Counts,
+    next: u32,
+    waiting: Option<Transfer>,
+    active: Option<u32>,
     configured: bool,
     suspended: bool,
 }
@@ -65,15 +68,46 @@ impl Transfer {
 }
 
 impl Usb {
-    pub fn queue_report(&mut self, _id: u8, _data: &[u8], _downs: u32) -> bool {
-        false
+    pub fn queue_report(&mut self, id: u8, data: &[u8], _downs: u32) -> bool {
+        if self.waiting.is_some() || data.len() > 8 {
+            return false;
+        }
+        let mut bytes = [0; 9];
+        bytes[0] = id;
+        bytes[1..=data.len()].copy_from_slice(data);
+        self.next = self.next.wrapping_add(1);
+        self.waiting = Some(Transfer {
+            token: self.next,
+            bytes,
+            len: data.len() + 1,
+        });
+        true
     }
 
     pub fn offer(&self) -> Option<Transfer> {
-        None
+        if self.active.is_some() {
+            None
+        } else {
+            self.waiting
+        }
     }
 
-    pub fn armed(&mut self, _token: u32) {}
+    pub fn armed(&mut self, token: u32) {
+        if self.offer().is_some_and(|transfer| transfer.token == token) {
+            self.waiting = None;
+            self.active = Some(token);
+        }
+    }
 
-    pub fn complete(&mut self, _token: u32, _success: bool) {}
+    pub fn complete(&mut self, token: u32, success: bool) {
+        if self.active == Some(token) {
+            self.active = None;
+            let counter = if success {
+                &mut self.counts.taken
+            } else {
+                &mut self.counts.failed
+            };
+            *counter = counter.wrapping_add(1);
+        }
+    }
 }
