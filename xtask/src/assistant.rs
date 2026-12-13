@@ -420,10 +420,8 @@ impl Relay {
                         rig.broker.publish_status(status);
                     }
                 }
-                Packet::Other { .. }
-                | Packet::Acknowledged(_)
-                | Packet::Subscription { .. }
-                | Packet::Pong => {}
+                Packet::Invalid => return Err(io::Error::other("invalid broker packet")),
+                Packet::Acknowledged(_) | Packet::Subscription { .. } | Packet::Pong => {}
             }
         }
         if closed {

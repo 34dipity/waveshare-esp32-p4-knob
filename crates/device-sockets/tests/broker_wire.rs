@@ -96,7 +96,13 @@ fn the_reader_takes_whole_packets_and_waits_for_the_rest_of_a_cut_one() {
     );
     assert_eq!(
         next(&[0x90, 3, 0, 1, 0]),
-        Some((Packet::Other { kind: 9 }, 5)),
+        Some((
+            Packet::Subscription {
+                identifier: 1,
+                granted: 0
+            },
+            5
+        )),
         "an acknowledgement of a subscription"
     );
     let quiet = publish("t", b"x", None, true);
@@ -145,7 +151,7 @@ fn malformed_frames_never_become_messages_or_successful_connections() {
     ] {
         assert_eq!(
             next(invalid),
-            Some((Packet::Other { kind: 0 }, invalid.len())),
+            Some((Packet::Invalid, invalid.len())),
             "{invalid:x?}"
         );
     }

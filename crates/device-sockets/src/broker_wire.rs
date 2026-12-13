@@ -48,7 +48,10 @@ fn framed(first: u8, body: &[u8]) -> Vec<u8> {
 
 #[must_use]
 pub fn connect(connect: &Connect<'_>) -> Vec<u8> {
-    let mut flags = CLEAN_FLAG | WILL_FLAG | WILL_ONCE_FLAG | WILL_RETAIN_FLAG;
+    let mut flags = CLEAN_FLAG;
+    if !connect.will_topic.is_empty() {
+        flags |= WILL_FLAG | WILL_ONCE_FLAG | WILL_RETAIN_FLAG;
+    }
     if connect.user.is_some() {
         flags |= USER_FLAG;
     }
@@ -61,8 +64,10 @@ pub fn connect(connect: &Connect<'_>) -> Vec<u8> {
     body.push(flags);
     body.extend(connect.keep_alive.to_be_bytes());
     text(&mut body, connect.client.as_bytes());
-    text(&mut body, connect.will_topic.as_bytes());
-    text(&mut body, connect.will_payload);
+    if flags & WILL_FLAG != 0 {
+        text(&mut body, connect.will_topic.as_bytes());
+        text(&mut body, connect.will_payload);
+    }
     if let Some(user) = connect.user {
         text(&mut body, user.as_bytes());
     }
@@ -117,9 +122,7 @@ pub enum Packet {
         payload: Vec<u8>,
         once: Option<u16>,
     },
-    Other {
-        kind: u8,
-    },
+    Invalid,
 }
 
 pub const BODY_LIMIT: usize = 4_096;
@@ -150,11 +153,12 @@ fn decode(first: u8, body: &[u8]) -> Option<Packet> {
                 once,
             })
         }
-        (0x40, [_, _]) | (0x90, [_, _, 0..=2 | 0x80]) => {
-            identifier(body)?;
-            Some(Packet::Other { kind: first >> 4 })
-        }
-        (0xd0, []) => Some(Packet::Other { kind: 13 }),
+        (0x40, [_, _]) => Some(Packet::Acknowledged(identifier(body)?)),
+        (0x90, [_, _, granted @ (0..=2 | 0x80)]) => Some(Packet::Subscription {
+            identifier: identifier(body)?,
+            granted: *granted,
+        }),
+        (0xd0, []) => Some(Packet::Pong),
         _ => None,
     }
 }
@@ -162,7 +166,7 @@ fn decode(first: u8, body: &[u8]) -> Option<Packet> {
 #[must_use]
 pub fn next(bytes: &[u8]) -> Option<(Packet, usize)> {
     let first = *bytes.first()?;
-    let invalid = (Packet::Other { kind: 0 }, bytes.len());
+    let invalid = (Packet::Invalid, bytes.len());
     let mut length = 0;
     for i in 0..4 {
         let part = *bytes.get(1 + i)?;
