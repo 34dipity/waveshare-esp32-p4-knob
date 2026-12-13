@@ -151,3 +151,15 @@ impl Controls {
         Some(format!("wheel {movement:.3}"))
     }
 }
+
+#[derive(Default, Clone, Copy)]
+pub struct Moves;
+impl Moves {
+    pub fn hold(&mut self, _point: Position) -> bool {
+        true
+    }
+    pub fn flush(&mut self) -> Option<String> {
+        None
+    }
+    pub fn cancel(&mut self) {}
+}

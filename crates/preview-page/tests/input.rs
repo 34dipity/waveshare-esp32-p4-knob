@@ -104,3 +104,20 @@ fn keys_wheel_and_buttons_drive_the_same_dial_and_link() {
     }
     assert_eq!(controls.degrees(), 45.0);
 }
+
+#[test]
+fn a_release_cancels_the_delayed_move_and_preserves_the_contact_order() {
+    use preview_page::Moves;
+    let mut moves = Moves::default();
+    let start = Position { x: 1, y: 5 };
+    let end = Position { x: 4, y: 6 };
+    assert!(moves.hold(start));
+    assert!(!moves.hold(end));
+    assert_eq!(moves.flush(), Some("touch 4 6".into()));
+    assert_eq!(moves.flush(), None);
+    assert!(moves.hold(start));
+    moves.cancel();
+    assert_eq!(moves.flush(), None);
+    assert!(moves.hold(end));
+    assert_eq!(moves.flush(), Some("touch 4 6".into()));
+}
