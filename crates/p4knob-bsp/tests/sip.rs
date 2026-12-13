@@ -82,3 +82,106 @@ fn a_transfer_failure_stops_the_download() {
     assert_eq!(result, Err(Fault::Bus(10)));
     assert_eq!(calls, 2);
 }
+
+use sip::{Event, Session};
+
+fn packet(kind: u8, code: u8, seq: u32, data: &[u8]) -> Vec<u8> {
+    let mut bytes = vec![kind, code];
+    bytes.extend(((12 + data.len()) as u16).to_le_bytes());
+    bytes.extend([0; 4]);
+    bytes.extend(seq.to_le_bytes());
+    bytes.extend(data);
+    bytes
+}
+
+const START: [u8; 16] = [0, 2, 10, 11, 12, 13, 14, 15, 0, 1, 2, 3, 4, 5, 6, 7];
+
+fn started() -> Result<Session, Fault> {
+    let mut sip = Session::default();
+    assert_eq!(sip.receive(&mut packet(0, 0, 0, &[]))?.0, Event::Initialize);
+    assert_eq!(
+        sip.receive(&mut packet(0, 1, 1, &START))?.0,
+        Event::Ready([10, 11, 12, 13, 14, 15])
+    );
+    Ok(sip)
+}
+
+#[test]
+fn the_boot_handshake_resets_both_sequences_and_sends_the_phy_calibration() -> Result<(), Fault> {
+    assert_eq!(
+        sip::boot(0x4300_8020),
+        [
+            0, 4, 20, 0, 5, 0, 0, 0, 0, 0, 0, 0, 32, 128, 0, 67, 1, 0, 0, 0
+        ]
+    );
+    let calibration = core::array::from_fn(|i| i as u8);
+    let init = sip::initialize(&calibration);
+    assert_eq!(&init[..13], &[0, 4, 156, 0, 7, 0, 0, 0, 0, 0, 0, 0, 3]);
+    assert_eq!(&init[13..141], &calibration[8..136]);
+    assert_eq!(&init[141..], &[0; 15]);
+    let mut sip = Session::default();
+    assert!(sip.receive(&mut packet(0, 1, 0, &START)).is_err());
+    assert!(sip.receive(&mut packet(1, 0, 0, &[])).is_err());
+    assert_eq!(sip.receive(&mut packet(0, 0, 0, &[]))?.0, Event::Initialize);
+    let mut empty = START;
+    empty[1] = 0;
+    for mut bad in [
+        packet(0, 0, 1, &[]),
+        packet(0, 1, 1, &empty),
+        packet(0, 1, 1, &START[..12]),
+    ] {
+        assert!(sip.receive(&mut bad).is_err());
+    }
+    assert_eq!(
+        sip.receive(&mut packet(0, 1, 1, &START))?.0,
+        Event::Ready([10, 11, 12, 13, 14, 15])
+    );
+    Ok(())
+}
+
+#[test]
+fn a_chain_preserves_each_frame_and_the_coexistence_state() -> Result<(), Fault> {
+    let mut session = started()?;
+    let first = packet(0x11, 1, 2, &[8; 16]);
+    let second = packet(2, 0, 3, &[1; 12]);
+    let mut bytes = [
+        first.clone(),
+        second.clone(),
+        packet(0, 24, 4, &[1, 0, 0, 2, 3, 0, 0, 0]),
+        packet(0, 99, 5, &[]),
+    ]
+    .concat();
+    let (event, rest) = session.receive(&mut bytes)?;
+    assert_eq!(event, Event::Wifi(&mut first.clone()));
+    let (event, rest) = session.receive(rest)?;
+    assert_eq!(event, Event::Wifi(&mut second.clone()));
+    let (event, rest) = session.receive(rest)?;
+    assert_eq!(event, Event::Coexist([1, 512, 3]));
+    assert_eq!(session.receive(rest)?, (Event::Other, &mut [][..]));
+    Ok(())
+}
+
+#[test]
+fn a_short_frame_or_duplicate_cannot_advance_the_sequence() -> Result<(), Fault> {
+    let mut session = started()?;
+    for mut bad in [
+        vec![],
+        vec![1; 8],
+        packet(0, 24, 2, &[1; 4]),
+        packet(0, 0, 2, &[]),
+        packet(2, 0, 2, &[1; 2]),
+        packet(1, 1, 1, &[]),
+        packet(3, 0, 2, &[]),
+    ] {
+        assert!(session.receive(&mut bad).is_err());
+    }
+    for len in [0, 4, 8, 13, 20, 65535u16] {
+        let mut bad = packet(1, 0, 2, &[3; 4]);
+        bad[2..4].copy_from_slice(&len.to_le_bytes());
+        assert!(session.receive(&mut bad).is_err());
+    }
+    let mut valid = packet(2, 1, 2, &[1; 8]);
+    assert!(session.receive(&mut valid)?.1.is_empty());
+    assert!(session.receive(&mut valid).is_err());
+    Ok(())
+}

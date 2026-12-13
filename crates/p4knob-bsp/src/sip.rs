@@ -63,3 +63,28 @@ pub fn download(
         Ok(())
     })
 }
+
+#[derive(Debug, Eq, PartialEq)]
+pub enum Event<'a> {
+    Initialize,
+    Ready([u8; 6]),
+    Wifi(&'a mut [u8]),
+    Coexist([u16; 3]),
+    Other,
+}
+
+pub fn boot(_entry: u32) -> [u8; 20] {
+    [0; 20]
+}
+pub fn initialize(_calibration: &[u8; 144]) -> [u8; 156] {
+    [0; 156]
+}
+
+#[derive(Default)]
+pub struct Session;
+
+impl Session {
+    pub fn receive<'a>(&mut self, bytes: &'a mut [u8]) -> Result<(Event<'a>, &'a mut [u8]), Fault> {
+        Ok((Event::Other, bytes))
+    }
+}
