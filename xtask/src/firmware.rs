@@ -468,3 +468,7 @@ pub fn motor_interrupt<'a>(symbols: impl IntoIterator<Item = (&'a str, &'a str)>
         .into_iter()
         .any(|(name, section)| name == "p4knob_repair_clock" && section == ".iram0.text")
 }
+
+pub fn leaf_interrupt(code: &[u8]) -> bool {
+    !code.is_empty()
+}

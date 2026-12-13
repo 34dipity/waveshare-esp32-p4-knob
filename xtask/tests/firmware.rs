@@ -647,3 +647,26 @@ fn both_images_exclude_the_retired_guard() {
         assert_eq!(forbidden_symbol([name], &[]), Some(name));
     }
 }
+
+#[test]
+fn the_clock_interrupt_never_calls_into_flash_even_on_an_overflow() {
+    use xtask::firmware::leaf_interrupt;
+    let ret = [0x82, 0x80];
+    assert!(leaf_interrupt(&ret));
+    assert!(leaf_interrupt(&[
+        1, 0, 0x13, 0x05, 0xef, 0, 0x67, 0x80, 0, 0
+    ]));
+    for op in [
+        &[0x97, 0x30, 0x1a, 0xf8, 0xe7, 0x80, 0xc0, 0x78][..],
+        &[0xef, 0, 0, 0],
+        &[1, 0x20],
+        &[0x82, 0x90],
+        &[0x02, 0x85],
+        &[0x67, 0, 0, 0],
+        &[0x82],
+        &[0xe7, 0x80],
+        &[],
+    ] {
+        assert!(!leaf_interrupt(op), "{op:x?}");
+    }
+}
