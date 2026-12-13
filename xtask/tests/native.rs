@@ -156,10 +156,10 @@ fn every_build_script_and_native_link_in_the_product_graph_needs_a_record() {
     metadata["packages"][2]["links"] = json!("network");
     assert!(check_graph(&metadata).is_err());
     metadata["packages"][2]["links"] = Value::Null;
-    metadata["packages"][2]["targets"][1] = json!({"kind":["custom-build"]});
+    metadata["packages"][2]["targets"] = json!([{"kind":["lib"]},{"kind":["custom-build"]}]);
     assert!(check_graph(&metadata).is_err());
     metadata["resolve"]["nodes"][1]["deps"][0] = edge("leaf", json!("dev"));
     assert!(check_graph(&metadata).is_ok());
-    metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"][1] = json!({"kind":null});
+    metadata["resolve"]["nodes"][1]["deps"][0]["dep_kinds"] = json!([{"kind":"dev"},{"kind":null}]);
     assert!(check_graph(&metadata).is_err());
 }
