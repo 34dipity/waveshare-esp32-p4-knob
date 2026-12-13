@@ -1,5 +1,3 @@
-# Each firmware module that calls a foreign function, with its reason and the functions that it calls.
-# The fast gate rejects `unsafe` outside firmware/src/ffi, an unrecorded call, and a recorded function that no module calls.
 
 [[module]]
 path = "firmware/src/ffi/ble.rs"

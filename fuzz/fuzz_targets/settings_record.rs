@@ -6,7 +6,6 @@ use device_core::{
 };
 use libfuzzer_sys::fuzz_target;
 
-/// An accepted record encodes back to its own bytes.
 fn check(bytes: &[u8]) {
     if let Ok(settings) = decode(bytes) {
         let mut record = [0; RECORD_BYTES];
@@ -15,7 +14,6 @@ fn check(bytes: &[u8]) {
     }
 }
 
-/// The input as the body of a record with a valid envelope, so the fields reach their checks.
 fn sealed(body: &[u8]) -> Vec<u8> {
     let body = &body[..body.len().min(usize::from(u16::MAX))];
     let mut record = Vec::from(MAGIC);
@@ -27,7 +25,6 @@ fn sealed(body: &[u8]) -> Vec<u8> {
     record
 }
 
-// No raw input and no input under a valid envelope stops the decoder.
 fuzz_target!(|bytes: &[u8]| {
     check(bytes);
     check(&sealed(bytes));
