@@ -668,8 +668,12 @@ mod tests {
         let mut broker = start;
         broker.broker = ClientPhase::Connected;
         let mut gauges = start;
-        gauges.gauges =
-            HostGauges::Live(device_core::host::Gauges::new(&[]).ok_or("missing gauges")?);
+        gauges.gauges = HostGauges::Live(
+            device_core::host::Gauges::new(&[
+                device_core::host::Gauge::new(b"CPU", 25).ok_or("invalid label")?
+            ])
+            .ok_or("missing gauges")?,
+        );
         for (sample, expected) in [
             (usb, Sheet::Usb),
             (link, Sheet::Link),
