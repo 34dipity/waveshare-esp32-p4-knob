@@ -189,8 +189,8 @@ pub struct Complete(());
 
 impl Complete {
     #[must_use]
-    pub const fn can_activate(self, _verified: bool, _current: bool) -> bool {
-        true
+    pub const fn can_activate(self, verified: bool, current: bool) -> bool {
+        verified && current
     }
 }
 
