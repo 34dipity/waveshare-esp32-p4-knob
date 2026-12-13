@@ -293,3 +293,47 @@ fn raw_calls_and_foreign_entry_points_stay_in_adapters() {
     let harmless = "/* unsafe fn start(){} */\nconst NOTES: &str = \"unsafe fn start\";";
     assert!(check(&sources(&[(path, harmless)]), RECORD).is_ok());
 }
+
+#[test]
+fn each_foreign_entry_point_belongs_to_its_declaring_module() {
+    let path = "firmware/src/ffi/usb.rs";
+    let usb = format!("{USB}\nextern \"C\" fn notify() {{}}\n");
+    let calls = sources(&[(path, &usb)]);
+    let inventory = format!("{RECORD}\ncallbacks = [\"notify\"]\n");
+    assert!(check(&calls, &inventory).is_ok());
+    assert!(check(&calls, RECORD).is_err());
+    assert!(check(&sources(&[]), &inventory).is_err());
+    assert!(check(&calls, &inventory.replace("notify", "renamed")).is_err());
+    assert!(
+        check(
+            &calls,
+            &inventory.replace("notify\"", "notify\", \"notify\"")
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn the_inventory_covers_every_adapter() -> std::io::Result<()> {
+    use std::{fs, path::Path};
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let inventory = fs::read_to_string(root.join("verification/unsafe.toml"))?;
+    let mut files = Vec::new();
+    for entry in fs::read_dir(root.join("firmware/src/ffi"))? {
+        let path = entry?.path();
+        if path.extension().is_some_and(|extension| extension == "rs") {
+            let name = path.strip_prefix(&root).map_err(std::io::Error::other)?;
+            files.push((
+                name.to_string_lossy().replace('\\', "/"),
+                fs::read_to_string(&path)?,
+            ));
+        }
+    }
+    let sources = files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .collect::<Vec<_>>();
+    let checked = check(&sources, &inventory).map_err(std::io::Error::other)?;
+    assert!(checked.modules > 0 && checked.functions > 0);
+    Ok(())
+}
