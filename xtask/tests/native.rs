@@ -344,7 +344,7 @@ fn an_anonymous_file_before_the_linker_symbols_is_a_marker() {
 fn compiler_commands_name_the_registered_translation_unit() {
     let check = |entry| {
         check_commands(
-            &serde_json::Value::Array(vec![entry]).to_string(),
+            &format!("[{entry}]"),
             Path::new("/idf/components"),
             Path::new("/out"),
         )
@@ -393,12 +393,12 @@ fn a_registration_covers_the_complete_list_of_compile_inputs() -> Result<(), Str
     files.reverse();
     assert_eq!(check_list("/other", &files)?, approved);
     for changed in [
-        vec![files[0], files[1]],
-        vec![files[0], files[1], files[2], files[0]],
-        vec![files[0], files[1], files[2], "components/lwip/another.c"],
-        vec!["components/hal/other/start.S", files[1], files[2]],
+        &files[..2],
+        &[files[0], files[1], files[2], files[0]],
+        &[files[0], files[1], files[2], "components/lwip/another.c"],
+        &["components/hal/other/start.S", files[1], files[2]],
     ] {
-        assert!(check_list("/checkout", &changed).is_err(), "{changed:?}");
+        assert!(check_list("/checkout", changed).is_err(), "{changed:?}");
     }
     Ok(())
 }
