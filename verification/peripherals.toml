@@ -365,6 +365,7 @@ cases = [
   "a_detent_inside_a_stalled_frame_steps_once",
   "a_failed_identity_read_still_starts_the_panel",
   "a_quiet_panel_dims_turns_off_and_a_detent_wakes_it_without_a_report",
+  "a_stable_host_choice_draws_no_extra_layer_frames",
   "the_layer_view_shows_the_clock_until_a_host_takes_reports",
   "a_wake_right_after_the_sleep_waits_out_both_settle_times_of_the_panel",
   "a_still_view_takes_its_frame_at_the_next_offset_once_a_minute",
