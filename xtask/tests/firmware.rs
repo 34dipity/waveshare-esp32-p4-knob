@@ -670,3 +670,19 @@ fn the_clock_interrupt_never_calls_into_flash_even_on_an_overflow() {
         assert!(!leaf_interrupt(op), "{op:x?}");
     }
 }
+
+#[test]
+fn final_images_exclude_native_time_clients() {
+    for name in [
+        "esp_sntp_init",
+        "esp_netif_sntp_sync_wait",
+        "sntp_sync_time",
+        "sntp_request",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
+    assert_eq!(
+        forbidden_symbol(["lwip_socket", "esp_timer_start_once"], &[]),
+        None
+    );
+}
