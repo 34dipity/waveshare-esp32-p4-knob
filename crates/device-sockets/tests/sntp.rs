@@ -81,3 +81,48 @@ fn only_a_synchronized_unicast_server_can_answer_the_current_request() {
     assert!(query.answer(&reply(1, 0)).is_some());
     assert!(query.answer(&reply(ROLLOVER, 0)).is_none());
 }
+
+#[test]
+fn the_socket_checks_the_peer_and_skips_an_earlier_answer() -> std::io::Result<()> {
+    use std::{net::UdpSocket, thread, time::Instant};
+    let address = "127.0.0.1";
+    let server = UdpSocket::bind((address, 0))?;
+    server.set_read_timeout(Some(Duration::from_secs(2)))?;
+    let port = server.local_addr()?.port();
+    let handle = thread::spawn(move || -> std::io::Result<()> {
+        let mut data = [0; 64];
+        let (n, peer) = server.recv_from(&mut data)?;
+        assert_eq!(n, 48);
+        assert_eq!(data[0], 0x23);
+        assert_ne!(data[40..48], [0; 8]);
+        let mut time = reply(1_725_000_000, 0x4000_0000);
+        server.send_to(&time, peer)?;
+        time[24..32].copy_from_slice(&data[40..48]);
+        let other = UdpSocket::bind((address, 0))?;
+        other.send_to(&time, peer)?;
+        time[43] = time[43].wrapping_add(1);
+        server.send_to(&time, peer)?;
+        Ok(())
+    });
+    let started = Instant::now();
+    let result = device_sockets::sntp::synchronize(
+        &[(address, 0), (address, port)],
+        Duration::from_secs(2),
+        || started.elapsed(),
+    )?;
+    handle
+        .join()
+        .map_err(|_| std::io::Error::other("server thread"))??;
+    assert_eq!(result, Duration::new(1_725_000_001, 250_000_000));
+    Ok(())
+}
+
+#[test]
+fn an_expired_budget_prevents_a_query() {
+    let result =
+        device_sockets::sntp::synchronize(&[("127.0.0.1", 123)], Duration::ZERO, || Duration::ZERO);
+    assert_eq!(
+        result.err().map(|e| e.kind()),
+        Some(std::io::ErrorKind::TimedOut)
+    );
+}

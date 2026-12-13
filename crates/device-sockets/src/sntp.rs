@@ -37,3 +37,11 @@ impl Query {
         Some(Duration::new(unfolded.checked_sub(EPOCH)?, nanos as u32))
     }
 }
+
+pub fn synchronize(
+    _: &[(&str, u16)],
+    _: Duration,
+    _: impl Fn() -> Duration,
+) -> std::io::Result<Duration> {
+    Err(std::io::ErrorKind::Unsupported.into())
+}
