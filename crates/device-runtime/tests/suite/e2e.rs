@@ -3874,6 +3874,26 @@ fn length_of(bytes: Option<Vec<u8>>) -> Option<usize> {
 }
 
 #[test]
+fn an_oversized_update_never_opens_the_slot() -> io::Result<()> {
+    bench!(rig, bench, DESK);
+    bench.host(Incoming::Arrive)?;
+    bench.host_sends(&Message::Update {
+        length: 7 * 1024 * 1024 + 1,
+    })?;
+    assert_eq!(rig.update.written(), None);
+    bench.host_sends(&Message::Finish)?;
+    assert_eq!(
+        bench.host_heard(),
+        [
+            refused(Kind::Update, Refusal::Length),
+            refused(Kind::Finish, Refusal::Closed)
+        ]
+    );
+    assert_eq!((rig.update.image(), rig.update.boots()), (None, 0));
+    Ok(())
+}
+
+#[test]
 fn an_image_from_the_host_reaches_the_update_slot_and_the_device_starts_it() -> io::Result<()> {
     bench!(rig, bench, DESK);
     bench.host(Incoming::Arrive)?;
