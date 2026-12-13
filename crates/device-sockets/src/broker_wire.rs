@@ -21,7 +21,7 @@ pub struct Connect<'a> {
 #[must_use]
 pub fn remaining_length(mut length: usize) -> Vec<u8> {
     let mut bytes = Vec::new();
-    loop {
+    for _ in 0..4 {
         let mut byte = u8::try_from(length % 128).unwrap_or(0);
         length /= 128;
         if length > 0 {
@@ -32,6 +32,7 @@ pub fn remaining_length(mut length: usize) -> Vec<u8> {
             return bytes;
         }
     }
+    Vec::new()
 }
 
 fn text(out: &mut Vec<u8>, bytes: &[u8]) {
@@ -40,6 +41,9 @@ fn text(out: &mut Vec<u8>, bytes: &[u8]) {
 }
 
 fn framed(first: u8, body: &[u8]) -> Vec<u8> {
+    if body.len() > BODY_LIMIT {
+        return Vec::new();
+    }
     let mut packet = Vec::from([first]);
     packet.extend(remaining_length(body.len()));
     packet.extend(body);
