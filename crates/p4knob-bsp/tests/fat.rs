@@ -7,6 +7,7 @@ struct Card {
     media: BTreeMap<u32, Sector>,
     reads: Vec<u32>,
     fail: Option<u32>,
+    read_limit: Option<usize>,
 }
 impl Disk for Card {
     fn sectors(&self) -> u32 {
@@ -15,6 +16,9 @@ impl Disk for Card {
     fn read(&mut self, index: u32, buffer: &mut Sector) -> Result<(), Fault> {
         assert!(index < self.sectors);
         self.reads.push(index);
+        if let Some(limit) = self.read_limit {
+            assert!(self.reads.len() <= limit);
+        }
         if self.fail == Some(index) {
             return Err(Fault::Silent);
         }
@@ -429,5 +433,23 @@ fn a_fixed_root_stops_at_the_entry_limit_in_the_last_sector() -> Result<(), Faul
     }
     assert_eq!(Volume::mount(&mut disk)?.root_entries(&mut disk)?, 17);
     assert_eq!(disk.reads, [0, 17, 18]);
+    Ok(())
+}
+
+#[test]
+fn a_directory_cycle_after_three_clusters_stops_within_seven_cluster_reads() -> Result<(), Fault> {
+    let mut disk = Card::volume(32, 0, 65534);
+    for sector in 513..527 {
+        for record in disk.sector(sector).as_chunks_mut::<32>().0 {
+            record[0] = 65;
+        }
+    }
+    for (index, next) in [3u32, 4, 5, 6, 7, 8, 5].into_iter().enumerate() {
+        let start = (index + 2) * 4;
+        disk.sector(1)[start..start + 4].copy_from_slice(&next.to_le_bytes());
+    }
+    let volume = Volume::mount(&mut disk)?;
+    disk.read_limit = Some(1 + 1 + 7 * 2);
+    assert_eq!(volume.root_entries(&mut disk), Err(Fault::Unformatted));
     Ok(())
 }
