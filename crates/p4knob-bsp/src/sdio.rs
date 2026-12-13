@@ -29,11 +29,16 @@ pub trait Bus {
 pub struct Link<B> {
     bus: B,
     sent: u32,
+    received: u32,
 }
 
 impl<B: Bus> Link<B> {
     pub fn open(bus: B) -> Result<Self, Fault> {
-        let mut link = Self { bus, sent: 0 };
+        let mut link = Self {
+            bus,
+            sent: 0,
+            received: 0,
+        };
         link.bus.idle()?;
         link.bus.control(2, Some(6))?;
         link.bus.control(4, Some(7))?;
@@ -153,9 +158,34 @@ pub struct Interrupts {
 
 impl<B: Bus> Link<B> {
     pub fn interrupts(&mut self) -> Result<Interrupts, Fault> {
-        Ok(Interrupts::default())
+        let first = self.register(0x50)?;
+        let second = self.register(0x54)?;
+        if first != 0 {
+            self.write(0xd4, first)?;
+        }
+        let mut credit = false;
+        if second & 1 != 0 {
+            self.write(0xd8, 1)?;
+            credit = self.register(0x70)? & 1 != 0;
+        }
+        Ok(Interrupts {
+            wifi: first & (1 << 23) != 0,
+            bluetooth: second & (1 << 25) != 0,
+            credit,
+        })
     }
-    pub fn receive(&mut self, _function: Function, _buffer: &mut [u8]) -> Result<usize, Fault> {
-        Ok(0)
+
+    pub fn receive(&mut self, function: Function, buffer: &mut [u8]) -> Result<usize, Fault> {
+        let length = match function {
+            Function::Wifi => self.register(0x60)?.wrapping_sub(self.received) & 0xfffff,
+            Function::Bluetooth => self.register(0x4c)?.swap_bytes() & 0xffffff,
+        };
+        if length != 0 {
+            self.packet(function, buffer, length as usize, false)?;
+            if function == Function::Wifi {
+                self.received = self.received.wrapping_add(length);
+            }
+        }
+        Ok(length as usize)
     }
 }
