@@ -399,3 +399,29 @@ fn the_harnesses_of_a_proof_file_are_the_functions_after_each_proof_attribute() 
     assert_eq!(harnesses(text), ["first_proof", "second_proof"]);
     assert_eq!(harnesses(""), Vec::<String>::new());
 }
+
+#[test]
+fn a_qualified_target_selects_its_package_and_local_name() {
+    let mut list = parsed();
+    list.core_harnesses = vec!["p4knob-bsp::last_release".to_owned()];
+    list.miri_tests = vec!["device-sockets::broker_wire".to_owned()];
+    for (suite, package, kind, target) in [
+        (
+            Suite::Proofs,
+            "p4knob-bsp",
+            "--harness",
+            "proofs::last_release",
+        ),
+        (Suite::Miri, "device-sockets", "--test", "broker_wire"),
+    ] {
+        let tasks = commands(suite, &list);
+        assert_eq!(tasks.len(), 1);
+        let arguments = words(&tasks[0]);
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--package", package])
+        );
+        assert!(arguments.windows(2).any(|pair| pair == [kind, target]));
+    }
+}
