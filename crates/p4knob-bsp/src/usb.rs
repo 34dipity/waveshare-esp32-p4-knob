@@ -23,6 +23,10 @@ pub enum Event {
 #[derive(Default)]
 pub struct Usb {
     counts: Counts,
+    open: bool,
+    departures: u32,
+    rx: SerialQueue,
+    tx: SerialQueue,
     next: u32,
     midi: Deque<Vec<[u8; 4], { Packets::MOST }>, 16>,
     dropped: u32,
@@ -46,6 +50,7 @@ impl Usb {
                 self.suspended = false;
             }
         }
+        self.line(false);
         self.abandon();
         self.dropped = self.dropped.wrapping_add(self.midi.len() as u32);
         self.midi.clear();
@@ -172,26 +177,61 @@ impl Usb {
 
 pub const SERIAL_CHUNK: usize = 64;
 type Chunk = Vec<u8, SERIAL_CHUNK>;
+type SerialQueue = Deque<Chunk, 40>;
+
+fn enqueue(queue: &mut SerialQueue, bytes: &[u8]) -> bool {
+    let parts = bytes.chunks(SERIAL_CHUNK);
+    if parts.len() > queue.capacity() - queue.len() {
+        return false;
+    }
+    for part in parts {
+        let Ok(chunk) = Chunk::from_slice(part) else {
+            return false;
+        };
+        if queue.push_back(chunk).is_err() {
+            return false;
+        }
+    }
+    true
+}
 
 impl Usb {
-    pub fn line(&mut self, _open: bool) {}
+    pub fn line(&mut self, open: bool) {
+        if self.open && !open {
+            self.departures = self.departures.wrapping_add(1);
+            self.rx.clear();
+            self.tx.clear();
+        }
+        self.open = self.ready() && open;
+    }
+
     pub fn serial_open(&self) -> bool {
-        false
+        self.open
     }
+
     pub fn departures(&self) -> u32 {
-        0
+        self.departures
     }
-    pub fn receive(&mut self, _bytes: &[u8], _epoch: u32) -> bool {
-        false
+
+    pub fn receive(&mut self, bytes: &[u8], epoch: u32) -> bool {
+        self.open && self.departures == epoch && enqueue(&mut self.rx, bytes)
     }
+
     pub fn read(&mut self) -> Option<Chunk> {
-        None
+        self.rx.pop_front()
     }
-    pub fn write(&mut self, _bytes: &[u8], _epoch: u32) -> bool {
-        false
+
+    pub fn write(&mut self, bytes: &[u8], epoch: u32) -> bool {
+        self.open && self.departures == epoch && enqueue(&mut self.tx, bytes)
     }
+
     pub fn outgoing(&self) -> Option<&[u8]> {
-        None
+        self.tx.front().map(|chunk| chunk.as_slice())
     }
-    pub fn written(&mut self, _epoch: u32) {}
+
+    pub fn written(&mut self, epoch: u32) {
+        if self.departures == epoch {
+            self.tx.pop_front();
+        }
+    }
 }
