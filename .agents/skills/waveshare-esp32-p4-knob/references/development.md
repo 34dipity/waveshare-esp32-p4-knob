@@ -586,6 +586,8 @@ The stop callback checks the most recent deadline, so an earlier callback can't 
 The diagnostics read the cumulative repair count.
 Every output pin takes its first level from the board crate through the helper of `output.rs`, and each line starts inactive or in reset.
 The USB task runs `embassy-usb` with `embassy-usb-synopsys-otg`.
+It awaits a 1 ms timer between polls.
+A [thread sleep](https://github.com/espressif/esp-idf/blob/v5.5.6/components/newlib/src/time.c) shorter than the 10 ms kernel tick occupied the processor instead of yielding.
 The adapter configures the physical interface, controller registers, and interrupts.
 The runtime builds the composite device with human interface, serial and musical instrument interfaces at both bus speeds.
 The board crate tracks configuration, suspension, endpoint tokens, and serial sessions.
@@ -898,13 +900,19 @@ Each variant builds in its own directory under `firmware/target`.
 The `radio_host` component configures the framework for a separate radio.
 The component manifest name includes a digest of the inputs to force a rebuild after a change.
 The fast gate checks the transitive dependency graph for each product and identifies each build script and native link.
-The firmware gate checks the compiler inputs for the bootloader and the program.
+The firmware gate checks the [compiler commands](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html) for the bootloader and the program.
+Each command must name the source file in its entry.
+The gate sorts paths relative to `components` and `out`, with the root label and a line ending for each entry.
+It compares the SHA-256 digest of the list with the one for the target.
+Review the source changes before updating a digest in `xtask/src/native.rs`.
 It compares file symbols in each executable with the compiler inputs and the registered runtime and wireless files.
 `mise x -- just firmware-clippy` runs strict Clippy on the firmware for every variant.
 `mise x -- just flash <port>` writes the merged image of the `knob` program of `radio-a` to the device on a serial port, and a second argument names another variant.
 The firmware keeps `unsafe` inside `firmware/src/ffi`, where each module states why it needs a foreign call.
 The registry in `verification/unsafe.toml` names each module, its reason, its foreign functions, and its callbacks.
 The fast gate checks unsafe operations, foreign calls, callbacks, and interrupt registration.
+Use `sys::` paths for calls and function pointers so the gate can identify the binding.
+The gate rejects imports that hide a foreign function or rename the module.
 Each unsafe block and implementation requires one safety argument on the preceding line.
 The image gate verifies the location of the clock repair handler and rejects calls from the handler.
 
@@ -924,7 +932,8 @@ The command writes the serial transcript to `target/firmware/probe.log` and stop
 It then runs the `knob` program on the emulated chip and writes its transcript to `target/firmware/knob-probe.log`.
 The probe program starts the coprocessor on a thread of its own and prints whether the start succeeded, failed, or still waits after 40 seconds.
 A firmware radio start runs on a task of its own away from the device tasks.
-On the emulated chip, a start without an answer kept its core busy for about 26 seconds.
+A start without an answer takes about 26 seconds on the emulated chip.
+The [emulator checks](verification.md#emulator-probe) reject allocation failures and watchdog reports even when the other tasks progress.
 The program prints its start with both raw side key levels and the outcome of each start: the USB port, the timer guard, the store, and the stream.
 It also prints the size of the future of `run` and three status statements 1.5 seconds apart.
 A status statement counts the reads of the sampler, the waits of the tasks, the drives of the panel reset line, and the lost samples.
