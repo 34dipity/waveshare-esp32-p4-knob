@@ -1,3 +1,5 @@
+pub mod page;
+
 use device_core::input::contact::Point;
 use device_preview::image::SIDE;
 

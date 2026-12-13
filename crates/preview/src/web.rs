@@ -68,6 +68,11 @@ pub fn inputs(text: &str) -> Result<Vec<Input>, InputFault> {
         .collect()
 }
 
+pub struct Page {
+    pub script: String,
+    pub wasm: Vec<u8>,
+}
+
 pub struct Server {
     listener: TcpListener,
     address: SocketAddr,
