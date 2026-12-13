@@ -37,6 +37,7 @@ fn a_complete_transcript_yields_the_observation() {
         device_verdict(COMPLETE, FUTURE_BOUND),
         Ok(DeviceObservation {
             future_bytes: 2104,
+            shared_bytes: 1400,
             reads: 6950,
             waits: 4,
             main_stack_free: 30776,

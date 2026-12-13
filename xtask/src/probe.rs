@@ -325,6 +325,7 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeviceObservation {
     pub future_bytes: u32,
+    pub shared_bytes: u32,
     pub reads: u32,
     pub waits: u32,
     pub main_stack_free: u32,
@@ -343,7 +344,7 @@ pub enum DeviceFault {
     NeverStarted,
     NoStream,
     NoFuture,
-    Future { bytes: u32, bound: u32 },
+    Future { bytes: u64, bound: u32 },
     FewStatuses { seen: usize },
     ReadsStandStill { earlier: u32, later: u32 },
     WaitsStandStill { first: u32, last: u32 },
@@ -363,10 +364,10 @@ impl fmt::Display for DeviceFault {
             Self::NoStream => formatter.write_str(
                 "the stream never started both channels, so its driver refused the format or the wires",
             ),
-            Self::NoFuture => formatter.write_str("device program reported no future size"),
+            Self::NoFuture => formatter.write_str("device program needs the future and shared state sizes"),
             Self::Future { bytes, bound } => write!(
                 formatter,
-                "the future of the device tasks takes {bytes} bytes, and its bound is {bound}"
+                "the future and shared state take {bytes} bytes, and the bound is {bound}"
             ),
             Self::FewStatuses { seen } => write!(
                 formatter,
@@ -488,6 +489,25 @@ fn later_waits(transcript: &str) -> Option<u32> {
     after.find_map(|statement| field(statement.strip_prefix(LATER)?, "waits"))
 }
 
+fn task_sizes(transcript: &str, bound: u32) -> Result<(u32, u32), DeviceFault> {
+    let mut measured = None;
+    for fields in device_statements(transcript).filter_map(|line| line.strip_prefix("future ")) {
+        let size = |name| {
+            field::<u32>(fields, name)
+                .filter(|&bytes| bytes > 0)
+                .ok_or(DeviceFault::NoFuture)
+        };
+        let future = size("bytes")?;
+        let shared = size("shared")?;
+        let bytes = u64::from(future) + u64::from(shared);
+        if bytes > u64::from(bound) {
+            return Err(DeviceFault::Future { bytes, bound });
+        }
+        measured = Some((future, shared));
+    }
+    measured.ok_or(DeviceFault::NoFuture)
+}
+
 pub fn device_verdict(
     transcript: &str,
     future_bound: u32,
@@ -512,16 +532,7 @@ pub fn device_verdict(
     if !stream_started {
         return Err(DeviceFault::NoStream);
     }
-    let future_bytes = device_statements(transcript)
-        .filter_map(|statement| statement.strip_prefix("future "))
-        .find_map(|fields| field(fields, "bytes"))
-        .ok_or(DeviceFault::NoFuture)?;
-    if future_bytes > future_bound {
-        return Err(DeviceFault::Future {
-            bytes: future_bytes,
-            bound: future_bound,
-        });
-    }
+    let (future_bytes, shared_bytes) = task_sizes(transcript, future_bound)?;
     let seen: Vec<Status> = statuses(transcript).take(DEVICE_STATUSES).collect();
     let (Some(first), Some(last), true) =
         (seen.first(), seen.last(), seen.len() == DEVICE_STATUSES)
@@ -569,6 +580,7 @@ pub fn device_verdict(
         .ok_or(DeviceFault::NoImageState)?;
     Ok(DeviceObservation {
         future_bytes,
+        shared_bytes,
         reads: last.reads,
         waits: last.waits,
         main_stack_free: last.main_stack_free,
