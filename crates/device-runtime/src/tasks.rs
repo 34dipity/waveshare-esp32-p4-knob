@@ -154,9 +154,7 @@ async fn tick_task(system: &System, time: &impl Timebase) -> Infallible {
         next = Micros(next.0.saturating_add(u64::from(TICK_US)));
         time.wait_until(next).await;
         let now = time.now();
-        if now > next {
-            next = now;
-        }
+        next = next.max(now);
         let _ = system.events.try_send(Event::Tick(now));
     }
 }
