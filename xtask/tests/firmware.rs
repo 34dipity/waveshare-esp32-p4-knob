@@ -63,7 +63,7 @@ let bus = I2cDriver::new(
     &I2cConfig::new().baudrate(Hertz(bus::HERTZ)),
 )?;
 ";
-    assert_eq!(swapped_buses(fine), []);
+    assert_eq!(swapped_buses(fine), Vec::<usize>::new());
     let swapped = fine
         .replacen(
             "wire!(pins.gpio7, BUS_DATA)",
@@ -85,7 +85,7 @@ let bus = I2cDriver::new(
     assert_eq!(swapped_buses(&later), [3]);
     assert_eq!(
         swapped_buses("// I2cDriver::new(i2c, scl, sda, config) in a comment builds nothing.\n"),
-        []
+        Vec::<usize>::new()
     );
 }
 
@@ -101,7 +101,7 @@ let driver = I2sDriver::new_std_tx(
     wire!(pins.gpio10, AUDIO_WORD_SELECT),
 );
 ";
-    assert_eq!(swapped_streams(fine), []);
+    assert_eq!(swapped_streams(fine), Vec::<usize>::new());
     let swapped = fine
         .replacen(
             "wire!(pins.gpio12, AUDIO_BIT_CLOCK)",
@@ -155,7 +155,7 @@ let driver = I2sDriver::new_std_tx(
         swapped_streams(
             "// I2sDriver::new_std_tx(i2s, format, ws, dout, mclk, bclk) in a comment builds nothing.\nuse hal::i2s::{I2sDriver, I2sTx};\n"
         ),
-        []
+        Vec::<usize>::new()
     );
 }
 
@@ -172,11 +172,11 @@ let driver = I2sDriver::new_std_bidir(
     wire!(pins.gpio10, AUDIO_WORD_SELECT),
 );
 ";
-    assert_eq!(swapped_streams(fine), []);
+    assert_eq!(swapped_streams(fine), Vec::<usize>::new());
     let tight = fine.replacen("AUDIO_WORD_SELECT),\n);", "AUDIO_WORD_SELECT)\n);", 1);
     assert_eq!(
         swapped_streams(&tight),
-        [],
+        Vec::<usize>::new(),
         "a call without a trailing comma"
     );
     let crossed = fine
@@ -250,7 +250,7 @@ fn a_pin_field_inside_the_wire_macro_is_bound() {
         "let pins = peripherals.pins;\nlet count = gpio_count();\nlet name = \"gpio\";",
         "",
     ] {
-        assert_eq!(unbound_pins(source), [], "{source}");
+        assert_eq!(unbound_pins(source), Vec::<usize>::new(), "{source}");
     }
 }
 

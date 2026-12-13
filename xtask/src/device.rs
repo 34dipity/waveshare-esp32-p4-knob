@@ -249,6 +249,19 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
             variant.name()
         ))
     })?;
+    let components = workspace
+        .join(".embuild/espressif/esp-idf")
+        .join(variant.framework())
+        .join("components");
+    for relative in [
+        "build/compile_commands.json",
+        "build/bootloader/compile_commands.json",
+    ] {
+        let path = framework.join(relative);
+        let commands = fs::read_to_string(&path).map_err(|error| at(&path, error))?;
+        xtask::native::check_commands(&commands, &components, &framework)
+            .map_err(|error| at(&path, error))?;
+    }
     Ok(Built {
         target_directory,
         framework,

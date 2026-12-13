@@ -1,4 +1,168 @@
-use std::path::Path;
-pub fn check_commands(_: &str, _: &Path, _: &Path) -> Result<(), String> {
+use std::{
+    collections::BTreeSet,
+    path::{Component, Path},
+};
+
+const COMPONENTS: &[&str] = &[
+    "app_update",
+    "bootloader",
+    "bootloader_support",
+    "bt",
+    "cxx",
+    "driver",
+    "efuse",
+    "esp_adc",
+    "esp_app_format",
+    "esp_blockdev_util",
+    "esp_bootloader_format",
+    "esp_common",
+    "esp_driver_ana_cmpr",
+    "esp_driver_bitscrambler",
+    "esp_driver_cam",
+    "esp_driver_dma",
+    "esp_driver_gpio",
+    "esp_driver_gptimer",
+    "esp_driver_i2c",
+    "esp_driver_i2s",
+    "esp_driver_i3c",
+    "esp_driver_isp",
+    "esp_driver_jpeg",
+    "esp_driver_ledc",
+    "esp_driver_mcpwm",
+    "esp_driver_parlio",
+    "esp_driver_pcnt",
+    "esp_driver_ppa",
+    "esp_driver_rmt",
+    "esp_driver_sd_intf",
+    "esp_driver_sdm",
+    "esp_driver_sdmmc",
+    "esp_driver_sdspi",
+    "esp_driver_spi",
+    "esp_driver_touch_sens",
+    "esp_driver_tsens",
+    "esp_driver_twai",
+    "esp_driver_uart",
+    "esp_driver_usb_serial_jtag",
+    "esp_event",
+    "esp_hal_ana_cmpr",
+    "esp_hal_ana_conv",
+    "esp_hal_cam",
+    "esp_hal_clock",
+    "esp_hal_dma",
+    "esp_hal_emac",
+    "esp_hal_gpio",
+    "esp_hal_gpspi",
+    "esp_hal_i2c",
+    "esp_hal_i2s",
+    "esp_hal_i3c",
+    "esp_hal_jpeg",
+    "esp_hal_lcd",
+    "esp_hal_ledc",
+    "esp_hal_mcpwm",
+    "esp_hal_mspi",
+    "esp_hal_parlio",
+    "esp_hal_pcnt",
+    "esp_hal_pmu",
+    "esp_hal_ppa",
+    "esp_hal_regi2c",
+    "esp_hal_rmt",
+    "esp_hal_sd",
+    "esp_hal_security",
+    "esp_hal_systimer",
+    "esp_hal_timg",
+    "esp_hal_touch_sens",
+    "esp_hal_twai",
+    "esp_hal_uart",
+    "esp_hal_usb",
+    "esp_hal_wdt",
+    "esp_hid",
+    "esp_hw_support",
+    "esp_lcd",
+    "esp_libc",
+    "esp_mm",
+    "esp_netif",
+    "esp_partition",
+    "esp_pm",
+    "esp_psram",
+    "esp_ringbuf",
+    "esp_rom",
+    "esp_security",
+    "esp_stdio",
+    "esp_system",
+    "esp_timer",
+    "esp_vfs_console",
+    "esp_wifi",
+    "freertos",
+    "hal",
+    "heap",
+    "log",
+    "lwip",
+    "mbedtls",
+    "micro-ecc",
+    "newlib",
+    "nvs_flash",
+    "nvs_sec_provider",
+    "pthread",
+    "riscv",
+    "rt",
+    "sdmmc",
+    "soc",
+    "spi_flash",
+    "vfs",
+    "wpa_supplicant",
+];
+
+fn registered(file: &Path, root: &Path, out: &Path) -> bool {
+    if file.components().any(|part| part == Component::ParentDir) {
+        return false;
+    }
+    if let Ok(generated) = file.strip_prefix(out) {
+        return matches!(
+            generated.to_str(),
+            Some(
+                "main/main.c"
+                    | "build/project_elf_src_esp32p4.c"
+                    | "build/bootloader/project_elf_src_esp32p4.c"
+                    | "build/x509_crt_bundle.S"
+            )
+        );
+    }
+    let Ok(source) = file.strip_prefix(root) else {
+        return false;
+    };
+    let Some(component) = source.iter().next().and_then(|s| s.to_str()) else {
+        return false;
+    };
+    COMPONENTS.contains(&component) && !source.to_string_lossy().contains("sntp")
+}
+
+pub fn check_commands(commands: &str, components: &Path, out: &Path) -> Result<(), String> {
+    let entries: Vec<serde_json::Value> =
+        serde_json::from_str(commands).map_err(|error| error.to_string())?;
+    if entries.is_empty() {
+        return Err("missing compiler inputs".into());
+    }
+    let mut rejected = BTreeSet::new();
+    for entry in &entries {
+        let path = entry["file"].as_str().ok_or("compiler input has no file")?;
+        let file = Path::new(path);
+        if !registered(file, components, out) {
+            let relative = file.strip_prefix(components).unwrap_or(file);
+            rejected.insert(
+                relative
+                    .iter()
+                    .next()
+                    .and_then(|name| name.to_str())
+                    .filter(|name| !COMPONENTS.contains(name) && *name != "/")
+                    .unwrap_or(path),
+            );
+        }
+    }
+    if !rejected.is_empty() {
+        return Err(format!(
+            "unexpected compiler inputs: {}",
+            rejected.into_iter().take(32).collect::<Vec<_>>().join(", ")
+        ));
+    }
     Ok(())
 }
