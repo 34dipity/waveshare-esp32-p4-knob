@@ -109,3 +109,64 @@ fn the_reader_takes_whole_packets_and_waits_for_the_rest_of_a_cut_one() {
         })
     );
 }
+
+#[test]
+fn malformed_frames_never_become_messages_or_successful_connections() {
+    for invalid in [
+        &[0x20, 2, 1, 0][..],
+        &[0x21, 2, 0, 0],
+        &[0x20, 1, 0],
+        &[0x20, 2, 0, 6],
+        &[0x20, 3, 0, 0, 0],
+        &[0x30, 0],
+        &[0x30, 2, 0, 0],
+        &[0x30, 3, 0, 2, b'a'],
+        &[0x30, 3, 0, 1, 0xff],
+        &[0x30, 3, 0, 1, b'#'],
+        &[0x30, 3, 0, 1, b'+'],
+        &[0x30, 3, 0, 1, 0],
+        &[0x32, 3, 0, 1, b't'],
+        &[0x32, 4, 0, 1, b't', 0],
+        &[0x32, 5, 0, 1, b't', 0, 0],
+        &[0x36, 5, 0, 1, b't', 0, 1],
+        &[0x38, 3, 0, 1, b't'],
+        &[0x34, 5, 0, 1, b't', 0, 1],
+        &[0xd0, 0x80, 0],
+        &[0xd0, 0x80, 0x80, 0x80, 0x80],
+        &[0xd0, 1, 0],
+        &[0x40, 2, 0, 0],
+        &[0x40, 3, 0, 1, 1],
+        &[0x90, 3, 0, 1, 3],
+        &[0x90, 3, 0, 0, 0],
+        &[0x30, 0x81, 0x20],
+        &[0x30, 0xff, 0xff, 0xff, 0x7f],
+        &[0, 0],
+        &[0xe0, 0],
+    ] {
+        assert_eq!(
+            next(invalid),
+            Some((Packet::Other { kind: 0 }, invalid.len())),
+            "{invalid:x?}"
+        );
+    }
+}
+
+#[test]
+fn every_prefix_of_a_valid_multibyte_packet_waits_for_more_data() {
+    let data = [0xee; 250];
+    let message = publish("t", &data, Some(7), true);
+    for (i, _) in message.iter().enumerate() {
+        assert_eq!(next(&message[..i]), None);
+    }
+    assert_eq!(
+        next(&message),
+        Some((
+            Packet::Message {
+                topic: "t".into(),
+                payload: data.into(),
+                once: Some(7)
+            },
+            message.len()
+        ))
+    );
+}
