@@ -416,8 +416,8 @@ fn each_proof_requires_a_positive_unwind_bound_and_a_cover_in_its_body() {
 #[test]
 fn a_qualified_target_selects_its_package_and_local_name() {
     let mut list = parsed();
-    list.core_harnesses = vec!["p4knob-bsp::last_release".to_owned()];
-    list.miri_tests = vec!["device-sockets::broker_wire".to_owned()];
+    list.core_harnesses = Vec::from(["p4knob-bsp::last_release".to_owned()]);
+    list.miri_tests = Vec::from(["device-sockets::broker_wire".to_owned()]);
     for (suite, package, kind, target) in [
         (
             Suite::Proofs,
@@ -604,7 +604,7 @@ fn an_unreachable_cover_prevents_a_proof_receipt() {
 #[test]
 fn runtime_mutants_run_the_whole_suite_with_optimized_rendering() {
     let mut list = parsed();
-    list.mutation_files = vec!["crates/device-runtime/src/tasks.rs".to_owned()];
+    list.mutation_files = Vec::from(["crates/device-runtime/src/tasks.rs".to_owned()]);
     list.mutation_batches.insert("device-runtime".to_owned(), 1);
     for suite in [Suite::Mutations, Suite::Campaign] {
         for command in commands(suite, &list) {

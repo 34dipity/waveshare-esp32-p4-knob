@@ -1110,7 +1110,7 @@ fn embedded_bytes_and_test_modules_are_assurance_inputs() -> Checked {
     for (path, stale) in [
         (
             "verification/report.trace",
-            vec![Suite::Mutations, Suite::Miri],
+            Vec::from([Suite::Mutations, Suite::Miri]),
         ),
         ("crates/device-core/assets/icon.bin", Suite::ALL.to_vec()),
         (".cargo/config.toml", Suite::ALL.to_vec()),

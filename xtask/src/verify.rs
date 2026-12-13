@@ -218,7 +218,7 @@ fn git_text(arguments: &[&str]) -> Result<String, TaskError> {
 }
 
 fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
-    let mut command = vec!["ls-files", "--others", "--exclude-standard", "--"];
+    let mut command = Vec::from(["ls-files", "--others", "--exclude-standard", "--"]);
     command.extend(inventory.mutation_files.iter().map(String::as_str));
     let untracked = git_text(&command)?;
     if !untracked.trim().is_empty() {
@@ -230,7 +230,7 @@ fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
     let (whole, delta) = inventory.mutation_scope();
     let mut diff = String::new();
     if !delta.is_empty() {
-        let mut words = vec![
+        let mut words = Vec::from([
             "diff",
             "--no-color",
             "--no-renames",
@@ -238,7 +238,7 @@ fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
             "--no-textconv",
             &inventory.mutation_base,
             "--",
-        ];
+        ]);
         words.extend(delta);
         diff = git_text(&words)?;
     }
@@ -252,13 +252,13 @@ fn write_mutation_diff(inventory: &Inventory) -> Result<(), TaskError> {
 fn campaign_commit() -> Result<String, TaskError> {
     let files = receipts::covered(Path::new("."), Suite::Campaign, &inventory()?)
         .map_err(|error| TaskError(error.to_string()))?;
-    let mut words = vec![
+    let mut words = Vec::from([
         "status",
         "--porcelain",
         "--untracked-files=all",
         "--",
         INVENTORY,
-    ];
+    ]);
     words.extend(files.iter().map(String::as_str));
     let changed = git_text(&words)?;
     if !changed.trim().is_empty() {
