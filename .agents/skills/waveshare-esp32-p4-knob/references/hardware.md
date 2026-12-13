@@ -269,7 +269,7 @@ The motor needs about 30 ms to spin up, and the [saved limits](upstream/knob/exa
 The same service reports that a spinning motor disturbs the board enough to make both system timer counters jump back by seconds.
 The operating system tick then waits for a time that's seconds away, and the interrupt watchdog resets the chip after 800 ms.
 The publisher runs a 500 µs timer while the motor spins and for 200 ms afterward, and that timer restores any counter that moved backward.
-The firmware carries that guard as its component `knob_guard` and spins the motor only while the guard runs.
+The Rust guard in `firmware/src/ffi/guard.rs` must start before the firmware can spin the motor.
 Framework release 6 names the count of counters in its hardware layer, and release 5.5 names it in the chip capabilities.
 The firmware must apply an equivalent guard, and time-based decisions must tolerate a timestamp that moves backward.
 The end of a timer or a focus phase plays three pulses that each spin for 200 ms, brake for 30 ms, and rest for 170 ms.
