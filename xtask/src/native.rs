@@ -129,6 +129,25 @@ fn registered(file: &Path, root: &Path, out: &Path) -> bool {
     COMPONENTS.contains(&component) && !source.to_string_lossy().contains("sntp")
 }
 
+fn input_matches(command: &str, path: &str) -> bool {
+    let Some((options, input)) = command.split_once(" -c ") else {
+        return false;
+    };
+    let source = input
+        .strip_prefix('"')
+        .and_then(|s| s.strip_suffix('"'))
+        .unwrap_or(input);
+    source == path
+        && !options.split_ascii_whitespace().any(|arg| {
+            matches!(
+                Path::new(arg.trim_matches('"'))
+                    .extension()
+                    .and_then(|ext| ext.to_str()),
+                Some("c" | "C" | "s" | "S" | "cpp" | "cc" | "cxx")
+            )
+        })
+}
+
 pub fn check_commands(
     commands: &str,
     components: &Path,
@@ -143,6 +162,12 @@ pub fn check_commands(
     let mut rejected = BTreeSet::new();
     for entry in &entries {
         let path = entry["file"].as_str().ok_or("compiler input has no file")?;
+        if !entry["command"]
+            .as_str()
+            .is_some_and(|line| input_matches(line, path))
+        {
+            return Err(format!("compiler command does not match {path}"));
+        }
         let file = Path::new(path);
         let name = file
             .file_name()
