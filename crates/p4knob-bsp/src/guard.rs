@@ -10,6 +10,9 @@ pub struct Counter {
 
 impl Counter {
     pub fn new(cycles: u32, ticks: [u64; 2], per_us: u32) -> Option<Self> {
+        if per_us > u32::MAX / 16 + 1 {
+            return None;
+        }
         Some(Self {
             cycles,
             ticks,
