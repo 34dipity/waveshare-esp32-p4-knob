@@ -394,10 +394,23 @@ fn the_inventory_and_the_sources_name_the_same_harnesses_targets_files_and_tests
 }
 
 #[test]
-fn the_harnesses_of_a_proof_file_are_the_functions_after_each_proof_attribute() {
-    let text = "use crate::midi;\n\nfn helper() {}\n\n#[kani::proof]\nfn first_proof() {\n}\n\n#[kani::proof]\n#[kani::unwind(24)]\nfn second_proof() {}\n\n// #[kani::proof]\nfn not_a_proof() {}\n";
-    assert_eq!(harnesses(text), ["first_proof", "second_proof"]);
+fn each_proof_requires_a_positive_unwind_bound_and_a_cover_in_its_body() {
+    let harness = "#[kani::proof]\n#[kani::unwind(24)]\nfn first_proof() { kani::cover!(ok); }\n";
+    let other =
+        "#[kani::proof]\n#[kani::unwind(2)]\nfn second_proof() { if ok { kani::cover!(true); } }\n";
+    assert_eq!(
+        harnesses(&format!("{harness}{other}")),
+        ["first_proof", "second_proof"]
+    );
     assert_eq!(harnesses(""), Vec::<String>::new());
+    for bad in [
+        harness.replace("#[kani::unwind(24)]\n", ""),
+        harness.replace("(24)", "(0)"),
+        harness.replace("kani::cover!(ok);", ""),
+        harness.replace("kani::cover!(ok);", r#"let _ = "kani::cover!(ok);";"#),
+    ] {
+        assert!(harnesses(&format!("{bad}{other}")).is_empty(), "{bad}");
+    }
 }
 
 #[test]
