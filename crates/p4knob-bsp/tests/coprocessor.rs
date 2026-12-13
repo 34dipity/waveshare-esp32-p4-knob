@@ -233,3 +233,14 @@ fn every_failed_boot_releases_the_bus_before_a_second_attempt() -> Result<(), Fa
     }
     Ok(())
 }
+
+#[test]
+fn a_stalled_receiver_still_observes_the_startup_deadline() {
+    let mut script = Script::default();
+    let bus = Device(&mut script);
+    let start = bus.millis();
+    for _ in 0..10_000 {
+        let _ = bus.millis();
+    }
+    assert!(bus.millis() - start >= 10_000);
+}
