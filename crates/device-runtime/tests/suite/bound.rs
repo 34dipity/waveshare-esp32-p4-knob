@@ -2,6 +2,7 @@ use device_core::{
     mqtt::{Device, NodeName},
     registry::DESK,
 };
+use device_preview::bench;
 use device_preview::board::{Memory, Rig, Slots, canvas, fakes, slots};
 use device_runtime::{System, broker::ANNOUNCE_BYTES, run};
 use device_ui::canvas::PIXELS;
@@ -42,4 +43,16 @@ fn the_announcement_of_every_chip_fits_the_buffer_that_the_board_lends() {
         let mut out = [0; ANNOUNCE_BYTES];
         assert!(device.discovery_payload(&mut out).is_ok(), "{chip:02x?}");
     }
+}
+
+#[test]
+fn each_runtime_test_bounds_pending_frames() -> io::Result<()> {
+    use device_preview::board::FRAME_BYTES;
+
+    let limit = 128 * 1024 * 1024 / FRAME_BYTES;
+    bench!(_rig, plain, DESK);
+    assert!((1..=limit).contains(&plain.frame_limit));
+    bench!(_rig, prepared, DESK, |_| {});
+    assert!((1..=limit).contains(&prepared.frame_limit));
+    Ok(())
 }
