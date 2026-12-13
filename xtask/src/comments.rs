@@ -37,7 +37,9 @@ impl Markers {
 }
 
 pub fn language(name: &str) -> Option<Language> {
-    if name.starts_with("vendor/")
+    if name
+        .strip_prefix("vendor/")
+        .is_some_and(|path| path.contains('/') && !path.ends_with("/UPSTREAM.toml"))
         || name.starts_with(".agents/skills/waveshare-esp32-p4-knob/references/upstream/")
     {
         return None;
