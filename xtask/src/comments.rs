@@ -44,6 +44,9 @@ pub fn language(name: &str) -> Option<Language> {
     }
     let path = Path::new(name);
     let file = path.file_name()?.to_str()?;
+    if file.ends_with(".json") {
+        return Some(Language::Jsonc);
+    }
     if file == "Cargo.lock" {
         return Some(Language::Toml);
     }
@@ -63,6 +66,73 @@ pub fn language(name: &str) -> Option<Language> {
         return Some(Language::Shell);
     }
     detect_language(Some(path), &[]).map(|d| d.language)
+}
+
+fn notice(raw: &str) -> bool {
+    let mut found = false;
+    for line in raw.lines() {
+        let item = line
+            .trim()
+            .trim_start_matches("/*")
+            .trim_start_matches("//")
+            .trim_start_matches('#')
+            .trim_end_matches("*/")
+            .trim_start_matches('*')
+            .trim();
+        if item.is_empty() {
+            continue;
+        }
+        if let Some(id) = item.strip_prefix("SPDX-License-Identifier: ") {
+            let mut operand = true;
+            for field in id.split_ascii_whitespace() {
+                if operand {
+                    if !field
+                        .bytes()
+                        .all(|byte| byte.is_ascii_alphanumeric() || b".-+()".contains(&byte))
+                    {
+                        return false;
+                    }
+                } else if !matches!(field, "OR" | "AND" | "WITH") {
+                    return false;
+                }
+                operand = !operand;
+            }
+            if operand {
+                return false;
+            }
+        } else if let Some(value) = item
+            .strip_prefix("SPDX-FileCopyrightText: ")
+            .or_else(|| item.strip_prefix("Copyright "))
+        {
+            let Some((year, author)) = value.trim_start_matches("(c) ").split_once(' ') else {
+                return false;
+            };
+            if year.len() != 4
+                || !year.bytes().all(|b| b.is_ascii_digit())
+                || author.trim().is_empty()
+            {
+                return false;
+            }
+        } else {
+            return false;
+        }
+        found = true;
+    }
+    found
+}
+
+fn interpreter(name: &str, token: &str) -> bool {
+    let Some(path) = token
+        .strip_prefix("#!")
+        .and_then(|line| line.split_whitespace().next())
+    else {
+        return false;
+    };
+    path.starts_with('/')
+        && matches!(
+            Path::new(name).extension().and_then(|ext| ext.to_str()),
+            Some("sh" | "bash" | "zsh" | "py" | "rb" | "js" | "mjs" | "ts")
+        )
 }
 
 pub fn violation(name: &str, source: &str) -> Option<usize> {
@@ -109,10 +179,9 @@ pub fn violation(name: &str, source: &str) -> Option<usize> {
         {
             continue;
         }
-        if matches!(
-            comment.kind,
-            CommentKind::License | CommentKind::Shebang | CommentKind::Encoding
-        ) {
+        if (comment.kind == CommentKind::License && notice(token))
+            || (comment.kind == CommentKind::Shebang && interpreter(name, token))
+        {
             continue;
         }
         if adapter
