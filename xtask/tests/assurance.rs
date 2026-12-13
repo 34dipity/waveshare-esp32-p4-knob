@@ -490,3 +490,24 @@ fn the_inventory_includes_power_stays_on_until_the_last_close() {
             .any(|name| name == "power_stays_on_until_the_last_close")
     );
 }
+
+#[test]
+fn the_inventory_includes_activation_requires_a_verified_current_image() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "activation_requires_a_verified_current_image")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/device-core/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "activation_requires_a_verified_current_image")
+    );
+}
