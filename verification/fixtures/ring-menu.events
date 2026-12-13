@@ -1,7 +1,5 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The boot key opens the ring menu, and two steps highlight the media layer.
 press boot
 turn cw 2
 wait 100

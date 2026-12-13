@@ -1,14 +1,10 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list, one step highlights the settings row, and the boot key opens the settings list.
 press power
 turn cw 1
 press boot
-# One step highlights the vibration row, and a tap opens its values.
 turn cw 1
 wait 200
 tap 233 233
-# One step highlights the strong vibration, whose pulse ticks.
 turn cw 1
 wait 200
