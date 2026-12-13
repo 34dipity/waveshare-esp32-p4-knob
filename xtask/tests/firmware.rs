@@ -619,3 +619,36 @@ fn bluetooth_input_symbols_remain_available_without_the_usb_stack() {
     ];
     assert_eq!(forbidden_symbol(radio, &[]), None);
 }
+
+#[test]
+fn each_device_image_uses_the_read_only_card_and_rust_radio_driver() {
+    for symbol in [
+        "ff_diskio_register_sdmmc",
+        "esp_vfs_fat_sdmmc_mount",
+        "f_mount",
+        "f_mkfs",
+        "knob_card_check",
+        "esp_extconn_init",
+        "esp_extconn_trans_bt_init",
+        "esp_sip_write_mem",
+        "__wrap_esp_extconn_boot",
+        "__wrap_sd_pwr_ctrl_new_on_chip_ldo",
+    ] {
+        assert_eq!(
+            forbidden_symbol(["sdmmc_host_init", symbol], &[]),
+            Some(symbol)
+        );
+    }
+    assert_eq!(
+        forbidden_symbol(
+            [
+                "sdmmc_read_sectors",
+                "sdmmc_io_wait_int",
+                "esp_sip_txd_post",
+                "sd_pwr_ctrl_new_on_chip_ldo"
+            ],
+            &[]
+        ),
+        None
+    );
+}
