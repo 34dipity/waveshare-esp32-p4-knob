@@ -171,4 +171,63 @@ mod tests {
             assert_eq!(clock.0.get(), due);
         }
     }
+
+    use crate::ports::StoreFault;
+
+    struct Saved;
+    impl CredentialsStore for Saved {
+        fn load(&self, record: &mut [u8]) -> Result<usize, StoreFault> {
+            let ssid = wifi::Ssid::new(b"clock").map_err(|_| StoreFault)?;
+            wifi::encode(&Credentials::open(ssid), record).map_err(|_| StoreFault)
+        }
+        fn keep(&self, _: &[u8]) -> Result<(), StoreFault> {
+            Err(StoreFault)
+        }
+        fn forget(&self) -> Result<(), StoreFault> {
+            Err(StoreFault)
+        }
+    }
+
+    struct Radio<'a>(&'a Cell<Option<WifiChange>>);
+    impl WifiIo for Radio<'_> {
+        fn present(&self) -> bool {
+            true
+        }
+        fn join(&mut self, _: &[u8], _: Option<&[u8]>) {}
+        fn leave(&mut self) {}
+        fn changed(&mut self) -> impl Future<Output = WifiChange> {
+            core::future::poll_fn(|_| self.0.take().map_or(Poll::Pending, Poll::Ready))
+        }
+    }
+
+    struct Delayed<'a>(&'a Cell<usize>);
+    impl NetworkTime for Delayed<'_> {
+        async fn synchronize(&mut self) -> Result<u64, TimeFault> {
+            self.0.set(self.0.get() + 1);
+            pending().await
+        }
+    }
+
+    #[test]
+    fn losing_the_link_cancels_a_pending_time_request_until_the_next_join() {
+        let clock = Alarm(Cell::new(None));
+        let signal = Cell::new(Some(WifiChange::Joined));
+        let attempts = Cell::new(0);
+        let system = System::new();
+        let ports = NetworkPorts {
+            credentials: &Saved,
+            wifi: Radio(&signal),
+            time: Delayed(&attempts),
+        };
+        let mut network = pin!(network_task(&system, &clock, ports));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 1);
+        signal.set(Some(WifiChange::Lost));
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 1);
+        signal.set(Some(WifiChange::Joined));
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 2);
+    }
 }
