@@ -957,6 +957,12 @@ The client tests also hand a broker to the tasks, ask the tasks to forget it, an
 A scripted channel shows that a broker request takes its own refusal and drops a refusal of the credentials and the answer of the other request.
 A client that takes a kept answer for the credentials alone failed the case through the tasks.
 The socket test greets the tasks through a local socket and shows that a new program hears nothing of the earlier one.
+A program can close the socket after it sends an update request and before it reads the reply.
+The earlier test closed the socket after reading the reply.
+A write to a closed socket then stopped the simulator with a broken pipe.
+The socket now ends the session, discards the incomplete update, and accepts another program.
+A second test fills the socket while the reader pauses.
+The simulator resumes at the first unsent byte on a later pass, so the input loop can keep running.
 Three temporary changes failed those tests: a shifted letter usage, a socket that passes the earlier bytes, and a client that takes any answer.
 The `wifi` tests of `knobctl` read the passphrase from a first line that ends with a line feed, with a carriage return and a line feed, or with the input.
 They keep the spaces at both ends of the passphrase and leave the input unread for an open network and a forget.
