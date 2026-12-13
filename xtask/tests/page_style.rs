@@ -125,3 +125,26 @@ fn simulator_sources_have_no_script_files() -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn the_adapter_can_move_elements_and_use_the_sheet_colors() {
+    for source in [
+        r#"element.set_attribute("style", value)"#,
+        r#"element.set_attribute("stroke", "green")"#,
+        r#"element.set_attribute("fill", color)"#,
+        r#"element.set_attribute(attribute, value)"#,
+        r#"element.set_attribute("onload", code)"#,
+        r#"element.set_inner_html(text)"#,
+        r#"element.set_attribute("opacity", "0.7")"#,
+        r#"element.style().set_property("background", "blue")"#,
+    ] {
+        let code = format!("fn change() {{\n{source};\n}}");
+        assert!(!refused_script(&code).is_empty(), "{source}");
+    }
+    let code = r#"fn update() {
+        tick.set_attribute("stroke", "currentColor");
+        tick.set_attribute("y1", &y.to_string());
+        log.set_text_content(Some(line));
+    }"#;
+    assert!(refused_script(code).is_empty());
+}
