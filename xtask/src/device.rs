@@ -429,6 +429,8 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     }
     let program = fs::read(&executable).map_err(|error| at(&executable, error))?;
     let object = object::File::parse(program.as_slice()).map_err(|error| at(&executable, error))?;
+    xtask::firmware::check_radio_image(variant, &fs::read(&output).map_err(|e| at(&output, e))?)
+        .map_err(|e| at(&output, e))?;
     let symbols: Vec<&str> = object
         .symbols()
         .filter_map(|symbol| symbol.name().ok())
@@ -468,6 +470,8 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
     let update = update_image(variant, &release, &output)?;
     let linked = fs::read(&executable).map_err(|error| at(&executable, error))?;
     let object = object::File::parse(linked.as_slice()).map_err(|error| at(&executable, error))?;
+    xtask::firmware::check_radio_image(variant, &fs::read(&output).map_err(|e| at(&output, e))?)
+        .map_err(|e| at(&output, e))?;
     let symbols: Vec<&str> = object
         .symbols()
         .filter_map(|symbol| symbol.name().ok())

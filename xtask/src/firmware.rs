@@ -529,6 +529,19 @@ pub fn forbidden_symbol<'a>(
     })
 }
 
-pub fn check_radio_image(_variant: Variant, _program: &[u8]) -> Result<(), &'static str> {
+pub fn check_radio_image(variant: Variant, program: &[u8]) -> Result<(), &'static str> {
+    use crate::radio_image::Blob;
+    let image = Blob::firmware(variant.name()).ok_or("Unknown radio image")?;
+    for blob in [Blob::Board, Blob::Registry, Blob::Calibration] {
+        let bytes = blob.decode(blob.source())?;
+        let wanted = usize::from(blob == image || blob == Blob::Calibration);
+        let copies = program
+            .windows(bytes.len())
+            .filter(|window| *window == bytes)
+            .count();
+        if copies != wanted {
+            return Err("Linked radio firmware or calibration differs from the selected variant");
+        }
+    }
     Ok(())
 }
