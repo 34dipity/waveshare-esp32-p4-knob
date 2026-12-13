@@ -983,3 +983,18 @@ fn four_gauges_with_eight_byte_labels_fill_one_list() {
         None
     );
 }
+
+#[test]
+fn each_slot_bit_round_trips_in_the_welcome_message() {
+    for bits in 0u8..16 {
+        let filled = [1, 2, 4, 8].map(|bit| bits & bit != 0);
+        let message = Message::Welcome {
+            active: Slot::FIRST,
+            filled,
+            firmware: b"device",
+        };
+        let data = encoded(&message);
+        assert_eq!(data[3], bits);
+        assert_eq!(decode(&data), Ok(message));
+    }
+}
