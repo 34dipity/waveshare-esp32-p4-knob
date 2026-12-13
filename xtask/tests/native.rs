@@ -229,3 +229,38 @@ fn a_build_script_record_covers_one_version_and_link_name() {
     data["packages"][2]["source"] = Value::Null;
     assert!(check_driver(&data).is_err());
 }
+
+#[test]
+fn a_transitive_compiler_must_have_a_reviewed_caller() -> std::io::Result<()> {
+    let mut graph = metadata("x86_64-unknown-linux-gnu", false)?;
+    let roots = ["native-preview"];
+    let index = |name: &str| -> std::io::Result<usize> {
+        let package = graph["packages"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find(|package| package["name"] == name)
+            .ok_or_else(|| std::io::Error::other(name.to_owned()))?;
+        graph["resolve"]["nodes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .position(|node| node["id"] == package["id"])
+            .ok_or_else(|| std::io::Error::other(name.to_owned()))
+    };
+    let wayland = index("wayland-backend")?;
+    let client = index("wayland-client")?;
+    let cc = index("cc")?;
+    let sys = index("wayland-sys")?;
+    let features = graph["resolve"]["nodes"][wayland]["features"].clone();
+    graph["resolve"]["nodes"][wayland]["features"] = json!(["log", "client_system", "dlopen"]);
+    assert!(packages::check(&graph, &roots).is_err());
+    graph["resolve"]["nodes"][wayland]["features"] = features;
+    let dep = graph["resolve"]["nodes"][cc]["id"].clone();
+    graph["resolve"]["nodes"][client]["deps"] = json!([{"pkg":dep,"dep_kinds":[{"kind":"build"}]}]);
+    assert!(packages::check(&graph, &roots).is_err());
+    graph["resolve"]["nodes"][client]["deps"] = json!([]);
+    graph["resolve"]["nodes"][sys]["features"] = json!(["client"]);
+    assert!(packages::check(&graph, &roots).is_err());
+    Ok(())
+}
