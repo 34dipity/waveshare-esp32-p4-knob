@@ -279,3 +279,29 @@ fn invalid_hci_lengths_leave_the_credit_available() -> Result<(), Fault> {
     assert_eq!(Hci::receive(&mut buffer[..1034]), Err(Fault::Size));
     Ok(())
 }
+
+#[test]
+fn calibration_requires_a_power_of_two_between_four_and_2048_bytes() -> Result<(), Fault> {
+    for block in [0u16, 1, 2, 4, 8, 12, 256, 512, 1024, 1536, 2048, 4096] {
+        let mut session = Session::default();
+        session.receive(&mut packet(0, 0, 0, &[]))?;
+        let mut payload = START;
+        payload[..2].copy_from_slice(&block.to_le_bytes());
+        if matches!(block, 4 | 8 | 256 | 512 | 1024 | 2048) {
+            assert_eq!(
+                session.receive(&mut packet(0, 1, 1, &payload))?.0,
+                Event::Ready([10, 11, 12, 13, 14, 15])
+            );
+        } else {
+            assert_eq!(
+                session.receive(&mut packet(0, 1, 1, &payload)),
+                Err(Fault::Size)
+            );
+            assert_eq!(
+                session.receive(&mut packet(0, 1, 1, &START))?.0,
+                Event::Ready([10, 11, 12, 13, 14, 15])
+            );
+        }
+    }
+    Ok(())
+}
