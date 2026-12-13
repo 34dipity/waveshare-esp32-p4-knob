@@ -130,7 +130,7 @@ fn impossible_geometry_and_incomplete_reads_remain_distinct() {
 
 fn directory() -> Sector {
     let mut root = [0; 512];
-    for (record, (first, attributes)) in root.chunks_exact_mut(32).zip([
+    for (record, (first, attributes)) in root.as_chunks_mut::<32>().0.iter_mut().zip([
         (65, 0x20),
         (0xe5, 0x20),
         (66, 8),
@@ -161,7 +161,7 @@ fn follow_fragmented_roots_and_stop_on_corrupt_chains() -> Result<(), Fault> {
     let mut disk = Card::volume(32, 0, 65536);
     let root = 1 + ((65536 + 2) * 32u32).div_ceil(4096);
     for sector in [root, root + 1] {
-        for record in disk.sector(sector).chunks_exact_mut(32) {
+        for record in disk.sector(sector).as_chunks_mut::<32>().0 {
             record[0] = 65;
         }
     }
