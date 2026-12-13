@@ -42,12 +42,9 @@ use device_core::{
         SYNCHRONIZED_WAIT_US, Ssid, Station,
     },
 };
-use device_preview::{
-    bench,
-    board::{
-        Bench, BrokerHost, Burst, CodecTransfer, Incoming, Key, MqttStep, PanelStep, Part,
-        PowerManager, Rig, Turn, WifiStep, canvas, payload,
-    },
+use device_preview::board::{
+    Bench, BrokerHost, Burst, CodecTransfer, Incoming, Key, MqttStep, PanelStep, Part,
+    PowerManager, Rig, Turn, WifiStep, canvas, payload,
 };
 use device_runtime::ports::{Delivery, Drive, LinkLost};
 use device_ui::{

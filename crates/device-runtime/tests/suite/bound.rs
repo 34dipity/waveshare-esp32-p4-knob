@@ -2,7 +2,6 @@ use device_core::{
     mqtt::{Device, NodeName},
     registry::DESK,
 };
-use device_preview::bench;
 use device_preview::board::{Memory, Rig, Slots, canvas, fakes, slots};
 use device_runtime::{System, broker::ANNOUNCE_BYTES, run};
 use device_ui::canvas::PIXELS;

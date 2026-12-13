@@ -10,10 +10,7 @@ use device_core::{
     settings::RadioHost,
     update,
 };
-use device_preview::{
-    bench,
-    board::{Incoming, Key, Output, Turn},
-};
+use device_preview::board::{Incoming, Key, Output, Turn};
 use device_runtime::ports::LinkLost;
 use host_link::message::{DialLabel, ImageChunk, Level, Message, Offset};
 use std::io;
