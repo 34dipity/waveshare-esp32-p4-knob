@@ -1,5 +1,5 @@
 use crate::{TaskError, at, run};
-use object::{Object, ObjectSymbol};
+use object::{Object, ObjectSection, ObjectSymbol};
 use p4knob_bsp::stack::{MAIN_STACK_BYTES, TASKS_FUTURE_BYTES};
 use std::{
     env, fmt, fs,
@@ -437,6 +437,15 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
         .symbols()
         .filter_map(|symbol| symbol.name().ok())
         .collect();
+    if !xtask::firmware::motor_interrupt(object.symbols().filter_map(|symbol| {
+        let section = object.section_by_index(symbol.section_index()?).ok()?;
+        Some((symbol.name().ok()?, section.name().ok()?))
+    })) {
+        return Err(at(
+            &executable,
+            "clock repair interrupt is missing from internal instruction memory",
+        ));
+    }
     let mut missing = missing_symbols(&symbols, &TRANSPORT_SYMBOLS);
     missing.extend(missing_symbols(&symbols, &PROGRAM_SYMBOLS));
     if !missing.is_empty() {

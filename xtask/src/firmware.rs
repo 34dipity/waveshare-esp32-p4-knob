@@ -428,6 +428,7 @@ pub fn forbidden_symbol<'a>(
         "hidd_xfer_cb",
         "knob_usb_",
         "dcd_",
+        "knob_guard_",
         "knob_card_",
         "ff_diskio_",
         "esp_vfs_fat_",
@@ -462,6 +463,8 @@ pub fn check_radio_image(variant: Variant, program: &[u8]) -> Result<(), &'stati
     Ok(())
 }
 
-pub fn motor_interrupt<'a>(_symbols: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
-    true
+pub fn motor_interrupt<'a>(symbols: impl IntoIterator<Item = (&'a str, &'a str)>) -> bool {
+    symbols
+        .into_iter()
+        .any(|(name, section)| name == "p4knob_repair_clock" && section == ".iram0.text")
 }
