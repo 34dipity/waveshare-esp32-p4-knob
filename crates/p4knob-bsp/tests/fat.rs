@@ -350,3 +350,15 @@ fn read_partition_boot_sectors_within_the_card() -> Result<(), Fault> {
     }
     Ok(())
 }
+
+#[test]
+fn the_table_must_cover_the_two_reserved_entries_and_every_data_cluster() -> Result<(), Fault> {
+    let mut exact = Card::volume(16, 0, 4094);
+    assert_eq!(Volume::mount(&mut exact)?.free(&mut exact)?, 4094 * 1024);
+    for clusters in [4095, 4096] {
+        let mut short = Card::volume(16, 0, clusters);
+        short.sector(0)[22] = 16;
+        assert_eq!(Volume::mount(&mut short).err(), Some(Fault::Unformatted));
+    }
+    Ok(())
+}
