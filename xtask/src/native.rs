@@ -121,6 +121,9 @@ fn registered(file: &Path, root: &Path, out: &Path) -> bool {
     let Some(component) = source.iter().next().and_then(|s| s.to_str()) else {
         return false;
     };
+    if source == Path::new("usb/usb_phy.c") {
+        return true;
+    }
     COMPONENTS.contains(&component) && !source.to_string_lossy().contains("sntp")
 }
 
