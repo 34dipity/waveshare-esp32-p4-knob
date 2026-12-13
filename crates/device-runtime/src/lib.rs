@@ -19,6 +19,7 @@ pub mod slots;
 mod state;
 mod store;
 mod tasks;
+pub mod usb;
 
 pub use state::System;
 pub use tasks::run;
