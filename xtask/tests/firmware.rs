@@ -664,3 +664,24 @@ fn final_images_exclude_native_time_clients() {
         None
     );
 }
+
+#[test]
+fn raw_gpio_configuration_and_split_builders_cannot_skip_the_output_helper() {
+    for (source, expected) in [
+        ("esp!(unsafe { sys::gpio_config(&config) })?;", vec![1]),
+        (
+            "unsafe {\n sys::gpio_set_direction\n(pin, mode)\n}",
+            vec![2],
+        ),
+        ("let configure = sys::gpio_config;", vec![1]),
+        ("unsafe { esp_idf_svc::sys::gpio_reset_pin(pin) };", vec![1]),
+        ("let pin = PinDriver :: output\n (enable)?;", vec![1]),
+        ("let pin = PinDriver::input_output_od(pin)?;", vec![1]),
+        ("let text = \"sys::gpio_config(&config)\";", vec![]),
+        ("let config = sys::gpio_config_t::default();", vec![]),
+        ("let enabled = output(enable, RADIO_ENABLE)?;", vec![]),
+        ("sys::gpio_set_level(pin, 0);", vec![]),
+    ] {
+        assert_eq!(unhelped_outputs(source), expected, "{source}");
+    }
+}
