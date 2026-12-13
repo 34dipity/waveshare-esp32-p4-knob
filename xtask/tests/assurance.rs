@@ -511,3 +511,24 @@ fn the_inventory_includes_activation_requires_a_verified_current_image() {
             .any(|name| name == "activation_requires_a_verified_current_image")
     );
 }
+
+#[test]
+fn the_inventory_includes_stale_input_cannot_cross_a_reconnect() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "p4knob-bsp::stale_input_cannot_cross_a_reconnect")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/p4knob-bsp/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "stale_input_cannot_cross_a_reconnect")
+    );
+}
