@@ -17,6 +17,7 @@ members = [
   "crates/p4knob-bsp",
   "crates/pcf85063",
   "crates/preview",
+  "crates/preview-page",
   "crates/vendor-trace",
   "xtask",
 ]
