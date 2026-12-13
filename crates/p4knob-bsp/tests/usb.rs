@@ -344,3 +344,41 @@ fn late_completions_cannot_acknowledge_a_report_on_another_connection() {
         }
     }
 }
+
+#[test]
+fn a_partial_pair_retries_note_off_before_the_next_note_on() {
+    let mut bus = connected();
+    assert!(bus.queue_midi(&KICK, 1));
+    assert!(bus.queue_midi(&KICK, 1));
+    bus.midi_written(1, 1);
+    for _ in 0..3 {
+        assert_eq!(bus.midi_packets(), &KICK[1..]);
+        bus.midi_written(1, 0);
+    }
+    bus.midi_written(1, 1);
+    assert_eq!(bus.midi_packets(), KICK);
+    assert_eq!(bus.midi_dropped(), 0);
+}
+
+#[test]
+fn no_space_for_the_first_packet_drops_the_set() {
+    let mut bus = connected();
+    assert!(bus.queue_midi(&KICK, 1));
+    bus.midi_written(1, 0);
+    assert!(bus.midi_packets().is_empty());
+    assert_eq!(bus.midi_dropped(), 1);
+}
+
+#[test]
+fn stale_sets_and_partial_notes_never_cross_a_connection() {
+    let mut bus = connected();
+    assert!(bus.queue_midi(&KICK, 1));
+    bus.midi_written(1, 1);
+    bus.event(Reset);
+    bus.event(Configured);
+    assert!(!bus.queue_midi(&KICK, 1));
+    assert!(bus.midi_packets().is_empty());
+    assert!(bus.queue_midi(&KICK, 2));
+    bus.midi_written(1, 2);
+    assert_eq!(bus.midi_packets(), KICK);
+}
