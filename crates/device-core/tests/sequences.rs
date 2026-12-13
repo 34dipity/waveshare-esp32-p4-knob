@@ -1,10 +1,3 @@
-//! Random event sequences through the state machine of the core.
-//!
-//! A seeded generator drives the app the way the adapters do, with the knob and the keys at their sampler periods and contacts at the period of the capacitive controller.
-//! A link answers each report once, and a host opens and closes dials.
-//! Each transition meets the report contract and the dial contract of the app.
-//! Once every input lifts, the link answers, and the time passes every limit, the host holds no key, control, or button, and no temporary layer shows.
-
 use device_core::{
     app::{Acceleration, App, Event, Tuning, View},
     binding::{
@@ -60,16 +53,11 @@ const KNOB_PERIOD: u64 = 500;
 const CONTACT_PERIOD: u64 = 10_000;
 const KEY_PERIOD: u64 = 1_000;
 const CENTER: Point = Point { x: 233, y: 233 };
-/// The seeds of the run, each under both profiles.
 const SEEDS: u64 = 64;
-/// The inputs of one sequence before the inputs lift.
 const INPUTS: usize = 400;
-/// The time that passes after the inputs lift, past every limit of the tuning and of the profiles.
 const SETTLE_US: u64 = 30_000_000;
-/// The answers that a drain of the link may take, past the strokes that the pump can hold.
 const LONGEST_DRAIN: usize = 4_096;
 
-/// A generator of the splitmix64 kind, so each seed gives one sequence.
 struct Random(u64);
 
 impl Random {
@@ -81,12 +69,10 @@ impl Random {
         mixed ^ (mixed >> 31)
     }
 
-    /// A number from zero up to the bound, the bound excluded.
     fn below(&mut self, bound: u64) -> u64 {
         if bound == 0 { 0 } else { self.next() % bound }
     }
 
-    /// A number between the two bounds, both included.
     fn between(&mut self, low: u64, high: u64) -> u64 {
         low + self.below(high.saturating_sub(low) + 1)
     }
@@ -95,7 +81,6 @@ impl Random {
         self.below(100) < percent
     }
 
-    /// A value of the type that holds the bound, from zero up to the bound, the bound excluded.
     fn small<T: TryFrom<u64> + Default>(&mut self, bound: u64) -> T {
         T::try_from(self.below(bound)).unwrap_or_default()
     }
@@ -149,7 +134,6 @@ fn soft(text: &str, action: Action) -> SoftKey {
     SoftKey::new(name(text), Icon::Keyboard, action)
 }
 
-/// A profile that binds each action kind, with a temporary layer, holds, macros, and two pages of soft keys.
 fn rich() -> Profile {
     let channel = Channel::new(10).unwrap_or_else(|| unreachable!("channel 10 is a valid channel"));
     let fader = Action::Midi(MidiAction::Relative {
@@ -237,7 +221,6 @@ fn rich() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the rich profile is valid: {fault:?}"))
 }
 
-/// The place of an identifier in [`ReportId::ALL`].
 fn slot(id: ReportId) -> usize {
     match id {
         ReportId::Keyboard => 0,
@@ -246,7 +229,6 @@ fn slot(id: ReportId) -> usize {
     }
 }
 
-/// The app with the link and the host that the adapters stand for.
 struct Run<'a> {
     app: App,
     profile: &'a Profile,
@@ -254,13 +236,9 @@ struct Run<'a> {
     at: u64,
     linked: bool,
     in_flight: bool,
-    /// The releases that a new link owes before its first stroke, in order.
     owed: Vec<Report>,
-    /// The last report of each identifier that a host took.
     host: [Option<Report>; ReportId::ALL.len()],
-    /// A host shows a dial that it hasn't closed.
     dial: bool,
-    /// The reports that left, so a run that sends none shows an empty sequence.
     reports: usize,
 }
 
@@ -280,7 +258,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Takes one event and checks the effects of its transition.
     fn take(&mut self, event: Event) {
         let shown = self.dial
             && !matches!(
@@ -318,7 +295,6 @@ impl<'a> Run<'a> {
                 !self.in_flight,
                 "{event:?} sent {report:?} while another report waited for its answer"
             );
-            // A selection releases every identifier again, so a release may repeat before the releases of a new link end.
             if let Some(owed) = self.owed.first().copied() {
                 assert!(
                     report.is_released(),
@@ -350,7 +326,6 @@ impl<'a> Run<'a> {
         self.take(Event::LinkDown);
     }
 
-    /// The link answers the report that waits, which can let the next one leave.
     fn answer(&mut self) {
         if self.linked && self.in_flight {
             self.in_flight = false;
@@ -358,7 +333,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Moves the clock forward and lets the link answer at random between two samples.
     fn pass(&mut self, us: u64) {
         self.at += us;
         if self.random.chance(30) {
@@ -392,7 +366,6 @@ impl<'a> Run<'a> {
         }));
     }
 
-    /// One detent, with a hold and a gap that the generator varies around the limits of the decoder.
     fn detent(&mut self, clockwise: bool) {
         for _ in 0..self.random.between(2, 8) {
             self.knob(clockwise, !clockwise);
@@ -402,7 +375,6 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// A finger that rests at a point for the given contact samples and lifts.
     fn press(&mut self, point: Point, samples: u64) {
         for _ in 0..samples {
             self.contact(Some(point));
@@ -435,7 +407,6 @@ impl<'a> Run<'a> {
         self.contact(None);
     }
 
-    /// A finger that rests while the knob turns, which holds the modifiers of a hold.
     fn held_turn(&mut self) {
         let clockwise = self.random.chance(50);
         for _ in 0..self.random.between(1, 4) {
@@ -500,7 +471,6 @@ impl<'a> Run<'a> {
         self.take(event);
     }
 
-    /// One random input, which expands to the samples that an adapter would give.
     fn input(&mut self) {
         match self.random.below(20) {
             0..=4 => {
@@ -549,14 +519,12 @@ impl<'a> Run<'a> {
             17 => self.host_event(),
             18 => self.answer(),
             _ => {
-                // An instant of a disturbed clock that steps back by up to 3 ms.
                 self.at = self.at.saturating_sub(self.random.between(1, 3_000));
                 self.take(Event::Tick(Micros(self.at)));
             }
         }
     }
 
-    /// Lifts every input, keeps the link up and answering, and lets the time pass every limit.
     fn settle(&mut self) {
         if !self.linked {
             self.link_up();
@@ -593,7 +561,6 @@ impl<'a> Run<'a> {
     }
 }
 
-/// Runs one seed under one profile and returns the count of reports.
 fn sequence(profile: &Profile, seed: u64) -> usize {
     let mut run = Run::new(profile, seed);
     for _ in 0..INPUTS {
@@ -608,7 +575,6 @@ fn sequence(profile: &Profile, seed: u64) -> usize {
             );
         }
     }
-    // A temporary layer gives way to the home layer after a quiet period, which the settled time passes.
     if let View::Layer(layer) = run.app.view() {
         assert!(
             profile

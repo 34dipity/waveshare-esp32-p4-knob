@@ -11,7 +11,6 @@ const fn name(text: &str) -> Name {
     }
 }
 
-/// One stroke of a key under the given modifiers.
 const fn chord(modifiers: Modifiers, key: KeyCode) -> Action {
     match KeyboardReport::chord(modifiers, &[key]) {
         Some(report) => Action::Keys(report),
@@ -19,9 +18,6 @@ const fn chord(modifiers: Modifiers, key: KeyCode) -> Action {
     }
 }
 
-/// A step through the app switcher under Command, which stays down while a contact holds the knob.
-///
-/// The first step of a hold strokes Tab, and each further step strokes `moves`.
 const fn switcher(moves: KeyCode) -> Action {
     match Hold::new(Modifiers::LEFT_GUI, KeyCode::TAB, moves) {
         Some(hold) => Action::Hold(hold),
@@ -43,9 +39,6 @@ const fn pan(columns: i32) -> Action {
     })
 }
 
-/// Binds the layer changes that every layer of a built-in profile shares.
-///
-/// The ring menu reaches every layer without a path, so a layer change never depends on a path alone.
 const fn switching(layer: Layer) -> Layer {
     layer
         .bind(Trigger::SwipeLeft, Action::Layer(LayerChange::Next))
@@ -193,9 +186,6 @@ const SWITCH: Layer = switching(
         .bind(Trigger::HeldCounterclockwise, switcher(KeyCode::LEFT_ARROW)),
 );
 
-/// The profile that the device runs before a host or a card supplies one.
-///
-/// The compiler checks its names and references, because an invalid entry fails the constant evaluation.
 const fn soft(text: &str, icon: Icon, action: Action) -> SoftKey {
     SoftKey::new(name(text), icon, action)
 }
@@ -207,12 +197,10 @@ const fn page(text: &str, keys: &[SoftKey]) -> Page {
     }
 }
 
-/// One stroke of a function key that stays free for a shortcut of the host.
 const fn function(text: &str, key: KeyCode) -> SoftKey {
     soft(text, Icon::Keyboard, chord(Modifiers::NONE, key))
 }
 
-/// The chords for undo, redo, cut, copy, and paste.
 const EDIT: Page = page(
     "Edit",
     &[
@@ -240,7 +228,6 @@ const EDIT: Page = page(
     ],
 );
 
-/// The function keys that no layer of the profile sends.
 const FUNCTION: Page = page(
     "Function",
     &[
@@ -252,7 +239,6 @@ const FUNCTION: Page = page(
     ],
 );
 
-/// The chords that move between spaces and to the previous app.
 const SPACES: Page = page(
     "Spaces",
     &[

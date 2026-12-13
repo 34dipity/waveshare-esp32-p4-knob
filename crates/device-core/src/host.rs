@@ -1,11 +1,5 @@
-//! The dial and the gauges that a program on a host puts on the device.
-
 use crate::binding::Name;
 
-/// A dial that a host shows in place of the view of the layer: a label, two bounds, and a value between them.
-///
-/// The label follows the rule of a profile name, one to twelve printable ASCII characters.
-/// The bounds take any two numbers of 16 bits with the lowest below the highest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Dial {
     label: Name,
@@ -14,23 +8,14 @@ pub struct Dial {
     value: i16,
 }
 
-/// Why the core refuses a dial.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialFault {
-    /// The label is empty, longer than a profile name, or holds a character outside printable ASCII.
     Label,
-    /// The lowest bound reaches the highest one or passes it.
     Bounds,
-    /// The value lies outside the bounds.
     Value,
 }
 
 impl Dial {
-    /// Takes a label, two bounds, and a value.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first fault of the label, the bounds, and the value in that order.
     pub fn new(label: &[u8], lowest: i16, highest: i16, value: i16) -> Result<Self, DialFault> {
         let text = core::str::from_utf8(label).map_err(|_| DialFault::Label)?;
         let label = Name::new(text).ok_or(DialFault::Label)?;
@@ -68,9 +53,6 @@ impl Dial {
         self.value
     }
 
-    /// The dial after one detent and whether its value moved.
-    ///
-    /// A clockwise detent adds one and a counterclockwise detent takes one, and a detent at a bound keeps the value.
     #[must_use]
     pub const fn turned(self, clockwise: bool) -> (Self, bool) {
         let value = if clockwise {
@@ -87,20 +69,16 @@ impl Dial {
         (Self { value, ..self }, value != self.value)
     }
 
-    /// The dial with a value that a host sets, which takes the nearer bound when it lies outside the bounds.
     #[must_use]
     pub fn with_value(self, value: i16) -> Self {
-        // The bounds of a dial hold the lowest below the highest, so the clamp never meets crossed bounds.
         let value = value.clamp(self.lowest, self.highest);
         Self { value, ..self }
     }
 
-    /// The share of the range up to the value as a whole percentage, rounded down.
     #[must_use]
     pub fn share(self) -> u8 {
         let range = i32::from(self.highest) - i32::from(self.lowest);
         let part = i32::from(self.value) - i32::from(self.lowest);
-        // The constructor keeps the range positive and the part within it, so the share stays within 100.
         (part * 100)
             .checked_div(range)
             .and_then(|share| u8::try_from(share.clamp(0, 100)).ok())
@@ -108,16 +86,12 @@ impl Dial {
     }
 }
 
-/// What the device sends the host about the dial after a detent or a press.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum DialEvent {
-    /// A detent turned the dial, which now holds this value.
     Turned { clockwise: bool, value: i16 },
-    /// A tap or the `BOOT` key pressed the dial at this value.
     Tapped { value: i16 },
 }
 
-/// The label of a gauge: one to eight printable ASCII characters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GaugeLabel {
     bytes: [u8; Self::CAPACITY],
@@ -127,7 +101,6 @@ pub struct GaugeLabel {
 impl GaugeLabel {
     pub const CAPACITY: usize = 8;
 
-    /// Accepts between one and eight characters from the space to the tilde.
     #[must_use]
     pub fn new(label: &[u8]) -> Option<Self> {
         if label.is_empty()
@@ -154,7 +127,6 @@ impl GaugeLabel {
     }
 }
 
-/// One gauge of a host: a label and a percentage from 0 to 100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gauge {
     label: GaugeLabel,
@@ -162,7 +134,6 @@ pub struct Gauge {
 }
 
 impl Gauge {
-    /// The largest percentage of a gauge.
     pub const FULL: u8 = 100;
 
     #[must_use]
@@ -185,7 +156,6 @@ impl Gauge {
     }
 }
 
-/// The gauges that one host gave, from one to four in their order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gauges {
     list: [Gauge; Self::MOST],
@@ -193,10 +163,8 @@ pub struct Gauges {
 }
 
 impl Gauges {
-    /// The most gauges that a host gives at once.
     pub const MOST: usize = 4;
 
-    /// Takes one to four gauges, and the places after the last one repeat the first.
     #[must_use]
     pub fn new(gauges: &[Gauge]) -> Option<Self> {
         if gauges.len() > Self::MOST {
@@ -220,26 +188,20 @@ impl Gauges {
     }
 }
 
-/// The gauges that the gauges sheet shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostGauges {
-    /// No host gave gauges since the start.
     Unset,
-    /// The gauges that the host on the serial channel gave last.
     Live(Gauges),
-    /// The last gauges of a host that left the serial channel.
     Left(Gauges),
 }
 
 impl HostGauges {
-    /// The gauges after a host gave new ones, which replace any earlier ones.
     #[must_use]
     pub const fn given(self, gauges: Gauges) -> Self {
         let _replaced = self;
         Self::Live(gauges)
     }
 
-    /// The gauges after the host left the serial channel, which keep their values and carry the mark of the departure.
     #[must_use]
     pub const fn left(self) -> Self {
         match self {

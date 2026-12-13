@@ -58,9 +58,6 @@ const TUNING: Tuning = Tuning {
         fastest_us: 40_000,
     },
 };
-/// The settings that these cases start from, which tick the motor at medium strength, dim after 30 s, and turn off after 120 s.
-///
-/// The cases name their own settings, so a change of the defaults of a new device changes none of their meanings.
 const BASE: Settings = match Settings::new(
     Settings::DEFAULT.brightness(),
     30,
@@ -170,7 +167,6 @@ const BURST: u8 = 1;
 const STEADY: u8 = 2;
 const CHAIN: u8 = 3;
 
-/// Three scrolling layers: one that accelerates, one that accelerates from eight strokes, and one that keeps its pace.
 fn rapid() -> Profile {
     let scrolling = |text: &str, feel: KnobFeel| {
         Layer::new(name(text))
@@ -211,7 +207,6 @@ fn home_layer() -> Layer {
         .bind(Trigger::Tap, Action::Keys(undo()))
 }
 
-/// A home layer and a temporary layer that waits for a second tap and leaves by a knob step.
 fn waiting() -> Profile {
     let away = Layer::new(name("Away"))
         .temporary()
@@ -230,13 +225,11 @@ fn waiting() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the waiting profile is valid: {fault:?}"))
 }
 
-/// The waiting profile without its temporary layer.
 fn alone() -> Profile {
     Profile::new(name("Alone"), &[home_layer()], &[], HOME)
         .unwrap_or_else(|fault| unreachable!("the profile of one layer is valid: {fault:?}"))
 }
 
-/// Three layers whose first one waits for a second tap and moves on by a tap and by a knob step.
 fn chained() -> Profile {
     let first = Layer::new(name("First"))
         .bind(Trigger::Clockwise, Action::Layer(LayerChange::Next))
@@ -250,83 +243,49 @@ fn chained() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the chained profile is valid: {fault:?}"))
 }
 
-/// One effect of a transition in the bench's log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Logged {
     Haptic,
     Layer(u8),
-    /// The menu became the view or moved its highlight to this layer.
     Menu(u8),
-    /// The system list became the view or moved its highlight to this row.
     System(SystemRow),
-    /// The settings list became the view or moved its highlight to this row.
     Settings(SettingsRow),
-    /// The device list became the view or moved its highlight to this row.
     Device(DeviceRow),
-    /// The diagnostics list became the view or moved its highlight to this sheet.
     Diagnostics(Sheet),
-    /// A sheet of answers became the view.
     Sheet(Sheet),
-    /// The wireless list became the view or moved its highlight to this row.
     Wireless(WirelessRow),
-    /// The Bluetooth list became the view or moved its highlight to this row.
     Bluetooth(BluetoothRow),
-    /// The radio has to pair a new host in the place of the chosen one.
     Pair,
-    /// The display list became the view or moved its highlight to this setting.
     Display(Setting),
-    /// The values of a setting became the view or moved their highlight to this value.
     Values(Setting, u8),
-    /// A page of soft keys became the view or moved its highlight to this cell.
     Keys(u8, u8),
     Send(Report),
-    /// A binding asked the host to run the command of this number.
     Host(u16),
-    /// A binding published this event to the dial entity of Home Assistant.
     Assistant(EventType),
-    /// The tool list became the view or moved its highlight to this row.
     Tools(ToolRow),
-    /// The timers list became the view or moved its highlight to this tool.
     Timers(Tool),
-    /// A tool became the view or changed what it shows.
     Tool(Readout),
-    /// The dial of a host became the view or changed its value.
     DialView(Dial),
-    /// The transition told the host of the dial about a detent or a press.
     DialEvent(DialEvent),
-    /// The `PWR` key closed the dial, and the host has to hear it.
     DialClosed,
-    /// A countdown, a phase, or the alarm ended, so the motor plays its signal.
     Signal,
-    /// The battery view became the view.
     Battery,
-    /// The panel took another light.
     Light(Light),
-    /// The frame took another offset.
     Shift(Shift),
-    /// The transition sent these MIDI messages.
     Midi(Midi),
-    /// The card slot had to answer.
     Card,
 }
 
-/// Drives the app the way the adapters do and keeps every effect in order.
 struct Bench {
     app: App,
     profile: Profile,
     at: u64,
     effects: Vec<Logged>,
-    /// The strength of each tick.
     ticks: Vec<Haptics>,
-    /// The sound that each transition cued.
     cues: Vec<Cue>,
-    /// The settings that each change put in effect.
     applied: Vec<Settings>,
-    /// The settings that each keep named for the store.
     kept: Vec<Settings>,
-    /// The wall times that each transition named for the real-time clock.
     clocks: Vec<WallTime>,
-    /// The changes of profile slot that each transition asked for.
     selections: Vec<ProfileChange>,
     in_flight: bool,
 }
@@ -363,12 +322,10 @@ impl Bench {
         bench
     }
 
-    /// Starts with a link whose first releases already left, so `sent` lists what follows.
     fn in_layer(layer: u8) -> Self {
         Self::linked(Self::offline(layer))
     }
 
-    /// The releases of the link and the return of the same layer in place of the clock leave no effect behind.
     fn linked(mut bench: Self) -> Self {
         let (layer, seen) = (bench.app.layer(), bench.effects.len());
         bench.dispatch(Event::LinkUp);
@@ -392,29 +349,24 @@ impl Bench {
         Self::in_layer(VOLUME)
     }
 
-    /// Starts in the volume layer on a board with both radio parts and a link whose first releases already left.
     fn on_a_radio_board() -> Self {
         Self::on_a_board_with(Radios::BOTH)
     }
 
-    /// Starts in the volume layer on a board with these radio parts and a link whose first releases already left.
     fn on_a_board_with(radios: Radios) -> Self {
         let mut bench = Self::new();
         bench.app = bench.app.with_radios(radios);
         bench
     }
 
-    /// Starts in the volume layer with the given settings and a link whose first releases already left.
     fn keeping(settings: Settings) -> Self {
         Self::linked(Self::offline_set(TUNING, profile(), VOLUME, settings))
     }
 
-    /// Starts in a layer of the rapid profile with a link whose first releases already left.
     fn rapid(layer: u8) -> Self {
         Self::linked(Self::offline_under(rapid(), layer))
     }
 
-    /// Leaves the knob open for a time, closes one switch for a detent, and counts the strokes that leave.
     fn strokes_after(&mut self, open_us: u64, clockwise: bool) -> usize {
         self.knob(false, false, open_us);
         let before = self.sent().len();
@@ -507,7 +459,6 @@ impl Bench {
         effects
     }
 
-    /// Acknowledges reports until none is in flight.
     fn settle(&mut self) {
         for _ in 0..1_000 {
             if !self.in_flight {
@@ -536,7 +487,6 @@ impl Bench {
         self.knob(false, false, 20_000);
     }
 
-    /// Keeps the side keys at the given levels for `micros`.
     fn keys(&mut self, (boot_closed, power_closed): (bool, bool), micros: u64) {
         let mut offset = 0;
         while offset < micros {
@@ -550,7 +500,6 @@ impl Bench {
         }
     }
 
-    /// Presses the given side keys long enough to count and lets them go.
     fn key(&mut self, levels: (bool, bool)) {
         self.keys(levels, 30_000);
         self.keys(NO_KEY, 30_000);
@@ -574,7 +523,6 @@ impl Bench {
         self.contact(None);
     }
 
-    /// Reports to the app that the controller stopped answering.
     fn lose_contact(&mut self) {
         self.dispatch(Event::ContactLost(Micros(self.at)));
         self.at += CONTACT_PERIOD;
@@ -597,7 +545,6 @@ impl Bench {
         self.lift();
     }
 
-    /// Moves a finger in a straight line across the panel and lifts it.
     fn path(&mut self, from: Point, to: Point) {
         for step in 0..=10_i32 {
             let along = |start: u16, end: u16| {
@@ -1025,7 +972,6 @@ fn a_lost_contact_passes_the_time_that_returns_a_temporary_layer() {
     assert_eq!(bench.layers(), [VOLUME]);
 }
 
-/// The middle of one of the three row places of a list, from the top.
 fn row(index: usize) -> Point {
     match LIST.get(index) {
         Some(Target::Box {
@@ -1041,12 +987,10 @@ fn row(index: usize) -> Point {
     }
 }
 
-/// The default settings with one offered value of one setting.
 fn with(setting: Setting, choice: u8) -> Settings {
     setting.with(BASE, choice)
 }
 
-/// The default settings with a brightness halfway between two offered values.
 fn dim() -> Settings {
     Percent::new(30)
         .and_then(|brightness| {
@@ -1062,31 +1006,26 @@ fn dim() -> Settings {
         .unwrap_or_else(|| unreachable!("the dim settings are valid"))
 }
 
-/// The settings list with a setting off the display list highlighted.
 const fn system(chosen: Setting) -> View {
     View::Settings {
         chosen: SettingsRow::Setting(chosen),
     }
 }
 
-/// The first row of the system list of a profile without pages.
 const SETTINGS_ROW: View = View::System {
     chosen: SystemRow::Settings,
 };
 
-/// The settings list with the display group highlighted.
 const DISPLAY_ROW: View = View::Settings {
     chosen: SettingsRow::Display,
 };
 
 impl Bench {
-    /// Opens the settings list from the layer view, with the display group highlighted.
     fn open_settings(&mut self) {
         self.key(POWER_KEY);
         self.key(BOOT_KEY);
     }
 
-    /// Opens the display list from the layer view, with the brightness highlighted.
     fn open_display(&mut self) {
         self.open_settings();
         self.key(BOOT_KEY);
@@ -1695,7 +1634,6 @@ fn a_kept_rotation_turns_the_taps_that_follow_it() {
 
 const EDIT: u8 = 0;
 const SPARE: u8 = 1;
-/// The sixth cell of a page, which holds the change of page.
 const MORE: u8 = 5;
 const KEY_ROW: View = View::System {
     chosen: SystemRow::Keys,
@@ -1709,7 +1647,6 @@ fn page_of(text: &str, keys: &[SoftKey]) -> Page {
     Page::new(name(text), keys).unwrap_or_else(|| unreachable!("test pages are valid"))
 }
 
-/// The page of three keys: one for undo, one for the `Mute` usage, and one that enters the scroll layer.
 fn edit() -> Page {
     page_of(
         "Edit",
@@ -1721,7 +1658,6 @@ fn edit() -> Page {
     )
 }
 
-/// The test profile with the edit page and a page of two keys.
 fn paged() -> Profile {
     let spare = page_of(
         "Spare",
@@ -1735,7 +1671,6 @@ fn paged() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the paged profile is valid: {fault:?}"))
 }
 
-/// The paged test profile whose spare page lost its second key.
 fn shortened() -> Profile {
     let spare = page_of(
         "Spare",
@@ -1746,14 +1681,12 @@ fn shortened() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the shortened profile is valid: {fault:?}"))
 }
 
-/// The test profile with the edit page alone.
 fn single() -> Profile {
     profile()
         .with_pages(&[edit()])
         .unwrap_or_else(|fault| unreachable!("the profile of one page is valid: {fault:?}"))
 }
 
-/// The middle of one cell of the key grid.
 fn cell(index: usize) -> Point {
     match layout::grid(GRID_CELLS).get(index).copied().flatten() {
         Some(Target::Box {
@@ -1774,7 +1707,6 @@ const fn keys(page: u8, chosen: u8) -> View {
 }
 
 impl Bench {
-    /// Gives the app another profile and returns what its next transitions ask of the adapters.
     fn swap(&mut self, profile: Profile) -> Vec<Logged> {
         self.profile = profile;
         let seen = self.effects.len();
@@ -1782,7 +1714,6 @@ impl Bench {
         self.effects.get(seen..).unwrap_or(&[]).to_vec()
     }
 
-    /// Starts on the key grid of a profile, at the first key of its first page.
     fn on_the_grid(profile: Profile) -> Self {
         let mut bench = Self::linked(Self::offline_under(profile, VOLUME));
         bench.key(POWER_KEY);
@@ -1793,7 +1724,6 @@ impl Bench {
     }
 }
 
-/// A device that holds the gauges of a host and kept credentials, so every row that waits for a holding shows.
 const HELD: Holdings = Holdings {
     gauges: true,
     credentials: true,
@@ -2330,7 +2260,6 @@ fn a_screen_that_the_profile_no_longer_holds_gives_way_to_one_that_it_holds() {
 const SWITCH: u8 = 0;
 const LONE: u8 = 1;
 
-/// A hold of Command that opens with Tab and moves with the given key.
 fn command_hold(moves: KeyCode) -> Action {
     Action::Hold(
         Hold::new(Modifiers::LEFT_GUI, KeyCode::TAB, moves)
@@ -2338,14 +2267,10 @@ fn command_hold(moves: KeyCode) -> Action {
     )
 }
 
-/// A layer that holds Command in both directions, and a layer that holds it clockwise alone.
-///
-/// Both layers turn the volume without a finger.
 fn holding() -> Profile {
     holding_with(Action::None)
 }
 
-/// The holding profile, whose first layer runs an action at a tap.
 fn holding_with(tap: Action) -> Profile {
     let switch = Layer::new(name("Switch"))
         .bind(Trigger::Tap, tap)
@@ -2372,28 +2297,23 @@ fn holding_with(tap: Action) -> Profile {
         .unwrap_or_else(|fault| unreachable!("the holding profile is valid: {fault:?}"))
 }
 
-/// The keyboard report with Command and these keys down.
 fn command(keys: &[KeyCode]) -> Report {
     Report::Keyboard(
         KeyboardReport::chord(Modifiers::LEFT_GUI, keys).unwrap_or(KeyboardReport::RELEASED),
     )
 }
 
-/// The reports of a hold of Command after its opening step.
 fn opened() -> [Report; 3] {
     [command(&[]), command(&[KeyCode::TAB]), command(&[])]
 }
 
-/// A point that lies farther from the center than a resting contact wanders.
 const AWAY_FROM_CENTER: Point = Point { x: 333, y: 233 };
 
 impl Bench {
-    /// Starts in a layer of the holding profile with a finger at rest and one clockwise step under it.
     fn in_a_hold(layer: u8) -> Self {
         Self::in_a_hold_under(holding(), layer)
     }
 
-    /// Starts in a layer of a holding profile with a finger at rest and one clockwise step under it.
     fn in_a_hold_under(profile: Profile, layer: u8) -> Self {
         let mut bench = Self::linked(Self::offline_under(profile, layer));
         bench.press(CENTER, 100_000);
@@ -2565,7 +2485,6 @@ fn a_hold_ends_with_its_screen_its_layer_its_contact_and_its_link() {
     bench.settle();
     assert_eq!(bench.sent()[3..], [KEYBOARD_RELEASE], "a lost contact");
 
-    // A tap that reaches Home Assistant keeps the layer view without a host, so the next step reaches the hold.
     let mut bench = Bench::in_a_hold_under(holding_with(Action::Assistant(EventType::Tap)), SWITCH);
     bench.dispatch(Event::LinkDown);
     assert_eq!(
@@ -2614,19 +2533,14 @@ fn a_step_whose_opening_stroke_finds_no_room_opens_again() {
     );
 }
 
-/// The modifiers that a host holds down after the reports of one link.
 #[derive(Default)]
 struct Host {
-    /// The modifiers that the last keyboard report without a key left down.
     down: Modifiers,
-    /// The press whose key has to go up with the next report.
     pressed: Option<Report>,
-    /// The reports that put modifiers down alone.
     holds: u32,
 }
 
 impl Host {
-    /// Takes one report and fails when it breaks the order of a stroke or of a hold.
     fn take(&mut self, report: Report) {
         if let Some(press) = self.pressed.take() {
             assert_eq!(report.id(), press.id(), "a press lost its release");
@@ -2815,7 +2729,6 @@ fn any_input_order_with_a_host_dial_leaves_no_modifier_down_under_the_dial_and_t
     assert!(host.holds > 20, "{}", host.holds);
 }
 
-/// The middle of the ring place of one layer of the test profile.
 fn place(layer: u8) -> Point {
     match layout::ring(3).get(usize::from(layer)).copied().flatten() {
         Some(Target::Disc { center, .. }) => center,
@@ -2823,7 +2736,6 @@ fn place(layer: u8) -> Point {
     }
 }
 
-/// A point on the ring halfway between its first two places.
 const BETWEEN_PLACES: Point = Point { x: 376, y: 151 };
 
 #[test]
@@ -3603,7 +3515,6 @@ fn any_input_order_keeps_one_report_in_flight_and_pairs_every_press() {
 }
 
 impl Bench {
-    /// Selects a profile the way the runtime does when a host picks its slot.
     fn select(&mut self, profile: Profile) -> Vec<Logged> {
         self.profile = profile;
         let seen = self.effects.len();
@@ -3739,7 +3650,6 @@ fn a_host_action_asks_the_host_once_without_a_report() {
     }
 }
 
-/// A layer whose tap selects the next profile slot and whose swipes select the previous one and the last one.
 fn switching() -> Profile {
     let layer = Layer::new(name("Switch"))
         .bind(Trigger::Tap, Action::Profile(ProfileChange::Next))
@@ -3761,7 +3671,6 @@ fn a_profile_action_asks_for_its_change_once_without_a_report() {
     }
 }
 
-/// A layer whose detents and tap each publish their event to the dial entity of Home Assistant.
 fn assisting() -> Profile {
     let layer = Layer::new(name("Lights"))
         .bind(Trigger::Clockwise, Action::Assistant(EventType::Clockwise))
@@ -3774,7 +3683,6 @@ fn assisting() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the assisting profile is valid: {fault:?}"))
 }
 
-/// The event types of the dial that the bench published, in order.
 fn published(bench: &Bench) -> Vec<EventType> {
     bench
         .effects
@@ -3837,7 +3745,6 @@ fn a_fast_turn_publishes_one_event_for_each_detent() {
 const SECOND_US: u64 = 1_000_000;
 
 impl Bench {
-    /// Opens a tool from the layer view through the system list and the tool list.
     fn open_tool(&mut self, tool: Tool) {
         self.key(POWER_KEY);
         let steps = SystemRows::of(&self.profile, self.app.radios(), ReportHost::Present)
@@ -3854,7 +3761,6 @@ impl Bench {
             "the steps reach the tools row"
         );
         self.key(BOOT_KEY);
-        // A tool that runs and pauses waits on the timers list behind the row of that list.
         let listed = if ToolRow::ALL.contains(&ToolRow::Tool(tool)) {
             ToolRow::Tool(tool)
         } else {
@@ -3882,7 +3788,6 @@ impl Bench {
         }
     }
 
-    /// The power key presses that lead from the view of a tool back to the layer view.
     fn leave_tool(&mut self, tool: Tool) {
         let lists = if ToolRow::ALL.contains(&ToolRow::Tool(tool)) {
             3
@@ -3923,14 +3828,12 @@ impl Bench {
             .count()
     }
 
-    /// Moves the time forward with one tick, as a long wait without input does.
     fn jump(&mut self, micros: u64) {
         self.at += micros;
         self.dispatch(Event::Tick(Micros(self.at)));
     }
 }
 
-/// The list whose row opens a tool, with that row highlighted.
 fn list_holding(tool: Tool) -> View {
     if ToolRow::ALL.contains(&ToolRow::Tool(tool)) {
         View::Tools {
@@ -4563,7 +4466,6 @@ impl Bench {
             .collect()
     }
 
-    /// Starts on the volume layer under settings with these quiet times in seconds.
     fn quiet(dim_after_s: u16, sleep_after_s: u16) -> Self {
         let settings = Percent::new(60).and_then(|brightness| {
             Settings::new(
@@ -4919,7 +4821,6 @@ fn the_battery_row_opens_the_battery_view_which_takes_no_key_no_step_and_no_tap(
 }
 
 impl Bench {
-    /// Passes a motion at the present instant.
     fn motion(&mut self) -> Vec<Logged> {
         let at = Micros(self.at);
         self.dispatch(Event::Motion(at))
@@ -5425,7 +5326,6 @@ fn the_audio_page_ends_the_device_list_and_takes_no_key_no_step_and_no_tap() {
     );
 }
 
-/// Opens the device list from the layer view and highlights the microphones row.
 fn open_the_microphones_row(bench: &mut Bench) -> View {
     bench.key(POWER_KEY);
     bench.detent(true);
@@ -5728,7 +5628,6 @@ fn the_microphones_page_listens_on_a_lit_panel_alone() {
     assert!(bench.app.listening(), "the wake shows the page again");
 }
 
-/// What the alarm view shows for a set time, an armed flag, and a wall time that a host gave or not.
 fn alarm_view(hour: u8, minute: u8, armed: bool, clock_set: bool) -> Option<Readout> {
     Some(Readout::Alarm {
         at: MinuteOfDay::at(hour, minute).unwrap_or_else(|| unreachable!("test minutes are valid")),
@@ -5738,7 +5637,6 @@ fn alarm_view(hour: u8, minute: u8, armed: bool, clock_set: bool) -> Option<Read
     })
 }
 
-/// The alarm that the last keep named for the store.
 fn kept_alarm(bench: &Bench) -> Option<(u8, u8, bool)> {
     bench.kept.last().map(|kept| {
         (
@@ -5832,7 +5730,6 @@ fn an_armed_alarm_fires_on_the_layer_view_and_shows_until_an_input_that_does_not
         BASE.with_alarm(alarm),
     ));
     bench.dispatch(Event::Time {
-        // 2026-11-16 06:59:58 universal time.
         seconds: 1_794_812_398,
         offset_minutes: 0,
         at: Micros(bench.at),
@@ -5883,7 +5780,6 @@ const FIFTH: Data = match Data::new(5) {
     None => unreachable!(),
 };
 
-/// One accelerating layer on channel 10 that turns a fader, plays a kick on a tap, and changes the program on a double tap.
 fn mixer() -> Profile {
     let fader = Action::Midi(MidiAction::Relative {
         controller: FADER,
@@ -5906,7 +5802,6 @@ fn mixer() -> Profile {
         .unwrap_or_else(|fault| unreachable!("the mixer profile is valid: {fault:?}"))
 }
 
-/// The control change of the fader with a value.
 fn fader(value: u8) -> Midi {
     Midi::One(Message::ControlChange {
         channel: MIXER_CHANNEL,
@@ -5929,7 +5824,6 @@ impl Bench {
             .collect()
     }
 
-    /// Leaves the knob open for a time, closes one switch for a detent, and gives the MIDI messages that leave.
     fn midi_after(&mut self, open_us: u64, clockwise: bool) -> Vec<Midi> {
         self.knob(false, false, open_us);
         let before = self.midi().len();
@@ -6028,7 +5922,6 @@ fn a_tick_of_the_speaker_needs_no_tick_of_the_motor() {
     assert_eq!(bench.cues, [Cue::Tick(Loudness::Soft)]);
 }
 
-/// Starts with `Alarm` armed for 07:00 and a clock that reads 06:59:58 at the present instant.
 fn before_the_alarm(sound: Sound) -> Bench {
     let alarm = Alarm {
         at: MinuteOfDay::at(7, 0).unwrap_or_else(|| unreachable!("07:00 is valid")),
@@ -6036,7 +5929,6 @@ fn before_the_alarm(sound: Sound) -> Bench {
     };
     let mut bench = Bench::keeping(BASE.with_alarm(alarm).with_sound(sound));
     bench.dispatch(Event::Time {
-        // 2026-11-16 06:59:58 universal time.
         seconds: 1_794_812_398,
         offset_minutes: 0,
         at: Micros(bench.at),
@@ -6061,7 +5953,6 @@ fn an_end_cues_the_signal_whatever_the_sound_setting() {
 #[test]
 fn an_end_and_a_tick_of_one_transition_cue_the_signal() {
     let mut bench = before_the_alarm(Sound::Loud);
-    // The switch closes 2 ms before 07:00:00, so the sample that completes the step is the first one of the minute.
     bench.knob(false, false, 2 * SECOND_US - 2_000);
     bench.knob(true, false, 2_000);
     assert_eq!((bench.signals(), bench.haptics()), (0, 0));
@@ -6075,7 +5966,6 @@ fn an_end_and_a_tick_of_one_transition_cue_the_signal() {
     assert_eq!(bench.cues, [Cue::Signal]);
 }
 
-/// A dial of a host from 0 to 100 at a value.
 fn lamp(value: i16) -> Dial {
     Dial::new(b"Lamp", 0, 100, value)
         .unwrap_or_else(|fault| unreachable!("the test dial is valid: {fault:?}"))
@@ -6094,7 +5984,6 @@ impl Bench {
         self.dispatch(Event::DialOpened(dial))
     }
 
-    /// What the transitions told the host of the dial, in order.
     fn told(&self) -> Vec<Logged> {
         self.effects
             .iter()

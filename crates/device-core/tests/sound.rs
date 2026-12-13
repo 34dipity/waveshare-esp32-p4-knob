@@ -3,10 +3,8 @@ use std::f64::consts::TAU;
 
 const RATE: u32 = 16_000;
 const PEAK: i16 = 5_000;
-/// The samples over which a tone rises and falls.
 const RAMP: u32 = 16;
 
-/// More fills than any row of the tests needs, so a voice that never ends fails instead of running on.
 const MOST_FILLS: usize = 10_000;
 
 fn samples(tones: &[Tone], rate: u32, peak: i16, ramp: u32, chunk: usize) -> Vec<i16> {
@@ -97,7 +95,6 @@ fn a_tone_follows_a_sine_of_its_pitch_between_its_ramps() {
 
 #[test]
 fn a_tone_rises_and_falls_in_even_steps_over_its_ramp() {
-    // A pitch of a quarter of the sample rate puts every second sample on a crest.
     let tone = samples(&[Tone { hz: 4_000, ms: 20 }], RATE, PEAK, RAMP, 160);
     let crests: Vec<i32> = tone
         .iter()
@@ -110,7 +107,6 @@ fn a_tone_rises_and_falls_in_even_steps_over_its_ramp() {
         assert_eq!(*crest, i32::from(PEAK) * position / 16, "crest {index}");
     }
     assert_eq!(crests.get(4), Some(&i32::from(PEAK)));
-    // The tone holds 320 samples, so the crests and the troughs near its end lie an even count before the last sample.
     let last = tone.len() - 1;
     for back in [2_usize, 4, 6, 10, 14] {
         let sample = i32::from(tone[last - back]).abs();
@@ -125,7 +121,6 @@ fn a_tone_rises_and_falls_in_even_steps_over_its_ramp() {
 
 #[test]
 fn a_short_tone_ramps_to_its_middle() {
-    // Eight samples leave no room for two ramps of sixteen, so the tone rises to its middle and falls again.
     let tone = samples(&[Tone { hz: 4_000, ms: 1 }], RATE, PEAK, RAMP, 160);
     assert_eq!(tone.len(), 16);
     assert_eq!(tone.first(), Some(&0));
@@ -157,7 +152,6 @@ fn tones_follow_each_other_and_each_starts_its_own_wave() {
     assert!(all[96..160].iter().all(|&sample| sample == 0));
     assert_eq!(all[160..], tone(2_000, 6)[..]);
 
-    // A tone of 440 Hz for 5 ms ends inside a wave, and the rest and the tone after it start from zero all the same.
     let uneven = [
         Tone { hz: 440, ms: 5 },
         Tone { hz: 0, ms: 4 },

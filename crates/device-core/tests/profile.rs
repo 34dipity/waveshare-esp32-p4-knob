@@ -65,13 +65,11 @@ fn paged(profile: Profile, pages: &[Page]) -> Profile {
         .unwrap_or_else(|fault| unreachable!("test pages fit their profile: {fault:?}"))
 }
 
-/// The offset of the page count in the record of a profile without pages.
 fn page_count(profile: &Profile) -> usize {
     assert_eq!(profile.page_count(), 0);
     encoded(profile).len() - CHECKSUM - 1
 }
 
-/// One layer named `L` whose clockwise step runs `action`.
 fn tiny(action: Action, macros: &[Macro]) -> Profile {
     built(
         &[Layer::new(name("L")).bind(Trigger::Clockwise, action)],
@@ -293,7 +291,6 @@ fn encoded(profile: &Profile) -> Vec<u8> {
     out[..length].to_vec()
 }
 
-/// Recomputes the length field and the checksum after a test changed the body.
 fn sealed(mut record: Vec<u8>) -> Vec<u8> {
     let end = record.len() - CHECKSUM;
     let body = u16::try_from(end - HEADER).unwrap_or(u16::MAX);
@@ -906,10 +903,8 @@ fn arbitrary_bytes_decode_to_a_fault() {
     }
 }
 
-/// The offset of the action that the layer of `held` binds to its clockwise step under a modifier contact.
 const HELD_ACTION: usize = ACTION + 2;
 
-/// One layer named `L` whose clockwise step under a modifier contact runs `action`.
 fn held(action: Action) -> Profile {
     built(
         &[Layer::new(name("L")).bind(Trigger::HeldClockwise, action)],

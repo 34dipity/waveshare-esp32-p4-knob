@@ -3,7 +3,6 @@ use device_core::{
     time::Micros,
 };
 
-/// The reads of the sampler in a second, one every 500 µs.
 const SAMPLER_RATE: u32 = 2_000;
 
 fn counted(at_us: u64, count: u32) -> Counted {

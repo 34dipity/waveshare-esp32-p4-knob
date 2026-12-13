@@ -1,6 +1,5 @@
 use crate::time::Micros;
 
-/// One contact whose level counts after it holds for a time.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Switch {
     accepted_closed: bool,
@@ -21,7 +20,6 @@ impl Switch {
         self.accepted_closed
     }
 
-    /// Takes one raw level and reports whether the switch became accepted as closed.
     pub(crate) const fn advance(
         self,
         raw_closed: bool,
@@ -47,7 +45,6 @@ impl Switch {
     }
 }
 
-/// The forward time between two samples and the share of it that a hold trusts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Elapsed {
     pub(crate) forward_us: u64,
@@ -55,7 +52,6 @@ pub(crate) struct Elapsed {
 }
 
 impl Elapsed {
-    /// Measures from the previous sample, so a backward timestamp adds no time and a leap adds one trusted gap.
     pub(crate) fn between(previous: Micros, at: Micros, longest_gap_us: u32) -> Self {
         let forward_us = at.forward_since(previous);
         Self {

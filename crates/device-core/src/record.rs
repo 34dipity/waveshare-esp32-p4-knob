@@ -1,47 +1,31 @@
 use crate::binding::ProfileFault;
 
-/// The bytes before a record's body: the magic, the format tag, and the body length.
 pub const HEADER_BYTES: usize = 7;
-/// The bytes after a record's body.
 pub const CHECKSUM_BYTES: usize = 4;
 const MAGIC_BYTES: usize = 4;
 const FORMAT_AT: usize = 4;
 const LENGTH_AT: usize = 5;
 const CRC_POLYNOMIAL: u32 = 0xEDB8_8320;
 
-/// Why bytes are no valid record, or why a record found no room.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordFault {
-    /// The bytes end before the record does.
     Truncated,
     Magic,
-    /// The format tag names a layout that this reader doesn't know.
     Format(u8),
-    /// Bytes follow the record.
     Trailing,
     Checksum,
-    /// A count or a length lies outside its bounds.
     Capacity,
-    /// A tag names no action, layer change, or report.
     Tag(u8),
-    /// A code names no icon.
     Icon(u8),
-    /// A reserved flag bit holds a one.
     Flags(u8),
-    /// A key, a control, a button set, a movement, a stroke count, or a port is out of range.
     Usage,
-    /// A name holds a byte that isn't printable ASCII.
     Text,
-    /// A macro step is a release report.
     Release,
-    /// The body holds more bytes than its fields.
     Leftover,
     Profile(ProfileFault),
-    /// The output has no room for the record.
     Room,
 }
 
-/// The 32-bit cyclic redundancy check of the Ethernet standard over the bytes.
 #[must_use]
 pub const fn crc32(bytes: &[u8]) -> u32 {
     let mut crc = u32::MAX;
@@ -54,7 +38,6 @@ pub const fn crc32(bytes: &[u8]) -> u32 {
     !crc
 }
 
-/// Shifts the checksum by one bit of the polynomial division.
 const fn shift(crc: u32) -> u32 {
     if crc & 1 == 1 {
         (crc >> 1) ^ CRC_POLYNOMIAL
@@ -63,7 +46,6 @@ const fn shift(crc: u32) -> u32 {
     }
 }
 
-/// Appends the fields of a record body and remembers whether the output ran out.
 pub(crate) struct Writer<'a> {
     out: &'a mut [u8],
     at: usize,
@@ -88,9 +70,6 @@ impl Writer<'_> {
     }
 }
 
-/// Writes one record around the body that `fill` writes, and returns the record's length.
-///
-/// The checksum covers the format tag, the length, and the body.
 pub(crate) fn write(
     out: &mut [u8],
     magic: [u8; MAGIC_BYTES],
@@ -123,7 +102,6 @@ pub(crate) fn write(
     Ok(end + CHECKSUM_BYTES)
 }
 
-/// Takes the fields of a record body in order.
 pub(crate) struct Reader<'a> {
     rest: &'a [u8],
 }
@@ -153,7 +131,6 @@ impl<'a> Reader<'a> {
     }
 }
 
-/// Checks a record's envelope and returns a reader of its body.
 pub(crate) fn open(
     bytes: &[u8],
     magic: [u8; MAGIC_BYTES],

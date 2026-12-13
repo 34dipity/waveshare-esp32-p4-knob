@@ -1,17 +1,9 @@
-//! The tools that work without a host: a countdown, a stopwatch, a focus cycle, and a wall clock.
-//!
-//! Each tool measures the time between the instants that it takes.
-//! A backward instant adds no time, because the tool keeps the later instant as its start.
-
 use crate::time::Micros;
 
 const SECOND_US: u64 = 1_000_000;
 const MINUTE_US: u64 = 60 * SECOND_US;
 const DAY_SECONDS: i64 = 24 * 60 * 60;
 
-/// The time from `since` to `at`, and the instant that the next measure starts from.
-///
-/// A backward instant passes no time and keeps `since`, so a fault of the clock adds nothing later.
 const fn passed(since: Micros, at: Micros) -> (u64, Micros) {
     match at.0.checked_sub(since.0) {
         Some(passed) => (passed, at),
@@ -19,12 +11,10 @@ const fn passed(since: Micros, at: Micros) -> (u64, Micros) {
     }
 }
 
-/// A countdown that runs down from a set time and alerts once at zero.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Countdown {
     set_us: u64,
     left_us: u64,
-    /// The instant of the last update while the countdown runs.
     since: Option<Micros>,
 }
 
@@ -53,7 +43,6 @@ impl Countdown {
         self.since.is_some()
     }
 
-    /// Starts or resumes the countdown, and a finished one starts again from its set time.
     pub const fn start(&mut self, at: Micros) {
         if self.left_us == 0 {
             self.left_us = self.set_us;
@@ -63,20 +52,17 @@ impl Countdown {
         }
     }
 
-    /// Pauses the countdown with the time that passed up to the instant.
     pub const fn pause(&mut self, at: Micros) {
         self.advance(at);
         self.since = None;
     }
 
-    /// Sets another time, which stops the countdown.
     pub const fn set(&mut self, set_us: u64) {
         self.set_us = set_us;
         self.left_us = set_us;
         self.since = None;
     }
 
-    /// Moves the countdown to an instant and reports whether it reached zero at this update.
     pub const fn advance(&mut self, at: Micros) -> bool {
         let Some(since) = self.since else {
             return false;
@@ -92,7 +78,6 @@ impl Countdown {
     }
 }
 
-/// A stopwatch that counts up while it runs.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Stopwatch {
     elapsed_us: u64,
@@ -133,7 +118,6 @@ impl Stopwatch {
         *self = Self::new();
     }
 
-    /// Moves the stopwatch to an instant.
     pub const fn advance(&mut self, at: Micros) {
         if let Some(since) = self.since {
             let (elapsed, next) = passed(since, at);
@@ -143,7 +127,6 @@ impl Stopwatch {
     }
 }
 
-/// A phase of the focus cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Phase {
     Work,
@@ -152,7 +135,6 @@ pub enum Phase {
 }
 
 impl Phase {
-    /// The length of the phase.
     #[must_use]
     pub const fn length_us(self) -> u64 {
         match self {
@@ -163,19 +145,14 @@ impl Phase {
     }
 }
 
-/// A focus cycle of work and rest, which waits for a start at the beginning of each phase.
-///
-/// Every fourth work ends in a long rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Focus {
     phase: Phase,
-    /// The works that ended since the cycle began.
     works: u8,
     countdown: Countdown,
 }
 
 impl Focus {
-    /// The works between two long rests.
     pub const LONG_REST_EVERY: u8 = 4;
 
     #[must_use]
@@ -215,12 +192,10 @@ impl Focus {
         self.countdown.pause(at);
     }
 
-    /// Ends the phase now, as if its time ran out.
     pub const fn skip(&mut self) {
         self.next();
     }
 
-    /// Moves the cycle to an instant and reports whether a phase ended at this update.
     pub const fn advance(&mut self, at: Micros) -> bool {
         if self.countdown.advance(at) {
             self.next();
@@ -251,7 +226,6 @@ impl Default for Focus {
     }
 }
 
-/// A time of day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct TimeOfDay {
     pub hour: u8,
@@ -259,20 +233,15 @@ pub struct TimeOfDay {
     pub second: u8,
 }
 
-/// A wall time with the instant of its setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WallTime {
-    /// The seconds since the Unix epoch in universal time.
     pub seconds: u64,
-    /// The local offset in minutes.
     pub offset_minutes: i16,
     pub at: Micros,
 }
 
-/// The wall time that a host set, carried forward by the instants of the device.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct WallClock {
-    /// The seconds since the Unix epoch, the local offset in minutes, and the instant of the setting.
     set: Option<(u64, i16, Micros)>,
 }
 
@@ -282,12 +251,10 @@ impl WallClock {
         Self { set: None }
     }
 
-    /// Takes the seconds since the Unix epoch and the local offset in minutes at an instant.
     pub const fn set(&mut self, seconds: u64, offset_minutes: i16, at: Micros) {
         self.set = Some((seconds, offset_minutes, at));
     }
 
-    /// The local offset in minutes of the last setting, or none before a setting.
     #[must_use]
     pub const fn offset(&self) -> Option<i16> {
         match self.set {
@@ -296,9 +263,6 @@ impl WallClock {
         }
     }
 
-    /// The local time of day at an instant, or none before a host gave the time.
-    ///
-    /// An instant before the setting gives the set time, so the clock never shows an earlier time.
     #[must_use]
     pub fn local(&self, at: Micros) -> Option<TimeOfDay> {
         let of_day = self.local_seconds(at)?.rem_euclid(DAY_SECONDS);
@@ -309,9 +273,6 @@ impl WallClock {
         })
     }
 
-    /// The whole seconds of local time since the Unix epoch at an instant, or none before a host gave the time.
-    ///
-    /// An instant before the setting gives the set time, as for [`Self::local`].
     #[must_use]
     pub fn local_seconds(&self, at: Micros) -> Option<i64> {
         let (seconds, offset_minutes, since) = self.set?;
@@ -321,12 +282,10 @@ impl WallClock {
     }
 }
 
-/// A minute of the local day, from 00:00 through 23:59.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct MinuteOfDay(u16);
 
 impl MinuteOfDay {
-    /// The minutes of one day.
     pub const DAY: u16 = 24 * 60;
 
     #[must_use]
@@ -338,7 +297,6 @@ impl MinuteOfDay {
         }
     }
 
-    /// The minute of an hour from 0 through 23 and a minute of the hour from 0 through 59.
     #[must_use]
     pub fn at(hour: u8, minute: u8) -> Option<Self> {
         if hour < 24 && minute < 60 {
@@ -348,25 +306,21 @@ impl MinuteOfDay {
         }
     }
 
-    /// The minutes since midnight.
     #[must_use]
     pub const fn value(self) -> u16 {
         self.0
     }
 
-    /// The hour from 0 through 23.
     #[must_use]
     pub fn hour(self) -> u8 {
         u8::try_from(self.0 / 60).unwrap_or(u8::MAX)
     }
 
-    /// The minute of the hour from 0 through 59.
     #[must_use]
     pub fn minute(self) -> u8 {
         u8::try_from(self.0 % 60).unwrap_or(u8::MAX)
     }
 
-    /// The minute that lies `minutes` later, or earlier for a negative count, past midnight in both directions.
     #[must_use]
     pub fn moved(self, minutes: i16) -> Self {
         let day = i32::from(Self::DAY);
@@ -375,7 +329,6 @@ impl MinuteOfDay {
     }
 }
 
-/// The set time of the alarm tool and whether it fires.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Alarm {
     pub at: MinuteOfDay,
@@ -383,15 +336,12 @@ pub struct Alarm {
 }
 
 impl Alarm {
-    /// A disarmed tool set to 07:00.
     pub const DEFAULT: Self = Self {
         at: MinuteOfDay(7 * 60),
         armed: false,
     };
-    /// The minutes of a knob step, and of a step while a contact holds the panel.
     pub const STEP_MINUTES: (i16, i16) = (5, 60);
 
-    /// The set time after a knob step, or none for an armed tool, which refuses steps.
     #[must_use]
     pub fn stepped(self, clockwise: bool, held: bool) -> Option<Self> {
         if self.armed {
@@ -406,7 +356,6 @@ impl Alarm {
     }
 }
 
-/// One tool of the tool list.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tool {
     Clock,
@@ -417,7 +366,6 @@ pub enum Tool {
 }
 
 impl Tool {
-    /// Every tool.
     pub const ALL: [Self; 5] = [
         Self::Clock,
         Self::Countdown,
@@ -425,16 +373,11 @@ impl Tool {
         Self::Focus,
         Self::Alarm,
     ];
-    /// The tools that run and pause, in the order of the timers list.
     pub const TIMERS: [Self; 3] = [Self::Countdown, Self::Stopwatch, Self::Focus];
 }
 
-/// What the view of a tool shows, in whole seconds.
-///
-/// `done` holds while the end of the countdown or the phase shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Readout {
-    /// The local time of day, or none before a host gave the time.
     Clock(Option<TimeOfDay>),
     Countdown {
         left_s: u32,
@@ -446,7 +389,6 @@ pub enum Readout {
         elapsed_s: u32,
         running: bool,
     },
-    /// The phase that runs or waits for a start, with the works that ended since the cycle began.
     Focus {
         phase: Phase,
         left_s: u32,
@@ -454,7 +396,6 @@ pub enum Readout {
         running: bool,
         done: bool,
     },
-    /// The set time and the armed flag that the settings keep, whether a host gave the wall time, and whether the firing shows.
     Alarm {
         at: MinuteOfDay,
         armed: bool,
@@ -464,7 +405,6 @@ pub enum Readout {
 }
 
 impl Readout {
-    /// The tool that shows the readout.
     #[must_use]
     pub const fn tool(self) -> Tool {
         match self {
@@ -477,32 +417,24 @@ impl Readout {
     }
 }
 
-/// The tools of the device, with the end of a countdown, a phase, or the alarm that shows until the next input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tools {
     clock: WallClock,
     countdown: Countdown,
     stopwatch: Stopwatch,
     focus: Focus,
-    /// The tool whose end shows until the next input.
     ended: Option<Tool>,
-    /// The instant of the last advance, which the clock shows.
     now: Micros,
-    /// The local second that the wall clock read at the last advance, or none before a wall time in this run.
     read: Option<i64>,
-    /// The local second of the start of the minute that the alarm fired at last.
     fired: Option<i64>,
 }
 
-/// The whole seconds of a time, rounded up, so a countdown shows zero only at its end.
 fn whole_seconds_up(us: u64) -> u32 {
     u32::try_from(us.div_ceil(SECOND_US)).unwrap_or(u32::MAX)
 }
 
 impl Tools {
-    /// The time of a new countdown.
     pub const COUNTDOWN_US: u64 = 5 * MINUTE_US;
-    /// The shortest and the longest time that a step sets on a countdown.
     pub const COUNTDOWN_LIMITS_US: (u64, u64) = (MINUTE_US, 99 * MINUTE_US);
 
     #[must_use]
@@ -519,7 +451,6 @@ impl Tools {
         }
     }
 
-    /// Moves every tool to an instant and reports whether a countdown, a phase, or the alarm ended.
     pub fn advance(&mut self, at: Micros, alarm: Alarm) -> bool {
         self.now = Micros(self.now.0.max(at.0));
         self.stopwatch.advance(at);
@@ -538,10 +469,6 @@ impl Tools {
         counted || phased || fired
     }
 
-    /// Reads the wall clock at the last instant and reports whether the alarm fires.
-    ///
-    /// An armed alarm fires on a reading inside its minute whose previous reading lies before the minute, once for each occurrence of the minute.
-    /// A host time that corrects the clock into the minute fires, and one that corrects it back after a firing fires nothing more.
     fn fire(&mut self, alarm: Alarm) -> bool {
         let read = self.clock.local_seconds(self.now);
         let previous = core::mem::replace(&mut self.read, read);
@@ -558,25 +485,19 @@ impl Tools {
         fires
     }
 
-    /// Ends the showing of an end, as any input does.
     pub const fn acknowledge(&mut self) {
         self.ended = None;
     }
 
-    /// The tool whose end shows until the next input.
     #[must_use]
     pub const fn ended(&self) -> Option<Tool> {
         self.ended
     }
 
-    /// Takes the wall time that a host gives at an instant.
     pub const fn set_time(&mut self, seconds: u64, offset_minutes: i16, at: Micros) {
         self.clock.set(seconds, offset_minutes, at);
     }
 
-    /// Takes the universal time that a network gives at an instant and returns the wall time that the clock took.
-    ///
-    /// A network gives no local offset, so the clock keeps the offset of its last setting and takes universal time before any setting.
     pub const fn set_universal_time(&mut self, seconds: u64, at: Micros) -> WallTime {
         let offset_minutes = match self.clock.offset() {
             Some(offset_minutes) => offset_minutes,
@@ -590,9 +511,6 @@ impl Tools {
         }
     }
 
-    /// Starts or pauses a tool, as the boot key does on its view.
-    ///
-    /// The clock takes no start, and the settings keep the armed flag of the alarm.
     pub const fn toggle(&mut self, tool: Tool, at: Micros) {
         match tool {
             Tool::Clock | Tool::Alarm => {}
@@ -620,11 +538,6 @@ impl Tools {
         }
     }
 
-    /// Takes a knob step on the view of a paused tool and reports whether the tool changed.
-    ///
-    /// A step sets a countdown by one minute, resets a stopwatch, and skips a phase of the focus cycle.
-    ///
-    /// The settings keep the set time of the alarm, so a step changes no tool of the alarm here.
     pub fn step(&mut self, tool: Tool, clockwise: bool) -> bool {
         match tool {
             Tool::Clock | Tool::Alarm => false,
@@ -660,7 +573,6 @@ impl Tools {
         }
     }
 
-    /// What the view of a tool shows at the last instant, with the alarm that the settings keep.
     #[must_use]
     pub fn readout(&self, tool: Tool, alarm: Alarm) -> Readout {
         match tool {

@@ -13,7 +13,6 @@ use device_core::{
     wifi::Station,
 };
 
-/// A profile of one layer without a page of soft keys.
 fn plain() -> Option<Profile> {
     Profile::new(name("Plain"), &[Layer::new(name("Layer"))], &[], 0).ok()
 }
@@ -49,7 +48,6 @@ fn name(text: &str) -> Name {
     Name::new(text).unwrap_or_else(|| unreachable!("test names are valid"))
 }
 
-/// A profile of one layer with one page of one soft key.
 fn paged() -> Option<Profile> {
     let key = SoftKey::new(name("Key"), Icon::Keyboard, Action::None);
     let page = Page::new(name("Page"), &[key])?;
@@ -136,7 +134,6 @@ fn a_board_with_a_radio_ends_the_system_list_with_the_wireless_row() {
     );
 }
 
-/// A device that holds the gauges of a host and kept credentials, so every row that waits for a holding shows.
 const HELD: Holdings = Holdings {
     gauges: true,
     credentials: true,
@@ -204,12 +201,10 @@ fn the_holdings_follow_the_gauges_of_a_host_and_the_station() {
     );
 }
 
-/// A board with the Bluetooth part of the radio alone.
 const BLUETOOTH_ALONE: Radios = Radios {
     bluetooth: true,
     wifi: false,
 };
-/// A board with the Wi-Fi part of the radio alone.
 const WIFI_ALONE: Radios = Radios {
     bluetooth: false,
     wifi: true,

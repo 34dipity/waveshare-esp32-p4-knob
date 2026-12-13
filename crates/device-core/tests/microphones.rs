@@ -1,6 +1,5 @@
 use device_core::diagnostics::{CodecPath, MicrophoneReading, PeakLevel, loudest};
 
-/// The whole decibels below full scale of a sample size, from the formula of the decibel.
 fn decibels_below(size: u16) -> u8 {
     let below = 20.0 * (32_768.0 / f64::from(size)).log10();
     u8::try_from(below.floor() as i64).unwrap_or(u8::MAX)

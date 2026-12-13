@@ -1,8 +1,3 @@
-//! The text console of the `knob` program on the serial side of the plug.
-//!
-//! A person types a line, and the program replies with one line of its own.
-//! A line can hold the passphrase of a network or the address and the password of a broker, so no debug form, fault, or reply shows a byte of them.
-
 use crate::{
     broker::{self, AddressFault, Broker, HostFault, PortFault, Secret, SecretFault},
     diagnostics::{LinkCounters, TimeSync, WifiReading},
@@ -11,23 +6,15 @@ use crate::{
 };
 use core::fmt;
 
-/// The most bytes that one console line holds, which the longest broker line of 207 bytes fits.
 pub const LINE_CAPACITY: usize = 224;
 
-/// Why the console drops a line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LineFault {
-    /// The line holds more bytes than the console stores.
     TooLong,
-    /// The line isn't UTF-8 text.
     NotText,
-    /// The line holds a control character other than a tab.
     Control,
 }
 
-/// Collects console bytes into lines.
-///
-/// A line can hold a passphrase, so the debug form shows no byte of it.
 pub struct LineBuffer {
     bytes: [u8; LINE_CAPACITY],
     length: usize,
@@ -44,9 +31,6 @@ impl LineBuffer {
         }
     }
 
-    /// Takes one byte and returns the line that a line end completes.
-    ///
-    /// A carriage return and a line feed each end a line.
     pub fn push(&mut self, byte: u8) -> Option<Result<&str, LineFault>> {
         if byte == b'\n' || byte == b'\r' {
             let length = core::mem::take(&mut self.length);
@@ -75,7 +59,6 @@ impl LineBuffer {
         None
     }
 
-    /// Takes one byte, and at a line end hands the completed line to the handler and wipes the buffer before it returns.
     pub fn feed<R>(
         &mut self,
         byte: u8,
@@ -88,14 +71,12 @@ impl LineBuffer {
         handled
     }
 
-    /// Clears every stored byte, so no byte of a completed line stays in the buffer.
     pub fn wipe(&mut self) {
         self.bytes.fill(0);
         self.length = 0;
         self.fault = None;
     }
 
-    /// Whether every stored byte is clear.
     #[must_use]
     pub fn is_blank(&self) -> bool {
         self.bytes.iter().all(|byte| *byte == 0)
@@ -118,52 +99,33 @@ impl fmt::Debug for LineBuffer {
     }
 }
 
-/// One command of the console of the `knob` program.
-///
-/// A join holds credentials and a keep of a broker holds its password, which have no copy, so the command has none either.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Command {
-    /// A line without text.
     Empty,
     Help,
     Info,
-    /// Keeps the credentials of a network, whose name a tab separates from its passphrase, or of an open network without a tab.
     WifiJoin(Credentials),
     WifiForget,
     WifiStatus,
-    /// Keeps the broker of an address and of the user and the password that tabs separate after it.
     BrokerKeep(Broker),
     BrokerForget,
     BrokerStatus,
 }
 
-/// Why a line is no command.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CommandFault {
-    /// No command has this spelling.
     Unknown,
-    /// The core refuses the network name of a join.
     Name(SsidFault),
-    /// The core refuses the passphrase of a join.
     Passphrase(PassphraseFault),
-    /// The core refuses the host or the port of a broker.
     Address(AddressFault),
-    /// The core refuses the user of a broker.
     User(SecretFault),
-    /// The core refuses the password of a broker.
     Password(SecretFault),
 }
 
 impl Command {
-    /// Reads one console line.
-    ///
-    /// # Errors
-    ///
-    /// Returns a fault that names the part of the line that no command accepts.
     pub fn parse(line: &str) -> Result<Self, CommandFault> {
         let line = line.trim_start();
         if let Some(arguments) = line.strip_prefix(JOIN) {
-            // The passphrase keeps its spaces, so the line keeps them too.
             let (name, passphrase) = match arguments.split_once('\t') {
                 Some((name, passphrase)) => (name, Some(passphrase)),
                 None => (arguments, None),
@@ -198,9 +160,6 @@ impl Command {
     }
 }
 
-/// Reads the address of a broker with a user and a password after tabs.
-///
-/// The address drops its spaces, and the user and the password keep theirs, as a passphrase does.
 fn kept_broker(arguments: &str) -> Result<Broker, CommandFault> {
     let mut parts = arguments.splitn(3, '\t');
     let address = parts.next().unwrap_or_default().trim();
@@ -216,18 +175,13 @@ fn kept_broker(arguments: &str) -> Result<Broker, CommandFault> {
     })
 }
 
-/// What the console replies to one line.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
     Help,
-    /// The store kept credentials with a name and a passphrase of these lengths.
     Kept(Lengths),
     Forgotten,
-    /// The store refused a keep or a forget.
     StoreRefused,
-    /// The link to the network and the last synchronization of the clock.
     Status(WifiReading),
-    /// The version of the program, the slot of the profile, the counters of the host link, and the link to the network.
     Info {
         version: &'static str,
         slot: u8,
@@ -236,34 +190,25 @@ pub enum Reply {
     },
     Refused(CommandFault),
     Dropped(LineFault),
-    /// The store kept a broker with a host, a user, and a password of these lengths.
     BrokerKept(broker::Lengths),
     BrokerForgotten,
-    /// The store refused a keep or a forget of a broker.
     BrokerStoreRefused,
-    /// Where the client of the broker stands.
     BrokerStatus(ClientPhase),
 }
 
-/// The start of each reply, which sets the replies apart from the log lines of the program.
 const PREFIX: &str = "console ";
-/// The start of a line that joins a network.
 const JOIN: &str = "wifi join ";
-/// The start of a line that keeps a broker.
 const BROKER: &str = "broker ";
 
-/// The word of a state of the station.
 const fn station(reading: WifiReading) -> (&'static str, u16) {
     match reading.station {
         Station::Unset => ("unset", 0),
         Station::Joining { failures } => ("joining", failures),
         Station::Waiting { failures } => ("waiting", failures),
-        // The sheet counts the failed joins, which a joined link leaves at zero.
         Station::Up { .. } => ("up", 0),
     }
 }
 
-/// The word of the last synchronization of the clock.
 const fn synchronization(reading: WifiReading) -> &'static str {
     match reading.time {
         TimeSync::Unsynced => "unsynced",
@@ -316,7 +261,6 @@ const fn secret_fault(fault: SecretFault) -> &'static str {
     }
 }
 
-/// Writes a length, or `none` for a field that the broker lacks.
 fn written(formatter: &mut fmt::Formatter<'_>, length: Option<u8>) -> fmt::Result {
     match length {
         Some(length) => write!(formatter, "{length}"),

@@ -54,7 +54,6 @@ fn unsigned(data: &[u8]) -> u32 {
         .fold(0, |value, byte| (value << 8) | u32::from(*byte))
 }
 
-/// Walks the short items of a report descriptor, or returns `None` when an item runs past the end.
 fn walk(descriptor: &[u8]) -> Option<Walk> {
     let mut walk = Walk::default();
     let (mut page, mut id, mut size, mut count, mut logical) = (0, 0, 0, 0, (0, 0));

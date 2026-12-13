@@ -1,13 +1,11 @@
 use crate::input::contact::{Panel, Point};
 
-/// A region of the panel that one contact can choose.
-///
-/// The interface draws a target from the same value that the hit test reads, so the two can't differ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Target {
-    /// The pixels whose middles lie within `radius` of the middle of `center`.
-    Disc { center: Point, radius: u16 },
-    /// The pixels from `left` and `top` through `width` columns and `height` rows.
+    Disc {
+        center: Point,
+        radius: u16,
+    },
     Box {
         left: u16,
         top: u16,
@@ -17,12 +15,9 @@ pub enum Target {
 }
 
 impl Target {
-    /// The shortest side of a target, which is about 9 mm on the panel.
     pub const SHORTEST_SIDE: u16 = 96;
-    /// The space between two targets, which is about 1.3 mm on the panel.
     pub const GAP: u16 = 14;
 
-    /// Reports whether the pixel belongs to the target.
     #[must_use]
     pub const fn contains(self, point: Point) -> bool {
         match self {
@@ -47,7 +42,6 @@ impl Target {
         }
     }
 
-    /// The length of the shortest side, which is the diameter of a disc.
     #[must_use]
     pub fn shortest_side(self) -> u16 {
         match self {
@@ -56,14 +50,12 @@ impl Target {
         }
     }
 
-    /// Reports whether every pixel of the target lies on the round panel.
     #[must_use]
     pub fn lies_on(self, panel: Panel) -> bool {
         match self {
             Self::Disc { center, radius } => {
                 let reach = i64::from(radius);
                 let (x, y) = (i64::from(center.x), i64::from(center.y));
-                // Each row mirrors the row as far on the other side of the middle, so each quarter needs a look of its own.
                 (0..=reach).all(|down| {
                     let across = (reach * reach - down * down).isqrt();
                     on(panel, x - across, y - down)
@@ -92,7 +84,6 @@ impl Target {
     }
 }
 
-/// Reports whether a pixel with any coordinates lies on the panel.
 const fn on(panel: Panel, x: i64, y: i64) -> bool {
     x >= 0
         && y >= 0

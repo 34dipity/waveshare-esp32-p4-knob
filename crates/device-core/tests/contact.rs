@@ -24,7 +24,6 @@ const fn point(x: u16, y: u16) -> Point {
     Point { x, y }
 }
 
-/// Feeds a recognizer the way the adapter does, with one reading per period while a finger is down.
 struct Bench {
     gestures: Gestures,
     at: u64,
@@ -64,12 +63,10 @@ impl Bench {
         gesture
     }
 
-    /// Keeps a finger at `point` for `micros` and returns the offsets of the readings that completed a gesture.
     fn press(&mut self, point: Point, micros: u64) -> Vec<u64> {
         self.drag(point, point, micros)
     }
 
-    /// Moves a finger in a straight line for `micros`.
     fn drag(&mut self, from: Point, to: Point, micros: u64) -> Vec<u64> {
         let mut completed = Vec::new();
         let steps = (micros / PERIOD).max(1);
@@ -102,7 +99,6 @@ impl Bench {
         self.release()
     }
 
-    /// Lets time pass without readings and returns the offsets at which a gesture completed.
     fn wait(&mut self, micros: u64) -> Vec<u64> {
         let mut completed = Vec::new();
         let mut offset = 0;
@@ -123,7 +119,6 @@ impl Bench {
         self.at = self.at.saturating_add_signed(micros);
     }
 
-    /// Forgets the contact as the app does when the controller stops answering.
     fn cancel(&mut self) {
         self.gestures = self.gestures.cancel();
     }
@@ -459,7 +454,6 @@ fn two_taps_inside_the_window_complete_one_double_tap() {
 
 #[test]
 fn a_second_tap_counts_from_the_shortest_double_tap_interval() {
-    // The release reads one period after the tap, and each later reading adds one period to the wait.
     let shortest = u64::from(TIMING.double_tap_shortest_us);
     let mut bench = Bench::new(true);
     assert_eq!(bench.tap(CENTER), None);

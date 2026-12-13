@@ -1,5 +1,3 @@
-//! The Kani harnesses of the core, which `mise x -- just proofs` runs in the verification image.
-
 use crate::{
     midi::Encoding,
     settings::{
@@ -9,7 +7,6 @@ use crate::{
     tools::{Alarm, MinuteOfDay},
 };
 
-/// The count that a host reads from a value, written apart from the encoder.
 fn read(encoding: Encoding, value: u8) -> i16 {
     let value = i16::from(value);
     match encoding {

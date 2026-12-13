@@ -9,15 +9,10 @@ use device_core::{
     },
 };
 
-/// A network name that exists in these tests alone.
 const NETWORK: &[u8] = b"synthetic-net";
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
-/// Another network name with as many octets as `NETWORK`.
 const OTHER_NETWORK: &[u8] = b"different-net";
-/// Another passphrase with as many characters as `PASSPHRASE`.
 const OTHER_PASSPHRASE: &[u8] = b"distinct mule 41?!";
-/// A key of hexadecimal digits in both cases that exists in these tests alone.
 const KEY: &[u8; KEY_DIGITS] = b"0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789abcdef0123";
 
 fn ssid(octets: &[u8]) -> Ssid {
@@ -29,7 +24,6 @@ fn passphrase(bytes: &[u8]) -> Passphrase {
         .unwrap_or_else(|fault| unreachable!("test passphrases are valid: {fault:?}"))
 }
 
-/// Copies what the accessor hands to the radio adapter.
 fn revealed(credentials: &Credentials) -> (Vec<u8>, Option<Vec<u8>>) {
     let Revealed { ssid, passphrase } = credentials.reveal();
     (ssid.to_vec(), passphrase.map(<[u8]>::to_vec))
@@ -46,7 +40,6 @@ fn joined(parts: &[&[u8]]) -> Vec<u8> {
     parts.concat()
 }
 
-/// Wraps a body into a credentials record with its length and its check.
 fn sealed(body: &[u8]) -> Vec<u8> {
     let length =
         u16::try_from(body.len()).unwrap_or_else(|_| unreachable!("test bodies are short"));
@@ -59,7 +52,6 @@ fn sealed(body: &[u8]) -> Vec<u8> {
     record
 }
 
-/// Computes the check of a changed record again.
 fn resealed(mut record: Vec<u8>) -> Vec<u8> {
     let end = record.len() - CHECKSUM_BYTES;
     let checksum = crc32(&record[MAGIC.len()..end]);
@@ -67,7 +59,6 @@ fn resealed(mut record: Vec<u8>) -> Vec<u8> {
     record
 }
 
-/// The decimal list that a derived debug form of the bytes would show.
 fn decimal(bytes: &[u8]) -> String {
     let numbers: Vec<String> = bytes.iter().map(u8::to_string).collect();
     numbers.join(", ")
@@ -105,7 +96,6 @@ fn a_network_name_takes_every_octet_value_but_zero() {
     );
 }
 
-/// The station configuration of the framework holds a name without its length, so a zero octet would end the name there.
 #[test]
 fn a_network_name_refuses_a_zero_octet_at_each_place() {
     for octets in [
@@ -526,7 +516,6 @@ fn a_body_with_a_byte_after_its_fields_or_without_a_field_is_rejected() {
     }
 }
 
-/// Every state of the station, with a count of failures in a row where the state holds one.
 const STATES: [Station; 7] = [
     Station::Unset,
     Station::Joining { failures: 0 },

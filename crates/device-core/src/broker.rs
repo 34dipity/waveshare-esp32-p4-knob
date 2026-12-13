@@ -1,28 +1,13 @@
-//! The broker that the device connects to for Home Assistant, whose host, user, and password leave the core through [`Broker::reveal`] and [`encode`] alone.
-//!
-//! A host is a name or an IPv4 address of labels between dots.
-//! Section 2.3.1 of [RFC 1035](https://www.rfc-editor.org/rfc/rfc1035#section-2.3.1) gives a label up to 63 letters, digits, and hyphens that ends with a letter or a digit.
-//! Section 2.1 of [RFC 1123](https://www.rfc-editor.org/rfc/rfc1123#section-2.1) lets a label start with a digit, so an address passes the same rule.
-//! Section 4.2 of [Message Queuing Telemetry Transport (MQTT) Version 3.1.1](http://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html#_Toc398718098) names port 1883 for a connection without TLS.
-//! The protocol takes a user as UTF-8 text and a password as binary data, and the core takes both as printable ASCII, so a console line can carry them.
-
 use core::{fmt, num::NonZeroU16};
 
 use crate::record::{self, CHECKSUM_BYTES, HEADER_BYTES, RecordFault};
 
-/// The first bytes of every broker record.
 pub const MAGIC: [u8; 4] = *b"P4KB";
-/// The layout that this code writes and reads.
 pub const FORMAT: u8 = 1;
-/// The most bytes of a host, a bound of the core.
 pub const HOST_CAPACITY: usize = 64;
-/// The most bytes of one label of a host name.
 pub const LABEL_CAPACITY: usize = 63;
-/// The most characters of a user and of a password, a bound of the core.
 pub const SECRET_CAPACITY: usize = 64;
-/// The port that an address without one takes.
 pub const DEFAULT_PORT: u16 = 1883;
-/// The length of the longest record, which holds a full host, a user, and a password.
 pub const RECORD_CAPACITY: usize = HEADER_BYTES
     + 1
     + HOST_CAPACITY
@@ -34,55 +19,40 @@ pub const RECORD_CAPACITY: usize = HEADER_BYTES
     + SECRET_CAPACITY
     + CHECKSUM_BYTES;
 
-/// The kind byte of a record without a user.
 const ANONYMOUS: u8 = 0;
-/// The kind byte of a record with a user and no password.
 const USER: u8 = 1;
-/// The kind byte of a record with a user and a password.
 const LOGIN: u8 = 2;
 const FIRST_CHARACTER: u8 = 0x20;
 const LAST_CHARACTER: u8 = 0x7E;
 
-/// Why bytes are no host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HostFault {
     Empty,
-    /// The host holds more than [`HOST_CAPACITY`] bytes.
     Long,
-    /// A byte lies outside the letters, the digits, the hyphen, and the dot.
     Character,
-    /// A label is empty, longer than [`LABEL_CAPACITY`] bytes, or starts or ends with a hyphen.
     Label,
 }
 
-/// Why the text after the colon of an address is no port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortFault {
-    /// The text is empty or holds a character other than a decimal digit.
     Digits,
     Zero,
-    /// The number passes 65,535.
     Large,
 }
 
-/// Why a text is no address of a broker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AddressFault {
     Host(HostFault),
     Port(PortFault),
 }
 
-/// Why bytes are no user or password.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SecretFault {
     Empty,
-    /// The text holds more than [`SECRET_CAPACITY`] characters.
     Long,
-    /// A character lies outside the range from 32 to 126.
     Character,
 }
 
-/// The name or the address of a broker, which no debug form shows.
 #[derive(PartialEq, Eq)]
 pub struct Host {
     bytes: [u8; HOST_CAPACITY],
@@ -90,11 +60,6 @@ pub struct Host {
 }
 
 impl Host {
-    /// Accepts a name or an address of letters, digits, hyphens, and dots up to [`HOST_CAPACITY`] bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns the fault of the length, then of the first character outside the rule, then of the first label outside its rule.
     pub fn new(text: &[u8]) -> Result<Self, HostFault> {
         let length = match text.len() {
             0 => return Err(HostFault::Empty),
@@ -123,7 +88,6 @@ impl Host {
         })
     }
 
-    /// The bytes of the host.
     #[must_use]
     pub const fn length(&self) -> u8 {
         self.length
@@ -143,7 +107,6 @@ impl fmt::Debug for Host {
     }
 }
 
-/// A user or a password, which no debug form shows.
 #[derive(PartialEq, Eq)]
 pub struct Secret {
     bytes: [u8; SECRET_CAPACITY],
@@ -151,11 +114,6 @@ pub struct Secret {
 }
 
 impl Secret {
-    /// Accepts 1 to [`SECRET_CAPACITY`] characters from 32 to 126.
-    ///
-    /// # Errors
-    ///
-    /// Returns the fault of the length, then of the first character outside the range.
     pub fn new(bytes: &[u8]) -> Result<Self, SecretFault> {
         let length = match bytes.len() {
             0 => return Err(SecretFault::Empty),
@@ -176,7 +134,6 @@ impl Secret {
         })
     }
 
-    /// The characters of the user or the password.
     #[must_use]
     pub const fn length(&self) -> u8 {
         self.length
@@ -187,7 +144,6 @@ impl Secret {
     }
 }
 
-/// The text of bytes that a constructor accepted as ASCII.
 fn text(bytes: &[u8]) -> &str {
     core::str::from_utf8(bytes).unwrap_or_default()
 }
@@ -201,7 +157,6 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// What the client of the broker needs to connect: a host, a port, and a user with an optional password, or no user.
 #[derive(PartialEq, Eq)]
 pub struct Broker {
     host: Host,
@@ -211,7 +166,6 @@ pub struct Broker {
 }
 
 impl Broker {
-    /// A broker that takes a connection without a user.
     #[must_use]
     pub const fn anonymous(host: Host, port: NonZeroU16) -> Self {
         Self {
@@ -222,7 +176,6 @@ impl Broker {
         }
     }
 
-    /// A broker that takes the user without a password.
     #[must_use]
     pub const fn with_user(host: Host, port: NonZeroU16, user: Secret) -> Self {
         Self {
@@ -233,7 +186,6 @@ impl Broker {
         }
     }
 
-    /// A broker that takes the user with the password.
     #[must_use]
     pub const fn with_login(host: Host, port: NonZeroU16, user: Secret, password: Secret) -> Self {
         Self {
@@ -244,7 +196,6 @@ impl Broker {
         }
     }
 
-    /// Hands the fields to the client adapter, the one consumer that needs them.
     #[must_use]
     pub fn reveal(&self) -> Revealed<'_> {
         Revealed {
@@ -258,7 +209,6 @@ impl Broker {
         }
     }
 
-    /// The lengths of the host, the user, and the password with the port, which a log shows in place of their bytes.
     #[must_use]
     pub fn lengths(&self) -> Lengths {
         Lengths {
@@ -282,19 +232,14 @@ impl fmt::Debug for Broker {
     }
 }
 
-/// The lengths of a broker without its bytes, with its port.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Lengths {
-    /// The bytes of the host.
     pub host: u8,
     pub port: u16,
-    /// The characters of the user, or none for a broker without a user.
     pub user: Option<u8>,
-    /// The characters of the password, or none for a broker without a password.
     pub password: Option<u8>,
 }
 
-/// The fields of a broker for the client adapter, without a debug form.
 pub struct Revealed<'a> {
     pub host: &'a str,
     pub port: u16,
@@ -302,11 +247,6 @@ pub struct Revealed<'a> {
     pub password: Option<&'a str>,
 }
 
-/// Reads an address as a host with an optional port after a colon, and [`DEFAULT_PORT`] without one.
-///
-/// # Errors
-///
-/// Returns the fault of the host, then of the port.
 pub fn address(text: &str) -> Result<(Host, NonZeroU16), AddressFault> {
     let (host, port) = match text.split_once(':') {
         Some((host, port)) => (host, Some(port)),
@@ -320,21 +260,14 @@ pub fn address(text: &str) -> Result<(Host, NonZeroU16), AddressFault> {
     Ok((host, port))
 }
 
-/// Reads a port of decimal digits alone.
 fn number(digits: &str) -> Result<NonZeroU16, PortFault> {
     if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
         return Err(PortFault::Digits);
     }
-    // The digits hold no sign, so a failed parse means a number past the port range.
     let value: u16 = digits.parse().map_err(|_| PortFault::Large)?;
     NonZeroU16::new(value).ok_or(PortFault::Zero)
 }
 
-/// Writes the broker as one record and returns its length.
-///
-/// # Errors
-///
-/// Returns [`RecordFault::Room`] when the output is shorter than the record.
 pub fn encode(broker: &Broker, out: &mut [u8]) -> Result<usize, RecordFault> {
     record::write(out, MAGIC, FORMAT, |writer| {
         writer.byte(broker.host.length);
@@ -358,12 +291,6 @@ pub fn encode(broker: &Broker, out: &mut [u8]) -> Result<usize, RecordFault> {
     })
 }
 
-/// Reads one broker record through the constructors of its fields.
-///
-/// # Errors
-///
-/// Returns the first fault of the envelope, then of the fields in record order.
-/// A length outside its rule gives [`RecordFault::Capacity`], a character or a label outside its rule gives [`RecordFault::Text`], and port zero gives [`RecordFault::Usage`].
 pub fn decode(bytes: &[u8]) -> Result<Broker, RecordFault> {
     let mut reader = record::open(bytes, MAGIC, FORMAT)?;
     let length = reader.byte()?;

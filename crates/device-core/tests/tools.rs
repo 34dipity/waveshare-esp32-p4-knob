@@ -133,7 +133,6 @@ fn a_focus_cycle_rests_after_each_work_and_long_after_every_fourth() {
 fn a_wall_clock_gives_the_local_time_that_the_host_set() {
     let mut clock = WallClock::new();
     assert_eq!(clock.local(at(0)), None);
-    // 2026-11-16 12:34:56 universal time.
     clock.set(1_794_832_496, 540, at(0));
     assert_eq!(
         clock.local(at(10 * SECOND)),
@@ -226,11 +225,9 @@ fn a_disarmed_alarm_steps_by_five_minutes_or_an_hour_and_an_armed_one_refuses() 
     }
 }
 
-/// The seconds of 2026-11-16 00:00:00 in universal time.
 const MIDNIGHT: u64 = 1_794_787_200;
 const DAY: u64 = 24 * 60 * MINUTE;
 
-/// The universal seconds whose local time reads a time of day on 2026-11-16 under an offset.
 fn utc(hour: u64, minute: u64, second: u64, offset_minutes: i16) -> u64 {
     let local = MIDNIGHT + hour * 3600 + minute * 60 + second;
     local.saturating_add_signed(-i64::from(offset_minutes) * 60)
@@ -243,7 +240,6 @@ fn armed(hour: u8, minute_of_hour: u8) -> Alarm {
     }
 }
 
-/// Takes a host time as the core does: the tools move to its instant, then the clock takes it.
 fn correct(tools: &mut Tools, alarm: Alarm, seconds: u64, instant: Micros) {
     tools.advance(instant, alarm);
     tools.set_time(seconds, 0, instant);

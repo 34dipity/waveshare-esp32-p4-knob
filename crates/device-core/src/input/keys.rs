@@ -3,7 +3,6 @@ use crate::{
     time::Micros,
 };
 
-/// Both side keys at one instant.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeySample {
     pub at: Micros,
@@ -11,23 +10,18 @@ pub struct KeySample {
     pub power_closed: bool,
 }
 
-/// The durations that separate a key press from contact bounce.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KeyTiming {
-    /// How long a level has to hold before the decoder accepts it.
     pub hold_us: u32,
-    /// The longest time that one pair of samples adds to a hold.
     pub longest_gap_us: u32,
 }
 
-/// The side keys that one sample pressed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Presses {
     pub boot: bool,
     pub power: bool,
 }
 
-/// Decides side key presses from timestamped samples, with the timing rules of the knob decoder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SideKeys {
     timing: KeyTiming,
@@ -47,9 +41,6 @@ impl SideKeys {
         }
     }
 
-    /// Takes one sample and returns the presses that it completes.
-    ///
-    /// The first sample sets the resting levels and completes nothing.
     #[must_use]
     pub fn sample(mut self, sample: KeySample) -> (Self, Presses) {
         let Some(previous_at) = self.previous_at.replace(sample.at) else {
