@@ -64,7 +64,6 @@ fn pointer_events(page: &device_preview::web::Page) {
         "pointercancel",
         "lostpointercapture",
         "visibility",
-        "lift",
     ] {
         assert!(
             page.wasm

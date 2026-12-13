@@ -195,6 +195,9 @@ impl Moves {
     pub fn flush(&mut self) -> Option<String> {
         self.0.take().map(Position::line)
     }
+    pub fn lift(&mut self) -> &'static str {
+        ""
+    }
     pub fn cancel(&mut self) {
         self.0 = None;
     }

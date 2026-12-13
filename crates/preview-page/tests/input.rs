@@ -116,7 +116,7 @@ fn a_release_cancels_the_delayed_move_and_preserves_the_contact_order() {
     assert_eq!(moves.flush(), Some("touch 4 6".into()));
     assert_eq!(moves.flush(), None);
     assert!(moves.hold(start));
-    moves.cancel();
+    assert_eq!(moves.lift(), "lift");
     assert_eq!(moves.flush(), None);
     assert!(moves.hold(end));
     assert_eq!(moves.flush(), Some("touch 4 6".into()));
