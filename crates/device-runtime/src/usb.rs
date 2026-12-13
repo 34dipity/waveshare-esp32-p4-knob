@@ -1,6 +1,9 @@
 //! Composite device for the knob's high-speed USB port.
 
+use core::task::Poll;
 use device_core::hid::REPORT_DESCRIPTOR;
+use embassy_futures::poll_once;
+use embassy_usb::driver::{Endpoint, EndpointIn, EndpointOut};
 use embassy_usb::{
     Builder, Config, EndpointOptions, Handler, UsbDevice,
     class::{
@@ -12,6 +15,7 @@ use embassy_usb::{
     types::StringIndex,
 };
 use p4knob_bsp::usb::Event;
+use p4knob_bsp::usb::Usb;
 
 // The two bulk OUT addresses match their IN peers even on drivers that allocate each direction separately.
 pub struct Wiring<D>(D);
@@ -229,7 +233,45 @@ pub fn build<'d, D: Driver<'d>>(
 }
 
 impl<'d, D: Driver<'d>> Interfaces<'d, D> {
-    pub fn service(&mut self, _bus: &mut p4knob_bsp::usb::Usb, _idle: bool) -> Option<u32> {
-        None
+    /// Runs one nonblocking pass while the driver serializes bus events and endpoint writes.
+    /// The returned token belongs to a buffered report until the controller signals completion.
+    pub fn service(&mut self, bus: &mut Usb, idle: bool) -> Option<u32> {
+        if !bus.ready() {
+            return None;
+        }
+        let mut bytes = [0; 512];
+        let limit = usize::from(self.serial.input.info().max_packet_size);
+        let packet = bytes.get_mut(..limit)?;
+        let epoch = bus.departures();
+        if bus.can_receive(limit)
+            && let Poll::Ready(Ok(n)) = poll_once(self.serial.input.read_transfer(packet))
+        {
+            bus.receive(&packet[..n], epoch);
+        }
+        if let Some(chunk) = bus.outgoing()
+            && let Poll::Ready(Ok(())) = poll_once(self.serial.output.write_transfer(chunk, false))
+        {
+            bus.written(epoch);
+        }
+        // Hosts may send instrument packets even though the knob has no incoming bindings.
+        let _ = poll_once(self.midi.read_packet(packet));
+        let packets = bus.midi_packets();
+        if !packets.is_empty() {
+            let sent = match poll_once(self.midi.write_packet(packets.as_flattened())) {
+                Poll::Ready(Ok(())) => packets.len(),
+                Poll::Pending | Poll::Ready(Err(_)) => 0,
+            };
+            bus.midi_written(bus.counts().downs, sent);
+        }
+        if !idle {
+            return None;
+        }
+        let transfer = bus.offer()?;
+        if let Poll::Ready(Ok(())) = poll_once(self.hid.write(transfer.packet())) {
+            bus.armed(transfer.token);
+            Some(transfer.token)
+        } else {
+            None
+        }
     }
 }

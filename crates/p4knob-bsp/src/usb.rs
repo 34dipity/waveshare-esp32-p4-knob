@@ -215,6 +215,10 @@ impl Usb {
         self.departures
     }
 
+    pub fn can_receive(&self, bytes: usize) -> bool {
+        bytes.div_ceil(SERIAL_CHUNK) <= self.rx.capacity() - self.rx.len()
+    }
+
     pub fn receive(&mut self, bytes: &[u8], epoch: u32) -> bool {
         self.open && self.departures == epoch && enqueue(&mut self.rx, bytes)
     }
