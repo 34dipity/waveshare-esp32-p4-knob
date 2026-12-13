@@ -12,17 +12,20 @@ use core::{
 use device_core::hid::Report;
 use device_runtime::usb::{Buffers, build};
 use embassy_futures::poll_once;
+use embassy_time::Timer;
 use embassy_usb_synopsys_otg::{
     Config, Driver, OtgInstance, PhyType, StateStorage,
     otg_v1::{Otg, vals::Dspd},
 };
-use esp_idf_svc::sys::{self, EspError, esp};
+use esp_idf_svc::{
+    hal::task::block_on,
+    sys::{self, EspError, esp},
+};
 pub use p4knob_bsp::usb::SERIAL_CHUNK;
 use p4knob_bsp::usb::{Counts, Event, Usb};
 use std::{
     sync::{LazyLock, mpsc},
     thread,
-    time::Duration,
 };
 use usb_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
 
@@ -226,20 +229,23 @@ fn serve(started: mpsc::SyncSender<Result<(), EspError>>) {
     let mut run = pin!(composite.device.run());
     let _ = poll_once(run.as_mut());
     let _ = started.send(Ok(()));
-    loop {
-        let _ = poll_once(run.as_mut());
-        PORT.lock(|port| {
-            if !port.usb.discard_pending(|index| discard(regs, index)) || !port.ready() {
-                return;
-            }
-            let endpoint = regs.diepctl(HID).read();
-            let idle = !endpoint.epena() && !endpoint.stall() && !regs.diepint(HID).read().xfrc();
-            if let Some(token) = composite.interfaces.service(&mut port.usb, idle) {
-                port.armed = Some(token);
-            }
-        });
-        thread::sleep(Duration::from_millis(1));
-    }
+    block_on(async {
+        loop {
+            let _ = poll_once(run.as_mut());
+            PORT.lock(|port| {
+                if !port.usb.discard_pending(|index| discard(regs, index)) || !port.ready() {
+                    return;
+                }
+                let endpoint = regs.diepctl(HID).read();
+                let idle =
+                    !endpoint.epena() && !endpoint.stall() && !regs.diepint(HID).read().xfrc();
+                if let Some(token) = composite.interfaces.service(&mut port.usb, idle) {
+                    port.armed = Some(token);
+                }
+            });
+            Timer::after_millis(1).await;
+        }
+    });
 }
 
 #[derive(Debug, Clone, Copy)]
