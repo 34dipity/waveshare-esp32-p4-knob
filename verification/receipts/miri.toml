@@ -1,10 +1,10 @@
 version = 1
 suite = "miri"
 result = "pass"
-image = "sha256:cb51a4d4cba84842e9955dae90fe5e1d9874eb790cb5b852178b703ec219a80d"
-inventory_sha256 = "b766205ef0e481ec113f31e51dc970c0149ce4e44981bbe08e8bb5d8bee808cd"
-sources_sha256 = "74dc9ce57ea6600159067ab503be809ae56dbef680bc716d205a4d5b3b12803b"
-containers = 4
+image = "sha256:ea1fb890dc0fb5d39f39c5ef800d84695f429ba4df49923464e0ac3d56a56a28"
+inventory_sha256 = "18682885424a3192beb7fc5901536e0d8b7b90c280bfe000608fa6cf2e037f95"
+sources_sha256 = "70ed4d0cd01d540d0594fe56e40ff16ada22aa769960c5056b5f61960d6c7d31"
+containers = 12
 
 [tools]
 nightly = "nightly-2026-08-21"
