@@ -1,8 +1,3 @@
-//! A server on the loopback interface that shows the simulator to a browser.
-//!
-//! The loop of the simulator polls the server once per update, so the bench stays on one thread.
-//! The page sends input lines and reads the output lines and the last frame.
-
 use crate::{
     image::{ImageFault, png},
     replay::Taken,
@@ -16,31 +11,20 @@ use std::{
     time::Duration,
 };
 
-/// The header that each input request carries.
-///
-/// A page of another origin can't send the header without the consent of the server, which it never gives.
 pub const INPUT_HEADER: &str = "X-Knob-Input";
-/// The most output lines that the server keeps for a page that reads late.
 pub const KEPT_LINES: usize = 1000;
-/// The longest request that the server reads.
 const REQUEST_LIMIT: usize = 64 * 1024;
-/// The longest wait for the bytes of one request.
 const READ_LIMIT: Duration = Duration::from_millis(500);
 
 const PAGE: &str = include_str!("../web/index.html");
 const SHEET: &str = include_str!("../web/page.css");
-const SCRIPT: &str = include_str!("../web/page.js");
 
-/// What one input line of the page asks the loop to do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
-    /// Moves the wheel by this much, where one unit turns the knob by one detent and a movement up turns it clockwise.
     Wheel(f32),
-    /// Plays one step of the event script.
     Step(Step),
 }
 
-/// Why an input line asks nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct InputFault {
     pub line: String,
@@ -53,13 +37,6 @@ impl fmt::Display for InputFault {
     }
 }
 
-/// Reads the input lines of one request, and refuses all of them for one faulty line.
-///
-/// A wait moves the bench clock away from the wall clock, so the page takes no wait.
-///
-/// # Errors
-///
-/// Returns the first faulty line with its reason.
 pub fn inputs(text: &str) -> Result<Vec<Input>, InputFault> {
     text.lines()
         .map(str::trim)
@@ -90,28 +67,27 @@ pub fn inputs(text: &str) -> Result<Vec<Input>, InputFault> {
         .collect()
 }
 
-/// The server, with the outputs that the loop published for the page.
+pub struct Page {
+    pub script: String,
+    pub wasm: Vec<u8>,
+}
+
 pub struct Server {
+    page: Page,
     listener: TcpListener,
     address: SocketAddr,
-    /// The image of the last frame, numbered from one.
     frame: Option<(u64, Vec<u8>)>,
     lines: VecDeque<String>,
-    /// The number of the first kept line, which grows as old lines drop.
     first_line: u64,
 }
 
 impl Server {
-    /// Listens at the address without waiting for a request.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of the network when the address is taken.
-    pub fn bind(address: SocketAddr) -> io::Result<Self> {
+    pub fn bind(address: SocketAddr, page: Page) -> io::Result<Self> {
         let listener = TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
         let address = listener.local_addr()?;
         Ok(Self {
+            page,
             listener,
             address,
             frame: None,
@@ -120,17 +96,11 @@ impl Server {
         })
     }
 
-    /// The address that the server listens at, with the port that the system chose for port 0.
     #[must_use]
     pub const fn address(&self) -> SocketAddr {
         self.address
     }
 
-    /// Keeps the outputs that the loop took, with the image of their last frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns a fault when the frame holds no panel, and the lines stay kept.
     pub fn publish(&mut self, taken: Taken) -> Result<(), ImageFault> {
         self.lines.extend(taken.lines);
         while self.lines.len() > KEPT_LINES {
@@ -144,17 +114,11 @@ impl Server {
         Ok(())
     }
 
-    /// Answers every request that waits, and returns the inputs of the page in order.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of the network when the listener fails.
     pub fn poll(&mut self) -> io::Result<Vec<Input>> {
         let mut taken = Vec::new();
         loop {
             match self.listener.accept() {
                 Ok((stream, _)) => {
-                    // A page that left in the middle of a request costs that request alone.
                     let _answered = self.answer(stream, &mut taken);
                 }
                 Err(error) if error.kind() == ErrorKind::WouldBlock => return Ok(taken),
@@ -185,7 +149,14 @@ impl Server {
         match (request.method.as_str(), path) {
             ("GET", "/") => Reply::asset("text/html; charset=utf-8", PAGE),
             ("GET", "/page.css") => Reply::asset("text/css; charset=utf-8", SHEET),
-            ("GET", "/page.js") => Reply::asset("text/javascript; charset=utf-8", SCRIPT),
+            ("GET", "/page.js") => {
+                Reply::asset("text/javascript; charset=utf-8", &self.page.script)
+            }
+            ("GET", "/page_bg.wasm") => Reply {
+                status: (200, "OK"),
+                kind: "application/wasm",
+                body: self.page.wasm.clone(),
+            },
             ("GET", "/state") => Reply {
                 status: (200, "OK"),
                 kind: "application/json",
@@ -215,14 +186,15 @@ impl Server {
                     Err(fault) => Reply::text(400, "Bad Request", &fault.to_string()),
                 }
             }
-            (_, "/" | "/page.css" | "/page.js" | "/state" | "/frame.png" | "/input") => {
-                Reply::text(405, "Method Not Allowed", "the path takes another method")
-            }
+            (
+                _,
+                "/" | "/page.css" | "/page.js" | "/page_bg.wasm" | "/state" | "/frame.png"
+                | "/input",
+            ) => Reply::text(405, "Method Not Allowed", "the path takes another method"),
             _ => Reply::text(404, "Not Found", "no such path"),
         }
     }
 
-    /// Whether a host header names the address of the server, which keeps a renamed address of another site out.
     fn hosts(&self, host: Option<&str>) -> bool {
         let port = self.address.port();
         host.is_some_and(|host| {
@@ -230,7 +202,6 @@ impl Server {
         })
     }
 
-    /// The number of the last frame and the output lines from a number on, as JSON.
     fn state(&self, query: &str) -> String {
         let from = query
             .split('&')
@@ -253,7 +224,6 @@ impl Server {
     }
 }
 
-/// A string as a JSON string.
 fn quoted(text: &str) -> String {
     let mut quoted = String::from("\"");
     for character in text.chars() {
@@ -270,11 +240,9 @@ fn quoted(text: &str) -> String {
     quoted
 }
 
-/// One request as the server reads it.
 struct Request {
     method: String,
     target: String,
-    /// The headers with their names in lower case.
     headers: Vec<(String, String)>,
     body: Vec<u8>,
 }
@@ -288,7 +256,6 @@ impl Request {
     }
 }
 
-/// Reads one request, or none for a request that ends early or passes the limit.
 fn read_request(stream: &mut TcpStream) -> io::Result<Option<Request>> {
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 4096];
@@ -350,7 +317,6 @@ fn read_request(stream: &mut TcpStream) -> io::Result<Option<Request>> {
     }))
 }
 
-/// One answer of the server.
 struct Reply {
     status: (u16, &'static str),
     kind: &'static str,

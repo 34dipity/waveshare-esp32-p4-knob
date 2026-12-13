@@ -11,16 +11,11 @@
 #include "esp_codec_dev_types.h"
 #include "recorder.h"
 
-/*
- * The saved device definition gives the bus address in its 8-bit form, the bus rate, and the amplifier pin.
- * The definition runs the codec as a follower of the stream with the master clock of the chip.
- */
 #define DEFINITION_ADDRESS 0x20
 #define BUS_HERTZ 400000
 #define AMPLIFIER_PIN 53
 #define AMPLIFIER_ON_AT_LOW false
 
-/* The saved peripheral definition gives the format of the stream. */
 #define SAMPLE_RATE 16000
 #define SAMPLE_BITS 16
 #define CHANNELS 2
@@ -28,7 +23,6 @@
 
 #define TRANSFER_TIMEOUT_MS 100
 
-/* The registers that the driver reads in each part of the life of the codec. */
 #define OPEN_READS 3
 #define FORMAT_READS 6
 #define START_READS 2
@@ -38,12 +32,6 @@ struct i2c_master_bus_t {
     int unused;
 };
 
-/*
- * The bus control of the component needs the newer bus driver of the framework, which the firmware leaves out.
- * This control frames a transfer as that one does.
- * The 7-bit address is the upper seven bits of the definition's address.
- * A write carries the register and its value, and a read follows a write of the register.
- */
 typedef struct {
     audio_codec_ctrl_if_t base;
     i2c_master_dev_handle_t device;
@@ -95,7 +83,6 @@ static int control_info(const audio_codec_ctrl_if_t *ctrl, audio_codec_ctrl_info
     return ESP_CODEC_DEV_OK;
 }
 
-/* The component counts the codecs that share one control, and one codec holds this control at a time. */
 static int holders;
 
 int audio_codec_ctrl_ref_acquire(const audio_codec_ctrl_info_t *info)
@@ -110,7 +97,6 @@ int audio_codec_ctrl_ref_release(const audio_codec_ctrl_info_t *info)
     return --holders;
 }
 
-/* The pin interface of the component configures a floating output and sets its level, as these two functions do. */
 static int pin_setup(int16_t pin, audio_gpio_dir_t direction, audio_gpio_mode_t mode)
 {
     if (direction != AUDIO_GPIO_DIR_OUT || mode != AUDIO_GPIO_MODE_FLOAT) {
@@ -144,13 +130,6 @@ static void result(int code)
     trace_result(code == ESP_CODEC_DEV_OK ? ESP_OK : ESP_FAIL);
 }
 
-/*
- * Runs the calls of the component's device layer in its order, over registers that all read as one value.
- * Creating the codec opens it.
- * The open call of that layer sets the format, then enables the output path, at lines 278 and 294 of `src/esp_codec_dev.c`.
- * Its close call disables the output path at line 991.
- * The firmware keeps the level that the open sequence writes, so no level call follows.
- */
 static void life(const char *state, uint8_t answer)
 {
     es8389_codec_cfg_t definition = {
@@ -182,7 +161,6 @@ static void life(const char *state, uint8_t answer)
     section("stop", state, STOP_READS, answer);
     result(codec->dac_if->ops.enable(codec, false));
 
-    /* The firmware never runs the close sequence, so the harness drops the codec and its hold of the control. */
     script_require_spent();
     free((void *)codec);
     holders = 0;

@@ -1,24 +1,18 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list, two steps highlight the tools row, and the boot key opens the tool list.
 press power
 turn cw 2
 wait 200
 press boot
-# One step highlights the timers row, the boot key opens the timers list at the timer, and the boot key opens the timer.
 turn cw 1
 wait 200
 press boot
 press boot
-# Four steps back set the timer to one minute, and the boot key starts it.
 turn ccw 4
 wait 200
 press boot
-# Four presses of the power key return to the volume layer.
 press power
 press power
 press power
 press power
-# The timer ends after a minute, takes the view, and the motor plays the three pulses of the signal.
 wait 61000

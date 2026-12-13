@@ -3,9 +3,7 @@ use std::io;
 use vendor_trace::{CODEC_SECTIONS, Trace};
 
 const TRACE: &str = include_str!("../../../verification/vendor-trace/traces/es8389.trace");
-/// The line that makes the amplifier pin an output before the first step.
 const PIN_SETUP: &str = "pin 53 output";
-/// The two values that every register reads as in the harness, with the names of their sections.
 const STATES: [(&str, u8); 2] = [("clear", 0x00), ("set", 0xFF)];
 const SEQUENCES: [(&str, &[Step]); 4] = [
     ("open", &OPEN),
@@ -20,9 +18,6 @@ fn section(name: &str) -> io::Result<Vec<&'static str>> {
     Ok(trace.section(name).map_err(io::Error::other)?.to_vec())
 }
 
-/// Writes a step as the harness writes it over registers that read as one value.
-///
-/// The harness uses address `0x10` and an amplifier on pin 53 that turns on at the high level.
 fn write(lines: &mut Vec<String>, step: Step, read: u8) {
     match step {
         Step::Write { register, value } => {
@@ -44,7 +39,6 @@ fn write(lines: &mut Vec<String>, step: Step, read: u8) {
     }
 }
 
-/// The lines of a section that runs the steps and succeeds.
 fn expected(setup: &[&str], steps: &[Step], read: u8) -> Vec<String> {
     let mut expected: Vec<String> = setup.iter().map(|&line| line.to_owned()).collect();
     for &step in steps {
@@ -109,7 +103,6 @@ fn the_amplifier_stays_off_until_the_output_path_runs() {
 fn the_output_sounds_after_the_amplifier_turns_on_and_falls_silent_before_it_turns_off()
 -> io::Result<()> {
     const OUTPUT_FORMAT: u8 = 0x40;
-    // The two bits that silence the left and the right channel of the output path.
     const SILENT: u8 = 0x03;
     let place = |steps: &[Step], wanted: Step| {
         steps

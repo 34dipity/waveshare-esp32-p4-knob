@@ -50,10 +50,8 @@ Commands:
 The device starts again after an apply, and knobctl waits for it to return.
 A dial runs from 0 to 100 by default and starts at its lowest bound.";
 
-/// How long an apply waits for the device to return after its restart.
 const RETURN_WAIT: Duration = Duration::from_secs(20);
 
-/// Why a run of the program stopped.
 #[derive(Debug)]
 enum Fault {
     Usage(String),
@@ -97,14 +95,12 @@ impl From<ClientFault> for Fault {
     }
 }
 
-/// The channel that the arguments name.
 #[derive(Debug, Clone)]
 enum Channel {
     Port(PathBuf),
     Simulator(PathBuf),
 }
 
-/// An open channel.
 enum Opened {
     Port(Serial),
     Simulator(Socket),
@@ -160,11 +156,8 @@ fn print_welcome(welcome: &Welcome) {
     );
 }
 
-/// Opens the channel again until the device greets, after its restart.
-/// How often the daemon looks at the Mac and waits for a host action.
 const LOOK_PERIOD: Duration = Duration::from_millis(500);
 
-/// The text that a tool prints, when it succeeds.
 fn printed(program: &str, arguments: &[&str]) -> Option<String> {
     let output = Command::new(program).args(arguments).output().ok()?;
     output
@@ -173,7 +166,6 @@ fn printed(program: &str, arguments: &[&str]) -> Option<String> {
         .then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
-/// Reads the load of the Mac from `sysctl`, or none when it prints no reading.
 fn load() -> Option<Load> {
     let average = printed("sysctl", &["-n", "vm.loadavg"]).and_then(|text| load_average(&text))?;
     let count = printed("sysctl", &["-n", "hw.logicalcpu"]).and_then(|text| processors(&text))?;
@@ -185,7 +177,6 @@ fn load() -> Option<Load> {
     })
 }
 
-/// The seconds of the system clock since the Unix epoch and the local offset that `date` prints, or none without either.
 fn mac_time() -> Option<(u64, Offset)> {
     let seconds = SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -195,7 +186,6 @@ fn mac_time() -> Option<(u64, Offset)> {
     seconds.zip(offset)
 }
 
-/// Reads the frontmost app, the output volume, the local offset, and the load that the daemon wants from the tools of macOS, with the system clock.
 fn look(at: Duration, wants_load: bool) -> Look {
     let app = printed("lsappinfo", &["front"]).and_then(|front| {
         let asn = front_asn(&front)?.to_owned();
@@ -212,12 +202,10 @@ fn look(at: Duration, wants_load: bool) -> Look {
     }
 }
 
-/// Whether a fault shows a channel that the device left, so the daemon has to open it again.
 const fn lost(fault: &ClientFault) -> bool {
     matches!(fault, ClientFault::Channel(_) | ClientFault::Silent)
 }
 
-/// Runs the command of a host action without a shell and keeps the child until it ends.
 fn run_action(deed: Option<Deed>, children: &mut Vec<Child>) {
     if let Some(Deed::Run(words)) = deed
         && let Some((program, arguments)) = words.split_first()
@@ -229,9 +217,6 @@ fn run_action(deed: Option<Deed>, children: &mut Vec<Child>) {
     }
 }
 
-/// Follows the frontmost app, shows the volume, and runs host actions until the program ends.
-///
-/// A device that leaves the channel comes back through a new greeting, and the daemon sends the slot, the volume, and the time again.
 fn daemon(channel: &Channel, path: &Path) -> Result<(), Fault> {
     let text = fs::read_to_string(path).map_err(|error| Fault::File(path.to_owned(), error))?;
     let mut daemon =
@@ -287,9 +272,6 @@ fn daemon(channel: &Channel, path: &Path) -> Result<(), Fault> {
     }
 }
 
-/// Hands the device the credentials that the words and the first line of the input name, or asks it to forget them.
-///
-/// The words and the input pass the checks of the core before the channel opens, and neither the output nor a fault shows the passphrase.
 fn wifi(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
     let request = request(words, io::stdin().lock()).map_err(|fault| match fault {
         WifiFault::Usage => Fault::Usage(fault.to_string()),
@@ -312,9 +294,6 @@ fn wifi(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
     Ok(())
 }
 
-/// Hands the device the broker that the words and the first line of the input name, or asks it to forget the kept one.
-///
-/// The words and the input pass the checks of the core before the channel opens, and neither the output nor a fault shows the address or the password.
 fn keep_broker(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
     let request = broker::request(words, io::stdin().lock()).map_err(|fault| match fault {
         BrokerFault::Usage => Fault::Usage(fault.to_string()),
@@ -338,10 +317,6 @@ fn keep_broker(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
     Ok(())
 }
 
-/// Shows the dial that the words name and prints a line for each turn and tap until the device closes the dial.
-///
-/// A reader that stops reading ends the program, which closes the dial first.
-/// A program that ends otherwise leaves the channel, and the departure closes the dial on the device.
 fn dial(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
     let shown = dial::request(words).map_err(|fault| match fault {
         DialWordsFault::Usage(problem) => Fault::Usage(problem),
@@ -362,7 +337,6 @@ fn dial(channel: &Channel, words: &[&str]) -> Result<(), Fault> {
             .and_then(|()| output.flush())
             .is_err()
         {
-            // A closed output keeps no reader, so the dial closes with the program.
             let _gone = client.close_dial();
             return Ok(());
         }
@@ -463,7 +437,6 @@ fn run(arguments: &[String]) -> Result<(), Fault> {
         ["time"] => {
             let (seconds, offset) = mac_time().ok_or(Fault::Clock)?;
             client.send(&Message::Time { seconds, offset })?;
-            // The device answers the greeting after the time message, which came first on the link.
             client.hello()?;
             println!("{}", sent_line(seconds, offset));
         }
@@ -473,7 +446,6 @@ fn run(arguments: &[String]) -> Result<(), Fault> {
     Ok(())
 }
 
-/// Takes the words of the program as UTF-8 text, and refuses a word that isn't instead of stopping.
 fn words() -> Result<Vec<String>, Fault> {
     env::args_os()
         .skip(1)

@@ -1,6 +1,5 @@
 use crate::time::Micros;
 
-/// A position on the panel in pixels from its top left corner.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Point {
     pub x: u16,
@@ -22,17 +21,14 @@ impl Point {
     }
 }
 
-/// The round panel that contacts land on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Panel {
     pub diameter: u16,
 }
 
 impl Panel {
-    /// Reports whether the pixel lies inside the round panel.
     #[must_use]
     pub const fn contains(self, point: Point) -> bool {
-        // A pixel past the bounding square lies farther than the diameter from the middle, so the circle check alone refuses it.
         let diameter = self.diameter as i64;
         let across = 2 * point.x as i64 - (diameter - 1);
         let down = 2 * point.y as i64 - (diameter - 1);
@@ -40,7 +36,6 @@ impl Panel {
     }
 }
 
-/// One reading of the capacitive controller.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ContactSample {
     pub at: Micros,
@@ -55,43 +50,30 @@ pub enum Swipe {
     Right,
 }
 
-/// The rows from the top of the panel where a swipe down begins a `PullDown`, as the quick settings of a watch open from the top.
 pub const PULL_DOWN_BAND_PX: u16 = 70;
 
-/// A completed contact gesture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Gesture {
     Tap(Point),
     DoubleTap(Point),
     LongPress(Point),
     Swipe(Swipe),
-    /// A swipe down that began in the band along the top of the panel.
     PullDown,
 }
 
-/// The gestures that a screen separates from a plain tap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Expect {
-    /// A tap waits for a possible second tap before it completes.
     pub double_tap: bool,
-    /// A contact that rests becomes a `LongPress`, so its lift completes nothing.
     pub long_press: bool,
 }
 
-/// The durations and distances that separate the gestures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GestureTiming {
-    /// How long a resting contact lasts before it becomes a `LongPress`.
     pub long_press_us: u32,
-    /// The shortest pause between the two taps of a double tap.
     pub double_tap_shortest_us: u32,
-    /// The longest pause between the two taps of a double tap.
     pub double_tap_longest_us: u32,
-    /// How far a contact can wander and still rest.
     pub slop_px: u16,
-    /// How far the second tap of a double tap can land from the first.
     pub double_tap_reach_px: u16,
-    /// How far a contact has to travel along one axis to count as a `Swipe`.
     pub swipe_px: u16,
 }
 
@@ -103,7 +85,6 @@ struct Contact {
     moved: bool,
     long_pressed: bool,
     consumed: bool,
-    /// A knob step used the contact as a modifier.
     modifier: bool,
     second: bool,
 }
@@ -122,9 +103,6 @@ impl Contact {
         }
     }
 
-    /// Adds resting time and reports whether the contact just became a `LongPress`.
-    ///
-    /// Without a rest time, no rest becomes one.
     const fn rest(mut self, elapsed_us: u32, long_press_us: Option<u32>) -> (Self, bool) {
         self.held_us = self.held_us.saturating_add(elapsed_us);
         let completes = match long_press_us {
@@ -160,20 +138,11 @@ impl Contact {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum State {
     Idle,
-    /// A contact that began outside the panel and completes nothing.
     Outside,
     Down(Contact),
-    /// One tap that waits for a possible second tap.
-    Waiting {
-        tap: Point,
-        waited_us: u32,
-    },
+    Waiting { tap: Point, waited_us: u32 },
 }
 
-/// Classifies the contacts of one finger.
-///
-/// A tap completes when the finger lifts, so a contact that moves away completes nothing.
-/// Elapsed time is the sum of forward differences between inputs, so a timestamp that moves backward adds none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Gestures {
     timing: GestureTiming,
@@ -201,9 +170,6 @@ impl Gestures {
         u32::try_from(elapsed).unwrap_or(u32::MAX)
     }
 
-    /// Takes one controller reading and returns the gesture that it completes.
-    ///
-    /// The screen of that time says which gestures it expects.
     #[must_use]
     pub fn sample(mut self, sample: ContactSample, expect: Expect) -> (Self, Option<Gesture>) {
         let elapsed_us = self.elapse(sample.at);
@@ -224,7 +190,6 @@ impl Gestures {
         (self, gesture)
     }
 
-    /// Lets time pass without a controller reading and returns the gesture that the wait completes.
     #[must_use]
     pub fn advance(mut self, at: Micros, expect: Expect) -> (Self, Option<Gesture>) {
         let elapsed_us = self.elapse(at);
@@ -299,7 +264,6 @@ impl Gestures {
         }
     }
 
-    /// Decides what a contact after one tap means.
     fn follow(&self, tap: Point, waited_us: u32, point: Point) -> (State, Option<Gesture>) {
         if waited_us < self.timing.double_tap_shortest_us && self.panel.contains(point) {
             return (self.begin(tap, point, false), None);
@@ -314,29 +278,21 @@ impl Gestures {
         }
     }
 
-    /// Reports whether a contact rests on the panel.
     #[must_use]
     pub const fn resting(self) -> bool {
         matches!(self.state, State::Down(contact) if !contact.moved)
     }
 
-    /// Reports whether a contact holds the knob.
-    ///
-    /// A contact holds the knob while it rests, and a contact that a knob step used holds it until it ends.
     #[must_use]
     pub const fn holds(self) -> bool {
         matches!(self.state, State::Down(contact) if contact.modifier || !contact.moved)
     }
 
-    /// Reports whether a finger is on the panel or a tap waits for a second tap.
     #[must_use]
     pub const fn engaged(self) -> bool {
         matches!(self.state, State::Down(_) | State::Waiting { .. })
     }
 
-    /// Forgets a contact that the controller can no longer follow.
-    ///
-    /// A tap that already waits for a second tap stays, because its finger lifted before the loss.
     #[must_use]
     pub const fn cancel(mut self) -> Self {
         if matches!(self.state, State::Down(_) | State::Outside) {
@@ -345,10 +301,6 @@ impl Gestures {
         self
     }
 
-    /// Closes the gestures of one screen before another screen shows.
-    ///
-    /// A tap that waits for a second tap completes at once, because no second tap can follow on its screen.
-    /// A contact that still rests completes nothing later, because it began on the earlier screen.
     #[must_use]
     pub const fn settle(mut self) -> (Self, Option<Gesture>) {
         match self.state {
@@ -365,7 +317,6 @@ impl Gestures {
         }
     }
 
-    /// Marks the present contact as a modifier, so it completes no gesture.
     #[must_use]
     pub const fn consume(mut self) -> Self {
         if let State::Down(mut contact) = self.state {

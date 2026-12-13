@@ -30,13 +30,8 @@ use device_ui::{
     screen::Shelf,
 };
 
-/// The bytes of one frame as the panel takes it, two per pixel.
 pub const FRAME_BYTES: usize = 2 * PIXELS;
 
-/// Resets the panel and starts it with the given brightness.
-///
-/// The identity bytes serve diagnostics alone, so a read that fails stops no start.
-/// The publisher's driver stops there, and every other failed step stops this start too.
 async fn begin(
     panel: &mut impl PanelIo,
     time: &impl Timebase,
@@ -64,9 +59,6 @@ async fn begin(
     Ok(())
 }
 
-/// Draws the scene into the frame of the panel and shows it.
-///
-/// The screens draw upright, and the copy to the panel turns them by the rotation of the settings.
 async fn show(
     panel: &mut impl PanelIo,
     pixels: &mut [u8; PIXELS],
@@ -118,7 +110,6 @@ async fn show(
     panel.present().await
 }
 
-/// The brightness that the light and the settings of a scene ask of the panel, or none when no pixel lights.
 fn brightness(scene: &Scene) -> Option<Brightness> {
     scene
         .light
@@ -126,30 +117,20 @@ fn brightness(scene: &Scene) -> Option<Brightness> {
         .map(|percent| Brightness::percent(percent.value()).unwrap_or(Brightness::FULL))
 }
 
-/// The kept brightness of the settings.
 fn kept(settings: Settings) -> Brightness {
     Brightness::percent(settings.brightness().value()).unwrap_or(Brightness::FULL)
 }
 
-/// What the panel took last: its brightness, whether its pixels light, and when it went to sleep.
 struct Taken {
     brightness: Brightness,
     lit: bool,
-    /// The time of the sleep-in command while the panel sleeps.
     asleep: Option<Micros>,
 }
 
-/// The time on the clock of the board a number of milliseconds after an earlier time.
 const fn after_ms(earlier: Micros, ms: u16) -> Micros {
     Micros(earlier.0.saturating_add(ms as u64 * 1_000))
 }
 
-/// Shows a scene under its light.
-///
-/// A lit scene takes its brightness, then its frame, and then the pixels turn on, so a wake shows the present scene.
-/// A dark scene turns the pixels off, puts the panel to sleep, and draws nothing, and the stream goes on.
-/// A wake leaves the sleep no sooner than the settle time after the sleep-in command, and the pixels turn on once the panel left it.
-/// The start of the panel leaves the sleep with a longer wait, so a sleep-in always comes a settle time after the last sleep-out.
 async fn apply(
     panel: &mut impl PanelIo,
     time: &impl Timebase,
@@ -196,9 +177,6 @@ async fn apply(
     Ok(())
 }
 
-/// Starts the panel and shows the scene that the core is in, under the light that the core decides.
-///
-/// A panel that takes no start, no command, or no frame starts again after a pause, with the scene of that time.
 pub async fn display_task(
     system: &System,
     time: &impl Timebase,
@@ -232,7 +210,6 @@ pub async fn display_task(
         if let Some(entered) = system.scene.try_take() {
             scene = entered;
         }
-        // The start lights the pixels, so a dark scene starts at the kept brightness and turns them off after.
         let mut taken = Taken {
             brightness: brightness(&scene).unwrap_or_else(|| kept(scene.settings)),
             lit: true,

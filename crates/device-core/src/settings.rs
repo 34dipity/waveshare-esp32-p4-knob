@@ -5,21 +5,16 @@ use crate::{
     tools::{Alarm, MinuteOfDay},
 };
 
-/// The first bytes of every settings record.
 pub const MAGIC: [u8; 4] = *b"P4KS";
-/// The layout that this code writes and reads.
 pub const FORMAT: u8 = 4;
 const BODY_BYTES: usize = 13;
-/// The length of a settings record.
 pub const RECORD_BYTES: usize = HEADER_BYTES + BODY_BYTES + CHECKSUM_BYTES;
 
-/// A share of the panel's full brightness between 1 and 100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Percent(u8);
 
 impl Percent {
     const FULL: u8 = 100;
-    /// The distance between two brightness values that the system list offers.
     const STEP: u8 = 20;
 
     #[must_use]
@@ -37,7 +32,6 @@ impl Percent {
     }
 }
 
-/// How strongly the vibration motor ticks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Haptics {
     Off,
@@ -46,7 +40,6 @@ pub enum Haptics {
     Strong,
 }
 
-/// The loudness of the ticks of the speaker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sound {
     Off,
@@ -56,7 +49,6 @@ pub enum Sound {
 }
 
 impl Sound {
-    /// The loudness of a tick, or none when the setting turns the ticks of the speaker off.
     #[must_use]
     pub const fn loudness(self) -> Option<Loudness> {
         match self {
@@ -68,14 +60,12 @@ impl Sound {
     }
 }
 
-/// The key positions that typed text assumes on the host.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeyboardLayout {
     Us,
     Jis,
 }
 
-/// The clockwise quarter turns between the panel and the screen content.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rotation {
     Upright,
@@ -85,9 +75,6 @@ pub enum Rotation {
 }
 
 impl Rotation {
-    /// The panel pixel that shows a content pixel under the rotation.
-    ///
-    /// A point off the square of the panel keeps its place, so it stays off the panel.
     #[must_use]
     pub const fn to_panel(self, content: Point, panel: Panel) -> Point {
         let Point { x, y } = content;
@@ -106,15 +93,11 @@ impl Rotation {
         }
     }
 
-    /// The content pixel that a panel pixel shows under the rotation.
-    ///
-    /// A point off the square of the panel keeps its place, so it stays off the panel.
     #[must_use]
     pub const fn to_content(self, shown: Point, panel: Panel) -> Point {
         self.reverse().to_panel(shown, panel)
     }
 
-    /// The rotation that turns the content back.
     const fn reverse(self) -> Self {
         match self {
             Self::Upright => Self::Upright,
@@ -125,7 +108,6 @@ impl Rotation {
     }
 }
 
-/// One of the three hosts that the radio keeps, which the Bluetooth list chooses.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RadioHost {
     First,
@@ -134,10 +116,8 @@ pub enum RadioHost {
 }
 
 impl RadioHost {
-    /// Every host in the order of the values list.
     pub const ALL: [Self; 3] = [Self::First, Self::Second, Self::Third];
 
-    /// The number that names the host, from 1.
     #[must_use]
     pub const fn number(self) -> u8 {
         match self {
@@ -148,18 +128,13 @@ impl RadioHost {
     }
 }
 
-/// The list that holds a setting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Home {
-    /// The display list, which the settings list opens.
     Display,
-    /// The settings list.
     Settings,
-    /// The Bluetooth list, which the wireless list opens.
     Bluetooth,
 }
 
-/// The device settings that outlive a restart.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
     brightness: Percent,
@@ -174,9 +149,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The shortest time without input before the panel dims or turns off.
     pub const SHORTEST_IDLE_S: u16 = 5;
-    /// A new device dims after the shortest choice of 10 s, turns off after the shortest choice of 60 s, and leaves the motor off.
     pub const DEFAULT: Self = Self {
         brightness: Percent(60),
         dim_after_s: 10,
@@ -189,7 +162,6 @@ impl Settings {
         radio_host: RadioHost::First,
     };
 
-    /// Accepts timeouts where zero means never, the panel stays lit for five seconds or more, and it turns off later than it dims.
     #[must_use]
     pub const fn new(
         brightness: Percent,
@@ -224,13 +196,11 @@ impl Settings {
         self.brightness
     }
 
-    /// The seconds without input before the panel dims, or zero for never.
     #[must_use]
     pub const fn dim_after_s(self) -> u16 {
         self.dim_after_s
     }
 
-    /// The seconds without input before the panel turns off, or zero for never.
     #[must_use]
     pub const fn sleep_after_s(self) -> u16 {
         self.sleep_after_s
@@ -251,60 +221,49 @@ impl Settings {
         self.rotation
     }
 
-    /// The set time of the alarm tool and whether it fires.
     #[must_use]
     pub const fn alarm(self) -> Alarm {
         self.alarm
     }
 
-    /// The loudness of the ticks of the speaker.
     #[must_use]
     pub const fn sound(self) -> Sound {
         self.sound
     }
 
-    /// The settings with another loudness of the ticks of the speaker.
     #[must_use]
     pub const fn with_sound(self, sound: Sound) -> Self {
         Self { sound, ..self }
     }
 
-    /// The settings with another set time or armed flag of the alarm tool.
     #[must_use]
     pub const fn with_alarm(self, alarm: Alarm) -> Self {
         Self { alarm, ..self }
     }
 
-    /// The host that the radio carries the reports to.
     #[must_use]
     pub const fn radio_host(self) -> RadioHost {
         self.radio_host
     }
 
-    /// The settings with another host of the radio.
     #[must_use]
     pub const fn with_radio_host(self, radio_host: RadioHost) -> Self {
         Self { radio_host, ..self }
     }
 }
 
-/// One setting that a list of settings shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Setting {
     Brightness,
-    /// The time without input before the panel dims.
     DimAfter,
-    /// The time without input before the panel turns its pixels off.
     SleepAfter,
     Haptics,
     Sound,
     Rotation,
-    /// The host of the radio.
     RadioHost,
 }
 
 impl Setting {
-    /// Every setting.
     pub const ALL: [Self; 7] = [
         Self::Brightness,
         Self::DimAfter,
@@ -314,19 +273,15 @@ impl Setting {
         Self::Rotation,
         Self::RadioHost,
     ];
-    /// The settings of the display list, in its order.
     pub const DISPLAY: [Self; 4] = [
         Self::Brightness,
         Self::DimAfter,
         Self::SleepAfter,
         Self::Rotation,
     ];
-    /// The settings of the Bluetooth list, in its order.
     pub const BLUETOOTH: [Self; 1] = [Self::RadioHost];
-    /// The most values that one setting offers.
     pub const MOST_CHOICES: u8 = 5;
 
-    /// The name that the peripheral registry lists.
     #[must_use]
     pub const fn name(self) -> &'static str {
         match self {
@@ -340,7 +295,6 @@ impl Setting {
         }
     }
 
-    /// The list that holds the setting.
     #[must_use]
     pub const fn home(self) -> Home {
         match self {
@@ -350,7 +304,6 @@ impl Setting {
         }
     }
 
-    /// How many values the setting offers.
     #[must_use]
     pub const fn choices(self) -> u8 {
         match self {
@@ -361,9 +314,6 @@ impl Setting {
         }
     }
 
-    /// The seconds that a choice of a quiet time offers, with zero for never and for every other setting.
-    ///
-    /// Every time to dim is shorter than every time to turn off, so each pair of choices makes valid settings.
     #[must_use]
     pub const fn quiet_s(self, choice: u8) -> u16 {
         match (self, choice) {
@@ -383,7 +333,6 @@ impl Setting {
         }
     }
 
-    /// The choice of a quiet time nearest to a time, the longer one at an equal distance, and never for zero alone.
     fn nearest(self, value: u16) -> u8 {
         if value == 0 {
             return 0;
@@ -397,7 +346,6 @@ impl Setting {
         })
     }
 
-    /// The offered value nearest to the present one, and the higher one at an equal distance.
     #[must_use]
     pub fn chosen(self, settings: Settings) -> u8 {
         match self {
@@ -429,9 +377,6 @@ impl Setting {
         }
     }
 
-    /// Reports whether the highlight of its values applies before a key keeps it.
-    ///
-    /// A rotation waits for the key, so the screen never turns under the knob, and a quiet time has nothing to preview.
     #[must_use]
     pub const fn previews(self) -> bool {
         match self {
@@ -440,7 +385,6 @@ impl Setting {
         }
     }
 
-    /// The settings with the offered value at `choice`, and with the last value for a choice past it.
     #[must_use]
     pub fn with(self, mut settings: Settings, choice: u8) -> Settings {
         let choice = choice.min(self.choices() - 1);
@@ -484,11 +428,6 @@ impl Setting {
     }
 }
 
-/// Writes the settings as one record and returns its length.
-///
-/// # Errors
-///
-/// Returns [`RecordFault::Room`] when the output is shorter than the record.
 pub fn encode(settings: &Settings, out: &mut [u8]) -> Result<usize, RecordFault> {
     record::write(out, MAGIC, FORMAT, |writer| {
         writer.byte(settings.brightness.value());
@@ -524,11 +463,6 @@ pub fn encode(settings: &Settings, out: &mut [u8]) -> Result<usize, RecordFault>
     })
 }
 
-/// Reads one settings record and checks every field.
-///
-/// # Errors
-///
-/// Returns the first fault of the envelope, then of the fields in record order, then of the timeouts together.
 pub fn decode(bytes: &[u8]) -> Result<Settings, RecordFault> {
     let mut reader = record::open(bytes, MAGIC, FORMAT)?;
     let brightness = Percent::new(reader.byte()?).ok_or(RecordFault::Usage)?;

@@ -1,7 +1,6 @@
 pub mod assets;
 pub mod assurance;
-pub mod broker_wire;
-pub mod components;
+pub mod comments;
 pub mod decisions;
 pub mod emulator;
 pub mod firmware;
@@ -9,9 +8,12 @@ pub mod foreign;
 pub mod http;
 pub mod image;
 pub mod lint_inheritance;
+pub mod native;
 pub mod page_style;
 pub mod private_copies;
 pub mod probe;
+#[path = "../../firmware/build/radio.rs"]
+pub mod radio_image;
 pub mod receipts;
 pub mod registry;
 pub mod retrieval;

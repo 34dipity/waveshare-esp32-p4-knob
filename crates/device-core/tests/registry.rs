@@ -6,7 +6,6 @@ use device_core::{
     registry::DESK,
 };
 
-/// The bindings that every built-in layer shares, in trigger order.
 const SWITCHING: [(Trigger, Action); 2] = [
     (Trigger::SwipeLeft, NEXT_LAYER),
     (Trigger::SwipeRight, PREVIOUS_LAYER),
@@ -16,12 +15,10 @@ fn chord(modifiers: Modifiers, key: KeyCode) -> Action {
     Action::Keys(KeyboardReport::chord(modifiers, &[key]).unwrap_or(KeyboardReport::RELEASED))
 }
 
-/// The bindings of a built-in layer whose knob bindings are the given ones.
 fn turning(knob: &[(Trigger, Action)]) -> Option<Vec<(Trigger, Action)>> {
     Some(knob.iter().chain(&SWITCHING).copied().collect())
 }
 
-/// The payload bytes that one binding of a built-in layer sends.
 fn sent(layer: u8, trigger: Trigger) -> Option<Vec<u8>> {
     let report = match DESK.layer(layer)?.action(trigger) {
         Action::Consumer(usage) => {
@@ -333,7 +330,6 @@ fn the_holds_of_the_switch_layer_name_the_usages_of_their_cited_keys() {
     );
 }
 
-/// The payload bytes that one soft key of a built-in page sends.
 fn key_sent(page: u8, key: u8) -> Option<Vec<u8>> {
     let report = match DESK.page(page)?.key(key)?.action() {
         Action::Keys(report) => Report::Keyboard(report),
@@ -355,7 +351,6 @@ fn key_sent(page: u8, key: u8) -> Option<Vec<u8>> {
     Some(report.payload().as_bytes().to_vec())
 }
 
-/// The names and the icons of the keys of one built-in page.
 fn keys_of(page: u8) -> Vec<(String, Icon)> {
     DESK.page(page)
         .into_iter()

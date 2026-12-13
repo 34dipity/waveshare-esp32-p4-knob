@@ -1,10 +1,7 @@
-//! The line that `knobctl time` prints for the time that it sent.
-
 use host_link::message::Offset;
 
 const SECONDS_PER_DAY: i64 = 86_400;
 
-/// Names the local time of day of the seconds since the Unix epoch and the offset from universal time.
 #[must_use]
 pub fn sent_line(seconds: u64, offset: Offset) -> String {
     let minutes = i64::from(offset.minutes());

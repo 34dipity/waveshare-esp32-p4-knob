@@ -1,34 +1,21 @@
-//! The words and the passphrase of `knobctl wifi`, whose faults name no byte of the passphrase.
-
 use device_core::wifi::{Credentials, Passphrase, PassphraseFault, Ssid, SsidFault};
 use std::{
     fmt,
     io::{self, BufRead},
 };
 
-/// What `knobctl wifi` asks of the device.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Keep the credentials of one network in place of the ones before.
     Keep(Credentials),
-    /// Forget the kept credentials.
     Forget,
 }
 
-/// Why the words and the input of `knobctl wifi` name no request.
-///
-/// A fault holds no byte of the input, so neither its text nor its debug form can show the passphrase.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WifiFault {
-    /// The words fit none of the three forms.
     Usage,
-    /// The network name breaks a rule of the core.
     Ssid(SsidFault),
-    /// The first line of the input holds no passphrase.
     NoPassphrase,
-    /// The input failed with an error of this sort.
     Input(io::ErrorKind),
-    /// The passphrase of this many bytes breaks a rule of the core.
     Passphrase {
         fault: PassphraseFault,
         length: usize,
@@ -72,14 +59,6 @@ impl fmt::Display for WifiFault {
 
 impl std::error::Error for WifiFault {}
 
-/// Reads the request of the words after `wifi`, and the passphrase of a protected network from the first line of the input.
-///
-/// The line ends at its first line feed, a carriage return before that feed leaves with it, and every other byte belongs to the passphrase.
-/// An open network and a forget leave the input unread, and a name that the core refuses fails before the input.
-///
-/// # Errors
-///
-/// Returns a fault for words outside the three forms, a name or a passphrase that the core refuses, and an input without a passphrase.
 pub fn request(words: &[&str], mut input: impl BufRead) -> Result<Request, WifiFault> {
     match words {
         ["--forget"] => Ok(Request::Forget),

@@ -49,7 +49,6 @@ impl Bench {
         presses
     }
 
-    /// Changes the levels now, keeps them for `micros`, and returns the offsets of the samples that pressed a key.
     fn hold(&mut self, levels: (bool, bool), micros: u64) -> Vec<u64> {
         let mut pressed = Vec::new();
         let mut offset = 0;

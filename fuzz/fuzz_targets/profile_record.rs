@@ -7,7 +7,6 @@ use device_core::{
 };
 use libfuzzer_sys::fuzz_target;
 
-/// An accepted profile record encodes back to its own bytes.
 fn check(bytes: &[u8]) {
     if let Ok(profile) = decode(bytes) {
         let mut record = [0; RECORD_CAPACITY];
@@ -16,7 +15,6 @@ fn check(bytes: &[u8]) {
     }
 }
 
-/// The input as the body of a record with a valid envelope, so the fields reach their checks.
 fn sealed(body: &[u8]) -> Vec<u8> {
     let body = &body[..body.len().min(usize::from(u16::MAX))];
     let mut record = Vec::from(MAGIC);
@@ -28,9 +26,6 @@ fn sealed(body: &[u8]) -> Vec<u8> {
     record
 }
 
-/// The body of the built-in desk profile with the input applied as edits, so the decoder meets valid records and their near variants.
-///
-/// Each four bytes of the input name a position, an operation, and a value: an overwrite, an insertion, or a removal.
 fn edited(input: &[u8]) -> Vec<u8> {
     let mut record = [0; RECORD_CAPACITY];
     let Ok(length) = encode(&DESK, &mut record) else {
@@ -60,7 +55,6 @@ fn edited(input: &[u8]) -> Vec<u8> {
     body
 }
 
-// No raw input, no input under a valid envelope, and no edit of a valid body stops the decoder.
 fuzz_target!(|bytes: &[u8]| {
     check(bytes);
     check(&sealed(bytes));

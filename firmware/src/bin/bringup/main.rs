@@ -27,11 +27,12 @@ use p4knob_bsp::{
     pins::{
         AUDIO_BIT_CLOCK, AUDIO_DATA_OUT, AUDIO_MASTER_CLOCK, AUDIO_WORD_SELECT, BOOT_KEY,
         BOOT_KEY_PRESSED, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA, PANEL_RESET,
+        RADIO_BOOT_STRAP, RADIO_ENABLE,
     },
     wire,
 };
 use p4knob_firmware::{
-    ffi::{chip::ChipReport, usb::UsbDevice},
+    ffi::{chip::ChipReport, extconn::RadioLink, usb::UsbDevice},
     output::output,
     time,
 };
@@ -52,7 +53,6 @@ const VOLUME_STEP: [Report; 2] = [
     Report::released(ReportId::Consumer),
 ];
 
-// The framework crates name the regulator channel in a type, so the build stops when the board names another one.
 const _: () = assert!(LINK.regulator_channel == 3);
 
 struct Bench<A> {
@@ -65,10 +65,13 @@ struct Bench<A> {
     wireless: Wireless,
 }
 
-/// Takes the peripherals and builds the bench, whose audio probe builds its stream when its command runs.
 fn start() -> Result<Bench<impl AudioStream>, EspError> {
     let peripherals = Peripherals::take()?;
     let pins = peripherals.pins;
+    RadioLink::bind(
+        wire!(pins.gpio54, RADIO_ENABLE),
+        wire!(pins.gpio6, RADIO_BOOT_STRAP),
+    )?;
     let bus = I2cDriver::new(
         peripherals.i2c1,
         wire!(pins.gpio7, BUS_DATA),
@@ -94,11 +97,11 @@ fn start() -> Result<Bench<impl AudioStream>, EspError> {
                 reset: output(wire!(pins.gpio29, PANEL_RESET), PANEL_RESET)?,
             },
             CardParts {
-                regulator: peripherals.ldo4,
-                slot: peripherals.sdmmc0,
-                clock: wire!(pins.gpio43, CARD_CLOCK).into(),
-                command: wire!(pins.gpio44, CARD_COMMAND).into(),
-                data: [
+                _regulator: peripherals.ldo4,
+                _slot: peripherals.sdmmc0,
+                _clock: wire!(pins.gpio43, CARD_CLOCK).into(),
+                _command: wire!(pins.gpio44, CARD_COMMAND).into(),
+                _data: [
                     wire!(pins.gpio39, CARD_DATA[0]).into(),
                     wire!(pins.gpio40, CARD_DATA[1]).into(),
                     wire!(pins.gpio41, CARD_DATA[2]).into(),
@@ -196,7 +199,7 @@ impl<A: AudioStream> Bench<A> {
                 Ok(())
             }
             Command::DisplayProbe => self.onboard.display(),
-            Command::CardInfo => self.onboard.card(self.wireless.started()),
+            Command::CardInfo => self.onboard.card(),
             Command::AudioClock => self.onboard.audio(),
             Command::OtaSlots => Services::slots(),
             Command::RadioInit => self.wireless.radio(),
@@ -204,7 +207,7 @@ impl<A: AudioStream> Bench<A> {
             Command::WifiJoin { network, password } => {
                 self.wireless.join(network, password.reveal())
             }
-            Command::SntpSync => Services::time(),
+            Command::SntpSync => self.services.time(),
             Command::Broker(address) => self.services.broker(address.reveal()),
             Command::BluetoothScan => self.wireless.bluetooth_scan(),
             Command::LowEnergyHid => self.wireless.low_energy_hid(),

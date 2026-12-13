@@ -1,6 +1,5 @@
 use p4knob_bsp::order::{Held, Offer, Placed};
 
-/// A bounded queue that the case drains, which hands an order back while it's full.
 struct Queue {
     items: Vec<u32>,
     room: usize,

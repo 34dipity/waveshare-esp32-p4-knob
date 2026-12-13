@@ -1,54 +1,32 @@
-//! The steps that a radio thread takes for the orders of its port.
-
 use device_core::{
     radio::{Hosts, Radio, RadioAsk, RadioEvent},
     settings::RadioHost,
 };
 
-/// The most asks that one order leaves: those of a choice and those of a pairing.
 const CAPACITY: usize = 6;
 
-/// The status of a confirmation of the stack for a send that left, `ESP_GATT_OK` of the framework.
 pub const SENT: u32 = 0x00;
-/// The status of a confirmation of the stack for a notification that it queued on a channel that became congested, `ESP_GATT_CONGESTED`.
 pub const QUEUED: u32 = 0x8F;
 
-/// What started the present run of the program, as the reset reason of the framework names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum StartCause {
-    /// The supply came up.
     PowerOn,
-    /// The reset line of the chip, which the bridge of the console drives.
     Pin,
-    /// A restart of the program itself.
     Software,
-    /// A panic, a watchdog, or a brownout.
     Fault,
-    /// Any other cause.
     Other,
 }
 
-/// Whether a failed first start of the coprocessor restarts the program, so the next run resets the coprocessor and transfers its firmware again.
-///
-/// The component takes the firmware once in each run, and a device failed a share of first starts with a time-out of the card bus.
-/// A run that a restart or a fault began keeps the schedule of tries, so a coprocessor that never answers restarts the board once at most.
 #[must_use]
 pub const fn restart_after_failed_start(cause: StartCause) -> bool {
     matches!(cause, StartCause::PowerOn | StartCause::Pin)
 }
 
-/// Whether the stack carries a notification whose confirmation names this status.
-///
-/// The stack drops a notification on a channel that was already congested and names `ESP_GATT_BUSY`.
-/// Each other status names a send that never left, as does a send without a confirmation.
 #[must_use]
 pub const fn carried(status: u32) -> bool {
     matches!(status, SENT | QUEUED)
 }
 
-/// The addresses of the bonds that the stack keeps out of its eviction: the peer of each slot.
-///
-/// The stack evicts the oldest disconnected bond beyond its limit, so a stranger that paired and left evicts a stranger first.
 pub fn protected(hosts: &Hosts) -> impl Iterator<Item = [u8; 6]> + '_ {
     hosts
         .slots
@@ -57,7 +35,6 @@ pub fn protected(hosts: &Hosts) -> impl Iterator<Item = [u8; 6]> + '_ {
         .map(|peer| peer.address)
 }
 
-/// The asks of one order, in the order that the thread carries them out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Steps {
     asks: [RadioAsk; CAPACITY],
@@ -72,13 +49,11 @@ impl Steps {
         }
     }
 
-    /// The asks in order.
     #[must_use]
     pub fn as_slice(&self) -> &[RadioAsk] {
         self.asks.get(..self.count).unwrap_or(&self.asks)
     }
 
-    /// Takes one ask after the earlier ones, which replaces an earlier advertising and repeats no disconnect.
     fn take(&mut self, ask: RadioAsk) {
         match ask {
             RadioAsk::Advertise(_) => self.drop_advertising(),
@@ -110,11 +85,6 @@ impl Steps {
     }
 }
 
-/// Pairs a new host in the place of the host that the port chose last.
-///
-/// The choice of that host goes first, so a pairing that replaced a held choice pairs that host.
-/// Without a central, the choice and the pairing each ask for an advertising, and the steps keep the advertising of the pairing alone.
-/// No bonded host of the earlier count of a slot then reconnects between the two.
 pub fn pair(radio: &mut Radio, host: RadioHost) -> Steps {
     let mut steps = Steps::new();
     for event in [RadioEvent::Choose(host), RadioEvent::Pair] {
@@ -123,4 +93,37 @@ pub fn pair(radio: &mut Radio, host: RadioHost) -> Steps {
         }
     }
     steps
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use device_core::radio::Advertisement;
+
+    #[test]
+    fn replacing_an_advertisement_preserves_other_commands_in_order() {
+        let announce = |discoverable| {
+            RadioAsk::Advertise(Advertisement {
+                address: [1; 6],
+                discoverable,
+            })
+        };
+        let mut steps = Steps::new();
+        for ask in [
+            RadioAsk::Link(true),
+            announce(false),
+            RadioAsk::Accept(false),
+            announce(true),
+        ] {
+            steps.take(ask);
+        }
+        assert_eq!(
+            steps.as_slice(),
+            &[
+                RadioAsk::Link(true),
+                RadioAsk::Accept(false),
+                announce(true)
+            ]
+        );
+    }
 }

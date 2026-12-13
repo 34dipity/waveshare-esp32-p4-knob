@@ -29,7 +29,6 @@ impl ChipReport {
     }
 }
 
-/// The fewest bytes that have stayed free on the stack of the main task since it started, or none without that task.
 #[must_use]
 pub fn main_stack_free() -> Option<u32> {
     // SAFETY: the name is a valid NUL-terminated string, and the function only reads the task list.
@@ -41,9 +40,6 @@ pub fn main_stack_free() -> Option<u32> {
     Some(unsafe { sys::uxTaskGetStackHighWaterMark(task) })
 }
 
-/// The clock of the run time statistics and the time that the idle task of a core has run, both in microseconds.
-///
-/// The settings count run time with the 64-bit counter of the timer of the framework, so the clock reads that timer.
 #[must_use]
 pub fn idle_reading(core: u8) -> IdleReading {
     // SAFETY: the function reads the timer of the framework and takes no arguments.
@@ -56,9 +52,6 @@ pub fn idle_reading(core: u8) -> IdleReading {
     }
 }
 
-/// The fewest bytes that have stayed free on the stack of the calling task since it started.
-///
-/// The framework's task header asks for sparing use of the lookup by name, so a caller on the task that it measures reads its own stack.
 #[must_use]
 pub fn own_stack_free() -> u32 {
     // SAFETY: a null handle names the calling task, which runs for the length of the call.

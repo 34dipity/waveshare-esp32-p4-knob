@@ -1,20 +1,13 @@
-//! The words of `knobctl dial` and the line that it prints for each turn and tap of the dial.
-
 use crate::client::Answer;
 use device_core::host::{Dial, DialFault};
 use std::fmt;
 
-/// The lowest bound of a dial whose words name none.
 pub const LOWEST: i16 = 0;
-/// The highest bound of a dial whose words name none.
 pub const HIGHEST: i16 = 100;
 
-/// Why the words of `knobctl dial` name no dial.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DialWordsFault {
-    /// The words fit no form of the options.
     Usage(String),
-    /// The core refuses the label, the bounds, or the value.
     Dial(DialFault),
 }
 
@@ -29,11 +22,6 @@ impl fmt::Display for DialWordsFault {
 
 impl std::error::Error for DialWordsFault {}
 
-/// Reads the options `--label`, `--value`, `--min`, and `--max`, and judges the dial with the constructor of the core.
-///
-/// # Errors
-///
-/// Returns a usage fault for words outside the options, and the fault of the core for a dial that it refuses.
 pub fn request(words: &[&str]) -> Result<Dial, DialWordsFault> {
     let usage = |problem: &str| DialWordsFault::Usage(problem.to_owned());
     let mut label = None;
@@ -80,9 +68,6 @@ pub fn request(words: &[&str]) -> Result<Dial, DialWordsFault> {
     .map_err(DialWordsFault::Dial)
 }
 
-/// The line that `knobctl dial` prints for a turn or a tap, or none for the close of the dial and every other answer.
-///
-/// A turn names its direction as `+1` or `-1` and the value after it, and a tap names the value that it pressed.
 #[must_use]
 pub fn line(answer: &Answer) -> Option<String> {
     match answer {

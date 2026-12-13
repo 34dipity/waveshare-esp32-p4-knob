@@ -1,15 +1,10 @@
 #![no_main]
 
-//! Byte-driven event sequences through the state machine of the core.
-//!
-//! The input picks the profile and then one input after another, each of which expands to the samples that an adapter would give.
-//! Each transition meets the report contract and the dial contract that the random sequence test of the core checks.
-//! After the input ends, every input lifts, the link answers, and the time passes every limit.
-//! The host then holds no key, control, or button, and no temporary layer shows.
-
 use device_core::{
     app::{Acceleration, App, Event, Tuning, View},
-    binding::{Action, Hold, KnobFeel, Layer, LayerChange, Macro, Name, Page, Profile, SoftKey, Trigger},
+    binding::{
+        Action, Hold, KnobFeel, Layer, LayerChange, Macro, Name, Page, Profile, SoftKey, Trigger,
+    },
     hid::{
         Axis, ConsumerReport, ConsumerUsage, KeyCode, KeyboardReport, Modifiers, PointerReport,
         RELEASES, Report, ReportId,
@@ -59,7 +54,6 @@ const START: u64 = 100_000_000;
 const CENTER: Point = Point { x: 233, y: 233 };
 const SETTLE_US: u64 = 30_000_000;
 const LONGEST_DRAIN: usize = 4_096;
-/// The inputs that one run takes, so a long input ends within the time of a run.
 const MOST_INPUTS: usize = 256;
 
 fn name(text: &str) -> Name {
@@ -78,13 +72,17 @@ fn undo() -> KeyboardReport {
 }
 
 fn hold(moves: KeyCode) -> Action {
-    Action::Hold(Hold::new(Modifiers::LEFT_GUI, KeyCode::TAB, moves).expect("the hold names a modifier"))
+    Action::Hold(
+        Hold::new(Modifiers::LEFT_GUI, KeyCode::TAB, moves).expect("the hold names a modifier"),
+    )
 }
 
-/// A profile with holds, a temporary layer, macros, and a page of soft keys.
 fn rich() -> Profile {
     let mix = Layer::new(name("Mix"))
-        .bind(Trigger::Clockwise, Action::Consumer(ConsumerUsage::VOLUME_INCREMENT))
+        .bind(
+            Trigger::Clockwise,
+            Action::Consumer(ConsumerUsage::VOLUME_INCREMENT),
+        )
         .bind(Trigger::Counterclockwise, Action::Keys(undo()))
         .bind(Trigger::HeldClockwise, hold(KeyCode::TAB))
         .bind(Trigger::HeldCounterclockwise, hold(KeyCode::LEFT_ARROW))
@@ -96,7 +94,11 @@ fn rich() -> Profile {
         .bind(Trigger::SwipeDown, Action::Assistant(EventType::Tap));
     let quick = Layer::new(name("Quick"))
         .temporary()
-        .with_feel(KnobFeel::new(false, 1, true).expect("the feel is valid").accelerated())
+        .with_feel(
+            KnobFeel::new(false, 1, true)
+                .expect("the feel is valid")
+                .accelerated(),
+        )
         .bind(Trigger::Clockwise, Action::Assistant(EventType::Clockwise))
         .bind(Trigger::Counterclockwise, Action::Pointer(wheel(-1)))
         .bind(Trigger::Tap, Action::Macro(1))
@@ -117,8 +119,16 @@ fn rich() -> Profile {
         name("Edit"),
         &[
             SoftKey::new(name("Undo"), Icon::Keyboard, Action::Keys(undo())),
-            SoftKey::new(name("Mute"), Icon::Keyboard, Action::Consumer(ConsumerUsage::MUTE)),
-            SoftKey::new(name("Quick"), Icon::Keyboard, Action::Layer(LayerChange::To(1))),
+            SoftKey::new(
+                name("Mute"),
+                Icon::Keyboard,
+                Action::Consumer(ConsumerUsage::MUTE),
+            ),
+            SoftKey::new(
+                name("Quick"),
+                Icon::Keyboard,
+                Action::Layer(LayerChange::To(1)),
+            ),
         ],
     )
     .expect("the page is valid");
@@ -127,7 +137,6 @@ fn rich() -> Profile {
         .expect("the rich profile is valid")
 }
 
-/// The app with the link and the host that the adapters stand for, driven by the bytes of the input.
 struct Run<'a> {
     app: App,
     profile: &'a Profile,
@@ -149,7 +158,11 @@ impl<'a> Run<'a> {
     }
 
     fn take(&mut self, event: Event) {
-        let shown = self.dial && !matches!(event, Event::DialOpened(_) | Event::DialClosed | Event::HostLeft);
+        let shown = self.dial
+            && !matches!(
+                event,
+                Event::DialOpened(_) | Event::DialClosed | Event::HostLeft
+            );
         let transition = self.app.transition(self.profile, event);
         self.app = transition.state;
         let effects = transition.effects;
@@ -164,9 +177,15 @@ impl<'a> Run<'a> {
         };
         if let Some(report) = effects.send {
             assert!(self.linked, "{event:?} sent {report:?} without a link");
-            assert!(!self.in_flight, "{event:?} sent {report:?} while another report waited");
+            assert!(
+                !self.in_flight,
+                "{event:?} sent {report:?} while another report waited"
+            );
             if let Some(owed) = self.owed.first().copied() {
-                assert!(report.is_released(), "a new link sent {report:?} before its releases");
+                assert!(
+                    report.is_released(),
+                    "a new link sent {report:?} before its releases"
+                );
                 if report == owed {
                     self.owed.remove(0);
                 }
@@ -227,7 +246,6 @@ impl<'a> Run<'a> {
         }));
     }
 
-    /// One input that the next bytes describe.
     fn input(&mut self) {
         let kind = self.byte();
         let value = self.byte();
@@ -379,7 +397,11 @@ impl<'a> Run<'a> {
 
 fuzz_target!(|data: &[u8]| {
     let rich = rich();
-    let profile = if data.first().is_some_and(|byte| byte & 1 == 1) { &rich } else { &DESK };
+    let profile = if data.first().is_some_and(|byte| byte & 1 == 1) {
+        &rich
+    } else {
+        &DESK
+    };
     let mut run = Run {
         app: App::new(TUNING, profile.home(), Settings::DEFAULT).with_radios(Radios::BOTH),
         profile,
@@ -399,11 +421,16 @@ fuzz_target!(|data: &[u8]| {
     }
     run.settle();
     for last in run.host.into_iter().flatten() {
-        assert!(last.is_released(), "the host holds {last:?} after every input lifted");
+        assert!(
+            last.is_released(),
+            "the host holds {last:?} after every input lifted"
+        );
     }
     if let View::Layer(layer) = run.app.view() {
         assert!(
-            profile.layer(layer).is_none_or(|shown| !shown.is_temporary()),
+            profile
+                .layer(layer)
+                .is_none_or(|shown| !shown.is_temporary()),
             "the temporary layer {layer} stayed through a quiet period"
         );
     }

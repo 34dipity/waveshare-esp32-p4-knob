@@ -9,16 +9,10 @@
 #include "esp_codec_dev_types.h"
 #include "recorder.h"
 
-/*
- * The saved device definition gives the bus address in its 8-bit form and the bus rate.
- * It runs the codec as a follower of the stream with the master clock of the chip.
- * Its labels name the two microphones on the first two inputs, and the component parses them from text like this.
- */
 #define DEFINITION_ADDRESS 0x80
 #define BUS_HERTZ 400000
 #define MICROPHONE_LABELS "FL,FR"
 
-/* The saved peripheral definition gives the format of the stream. */
 #define SAMPLE_RATE 16000
 #define SAMPLE_BITS 16
 #define CHANNELS 2
@@ -26,7 +20,6 @@
 
 #define TRANSFER_TIMEOUT_MS 100
 
-/* The registers that the driver reads in each part of the life of the codec. */
 #define OPEN_READS 14
 #define FORMAT_READS 2
 #define START_READS 10
@@ -36,12 +29,6 @@ struct i2c_master_bus_t {
     int unused;
 };
 
-/*
- * The bus control of the component needs the newer bus driver of the framework, which the firmware leaves out.
- * This control frames a transfer as that one does.
- * The 7-bit address is the upper seven bits of the definition's address.
- * A write carries the register and its value, and a read follows a write of the register.
- */
 typedef struct {
     audio_codec_ctrl_if_t base;
     i2c_master_dev_handle_t device;
@@ -50,7 +37,6 @@ typedef struct {
 static struct i2c_master_bus_t bus;
 static control_t control;
 
-/* The trace never runs a processing module of the driver, so the harness gives both modules no operation. */
 const esp_audio_hw_alc_t es7210_alc_ops = {0};
 const esp_audio_hw_mute_t es7210_mute_ops = {0};
 
@@ -114,13 +100,6 @@ static void result(int code)
     trace_result(code == ESP_CODEC_DEV_OK ? ESP_OK : ESP_FAIL);
 }
 
-/*
- * Runs the calls of the component's device layer in its order, over registers that all read as one value.
- * Creating the codec opens it.
- * The open call of that layer sets the format, then enables the input path, at lines 278 and 286 of `src/esp_codec_dev.c`.
- * Its close call disables the input path at line 987.
- * The firmware keeps the gain that the open sequence writes, so no gain call follows.
- */
 static void life(const char *state, uint8_t answer)
 {
     es7210_codec_cfg_t definition = {
@@ -151,7 +130,6 @@ static void life(const char *state, uint8_t answer)
     section("stop", state, STOP_READS, answer);
     result(codec->adc_if->ops.enable(codec, false));
 
-    /* The firmware never runs the close sequence, so the harness drops the codec. */
     script_require_spent();
     free((void *)codec);
 }

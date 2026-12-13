@@ -8,7 +8,6 @@ use device_ui::canvas::PIXELS;
 use p4knob_bsp::stack::TASKS_FUTURE_BYTES;
 use std::io;
 
-/// The most bytes that the tasks hold between two polls, which the board crate sets for the main stack.
 const RUN_BYTES: usize = TASKS_FUTURE_BYTES as usize;
 
 #[test]
@@ -43,4 +42,16 @@ fn the_announcement_of_every_chip_fits_the_buffer_that_the_board_lends() {
         let mut out = [0; ANNOUNCE_BYTES];
         assert!(device.discovery_payload(&mut out).is_ok(), "{chip:02x?}");
     }
+}
+
+#[test]
+fn each_runtime_test_bounds_pending_frames() -> io::Result<()> {
+    use device_preview::board::FRAME_BYTES;
+
+    let limit = 64 * 1024 * 1024 / FRAME_BYTES;
+    bench!(_rig, plain, DESK);
+    assert!((1..=limit).contains(&plain.frame_limit));
+    bench!(_rig, prepared, DESK, |_| {});
+    assert!((1..=limit).contains(&prepared.frame_limit));
+    Ok(())
 }

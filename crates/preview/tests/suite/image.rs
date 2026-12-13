@@ -5,7 +5,6 @@ use device_preview::{
 use device_ui::canvas::{SIDE, panel_pixel};
 use std::io;
 
-/// A black frame whose first pixels hold the given panel pixels.
 fn frame(pixels: &[u16]) -> Vec<u8> {
     let mut frame = vec![0; FRAME_BYTES];
     for (bytes, pixel) in frame.as_chunks_mut::<2>().0.iter_mut().zip(pixels) {

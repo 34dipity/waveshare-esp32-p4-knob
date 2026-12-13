@@ -28,12 +28,9 @@ mutation_base = "0000000000000000000000000000000000000000"
 fuzz_targets = ["settings_record", "host_frames"]
 miri_tests = ["midi"]
 "#;
-/// The base commit that the test inventory names before a campaign.
 const UNSET_BASE: &str = "0000000000000000000000000000000000000000";
-/// The commit that the campaign of a test covers.
 const CAMPAIGN: &str = "1111111111111111111111111111111111111111";
 
-/// A small checkout with the inventory, the core, the host link, the fuzz package, and files that no suite builds.
 const FILES: &[(&str, &str)] = &[
     (INVENTORY_PATH, INVENTORY),
     ("verification/Dockerfile", "FROM scratch\n"),
@@ -86,8 +83,8 @@ const FILES: &[(&str, &str)] = &[
     ("target/debug/build/out.rs", "pub fn generated() {}\n"),
 ];
 
-/// The files of the core that each suite of the core covers, in byte order.
-const CORE_FILES: [&str; 6] = [
+const CORE_FILES: [&str; 7] = [
+    "Cargo.toml",
     "crates/device-core/Cargo.toml",
     "crates/device-core/src/input.rs",
     "crates/device-core/src/input/knob.rs",
@@ -106,7 +103,6 @@ fn sha256(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-/// The digest of files that come in the byte order of their paths, written apart from the one under test.
 fn framed(files: &[(&str, &[u8])]) -> String {
     let mut hasher = Sha256::new();
     for (path, bytes) in files {
@@ -118,7 +114,6 @@ fn framed(files: &[(&str, &[u8])]) -> String {
     format!("{:x}", hasher.finalize())
 }
 
-/// A command without the variables that a Git hook sets, so that Git inside a test checkout never reaches the repository of the project.
 fn isolated(mut command: Command) -> Command {
     for (name, _) in env::vars_os() {
         if name.to_string_lossy().starts_with("GIT_") {
@@ -145,7 +140,6 @@ fn owned(paths: &[&str]) -> Vec<String> {
     paths.iter().map(|path| (*path).to_owned()).collect()
 }
 
-/// A checkout in a directory of its own under the temporary directory, which it removes when it drops.
 struct Checkout(PathBuf);
 
 impl Checkout {
@@ -181,7 +175,6 @@ impl Checkout {
         fs::read_to_string(self.0.join(path)).ok()
     }
 
-    /// Runs every suite with commands that pass, so that each suite holds the receipt of a pass.
     fn passed(&self) -> Checked {
         let image = image()?;
         for suite in Suite::ALL {
@@ -197,9 +190,6 @@ impl Checkout {
         Ok(())
     }
 
-    /// Runs a campaign that passes over the present inventory as the given commit, and names that commit as the base.
-    ///
-    /// The returned history holds the commit with the inventory of the campaign.
     fn campaigned(&self, commit: &str) -> Result<(Receipt, Recorded), String> {
         let receipt = run(
             self.root(),
@@ -219,10 +209,8 @@ impl Checkout {
     }
 }
 
-/// A history that holds each commit with the bytes of its inventory.
 struct Recorded {
     commits: Vec<(String, Vec<u8>)>,
-    /// Whether each question fails, as a history without its tool would.
     broken: bool,
 }
 
@@ -313,6 +301,7 @@ fn a_package_brings_its_build_script_its_path_dependencies_and_the_lockfile_of_a
         covered(checkout.root(), Suite::Proofs, &inventory).map_err(text)?,
         [
             "Cargo.lock",
+            "Cargo.toml",
             "crates/device-core/Cargo.toml",
             "crates/device-core/build.rs",
             "crates/device-core/src/input.rs",
@@ -714,7 +703,7 @@ fn the_gate_refuses_a_receipt_whose_covered_files_changed_and_keeps_the_others()
             &[],
         ),
         ("verification/Dockerfile", Some("FROM busybox\n"), &[]),
-        ("Cargo.toml", Some("[workspace]\nmembers = []\n"), &[]),
+        ("Cargo.toml", Some("[workspace]\nmembers = []\n"), EVERY),
         ("Cargo.lock", Some("version = 3\n"), &[]),
         ("fuzz/artifacts/settings_record/crash-2", Some("\u{2}"), &[]),
         (
@@ -908,6 +897,7 @@ fn a_receipt_reads_back_as_written_and_refuses_each_malformed_field() -> Checked
         commit: None,
     };
     let written = receipt.text();
+    assert!(written.starts_with("version = "));
     assert_eq!(parse(&written), Ok(receipt.clone()));
     let failed = Receipt {
         outcome: Outcome::Fail,
@@ -1044,5 +1034,97 @@ fn the_assurance_command_names_each_suite_without_a_receipt_and_passes_receipts_
         "{}",
         String::from_utf8_lossy(&accepted.stderr)
     );
+    Ok(())
+}
+
+#[test]
+fn every_selected_package_contributes_its_sources_and_tests_to_the_digest() -> Checked {
+    let checkout = Checkout::new("peripheral-sources")?;
+    let mut inventory = inventory(INVENTORY).map_err(|fault| format!("{fault:?}"))?;
+    for package in [
+        "p4knob-bsp",
+        "device-runtime",
+        "device-sockets",
+        "host-link",
+    ] {
+        let root = format!("crates/{package}");
+        checkout.write(
+            &format!("{root}/Cargo.toml"),
+            &format!("[package]\nname = \"{package}\"\n"),
+        )?;
+        checkout.write(&format!("{root}/src/lib.rs"), "pub fn send() {}\n")?;
+        checkout.write(
+            &format!("{root}/tests/link.rs"),
+            "#[test]\nfn closes() {}\n",
+        )?;
+        checkout.write(
+            &format!("{root}/tests/suite/epoch.rs"),
+            "fn disconnect() {}\n",
+        )?;
+        inventory.mutation_files.push(format!("{root}/src/lib.rs"));
+        inventory.miri_tests.push(format!("{package}::link"));
+        inventory.core_harnesses.push(format!("{package}::proof"));
+        for suite in [
+            Suite::Proofs,
+            Suite::Mutations,
+            Suite::Campaign,
+            Suite::Miri,
+        ] {
+            let paths = covered(checkout.root(), suite, &inventory).map_err(text)?;
+            assert!(
+                paths.contains(&format!("{root}/src/lib.rs")),
+                "{package} {suite:?}"
+            );
+            assert_eq!(
+                paths.contains(&format!("{root}/tests/link.rs")),
+                suite != Suite::Proofs
+            );
+            if matches!(suite, Suite::Mutations | Suite::Campaign) {
+                assert!(paths.contains(&format!("{root}/tests/suite/epoch.rs")));
+            }
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn embedded_bytes_and_test_modules_are_assurance_inputs() -> Checked {
+    let checkout = Checkout::new("embedded")?;
+    let manifest = INVENTORY.replace("miri_tests = [\"midi\"]", "miri_tests = [\"suite\"]");
+    checkout.write(INVENTORY_PATH, &manifest)?;
+    checkout.write(".cargo/config.toml", "[build]\njobs = 2\n")?;
+    checkout.write(
+        "crates/device-core/src/tables.rs",
+        r#"const TABLE: &[u8] = include_bytes!("../assets/icon.bin");"#,
+    )?;
+    checkout.write("crates/device-core/assets/icon.bin", "bitmap")?;
+    checkout.write("crates/device-core/tests/suite/main.rs", "mod trace;")?;
+    checkout.write(
+        "crates/device-core/tests/suite/trace.rs",
+        r#"fn load() { let _ = include_str!(
+    "../../../../verification/report.trace"
+); }"#,
+    )?;
+    checkout.write("verification/report.trace", "open")?;
+    checkout.passed()?;
+    for (path, stale) in [
+        (
+            "verification/report.trace",
+            Vec::from([Suite::Mutations, Suite::Miri]),
+        ),
+        ("crates/device-core/assets/icon.bin", Suite::ALL.to_vec()),
+        (".cargo/config.toml", Suite::ALL.to_vec()),
+    ] {
+        let previous = checkout.read(path).ok_or("missing source")?;
+        checkout.write(path, &format!("{previous}\n"))?;
+        for suite in Suite::ALL {
+            assert_eq!(
+                check(checkout.root(), suite).is_err(),
+                stale.contains(&suite),
+                "{path} {suite:?}"
+            );
+        }
+        checkout.write(path, &previous)?;
+    }
     Ok(())
 }

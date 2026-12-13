@@ -33,15 +33,10 @@ use pcf85063::{Kept, READ_BYTES, READ_START};
 
 const SECOND_US: u64 = 1_000_000;
 
-/// How often the bus task reads the power manager.
 const POWER_PERIOD_US: u64 = 2_000_000;
 
-/// How many steps of the playback codec the task walks before it lets the other tasks run.
 const STEPS_PER_TURN: usize = 8;
 
-/// Walks the steps of one sequence of the playback codec, and lets the other tasks run after each few of them.
-///
-/// An update reads its register and writes the read value with the bits of its mask replaced.
 async fn walk(codec: &mut impl PlaybackIo, steps: &[es8389::Step]) -> Result<(), PlaybackFault> {
     for (index, step) in steps.iter().enumerate() {
         match *step {
@@ -63,27 +58,20 @@ async fn walk(codec: &mut impl PlaybackIo, steps: &[es8389::Step]) -> Result<(),
     Ok(())
 }
 
-/// Opens the playback codec, selects the format of the stream, and starts the output path.
 async fn open(codec: &mut impl PlaybackIo) -> Result<(), PlaybackFault> {
     walk(codec, &es8389::OPEN).await?;
     walk(codec, &es8389::FORMAT).await?;
     walk(codec, &es8389::START).await
 }
 
-/// The output path of the playback codec as the task left it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Output {
-    /// The codec holds no step of this run, or it refused one.
     Closed,
     Stopped,
     Running,
 }
 
 impl Output {
-    /// Brings the path to what a sound asks for and answers what the path is then.
-    ///
-    /// A closed codec walks its open, format, and start sequences, and a stopped one walks its start sequence.
-    /// A refused step turns the amplifier off and closes the codec, so the next ask opens it again.
     async fn serve(&mut self, codec: &mut impl PlaybackIo, wanted: bool) -> CodecPath {
         let walked = match (wanted, *self) {
             (true, Self::Running) | (false, Self::Stopped | Self::Closed) => Ok(()),
@@ -109,7 +97,6 @@ impl Output {
         }
     }
 
-    /// Serves an ask of the audio task that waits, and answers it.
     async fn serve_waiting(&mut self, system: &System, codec: &mut impl PlaybackIo) {
         if let Some(wanted) = system.path_asks.try_take() {
             let path = self.serve(codec, wanted).await;
@@ -118,23 +105,16 @@ impl Output {
     }
 }
 
-/// The other devices of the bus, which the task reads between two contact readings and after a restart pause.
 struct Peers {
-    /// The output path of the playback codec, which follows the asks of the audio task.
     output: Output,
-    /// The input path of the input codec, which follows the asks of the audio task.
     input: Input,
-    /// The instant of the next reading of the power manager.
     next_power: Micros,
-    /// The motion sensor once its setup holds.
     motion: Option<Sensor>,
     report: BusReport,
-    /// The report that the core task took last, or none before the first.
     passed: Option<BusReport>,
 }
 
 impl Peers {
-    /// Waits until an instant and serves each ask of the audio task for either codec that arrives before it.
     async fn serve_until(
         &mut self,
         system: &System,
@@ -163,7 +143,6 @@ impl Peers {
         }
     }
 
-    /// Reads each device whose period passed, and passes a changed report once in each power period.
     async fn poll(
         &mut self,
         system: &System,
@@ -190,16 +169,12 @@ impl Peers {
     }
 }
 
-/// The detector of the motion sensor and the instant of its next reading.
 struct Sensor {
     next: Micros,
     motion: Motion,
 }
 
 impl Sensor {
-    /// Reads the identity and writes the setup of the publisher's example, and gives the readings that follow when both hold.
-    ///
-    /// Another identity or a refused transfer ends the setup, so the sensor gives no reading in this run.
     fn set_up(
         time: &impl Timebase,
         sensor: &mut impl MotionIo,
@@ -230,9 +205,6 @@ impl Sensor {
         (sensor, answer)
     }
 
-    /// Reads the sensor once its period passed, notes the sample in the answer, and passes a motion to the core.
-    ///
-    /// A refused reading leaves the detector as it is and states no answer.
     async fn poll(
         &mut self,
         system: &System,
@@ -244,7 +216,6 @@ impl Sensor {
         if now < self.next {
             return;
         }
-        // The readings keep a grid of the period, so the length of a contact reading never stretches it.
         let period = u64::from(MOTION_PERIOD_US);
         let due = self.next.0.saturating_add(period);
         self.next = Micros(if due > now.0 {
@@ -271,9 +242,6 @@ impl Sensor {
     }
 }
 
-/// Reads the registers of the power manager, each in its own transfer, and states the battery with the answer of the chip.
-///
-/// A refused transfer or a reading of another chip states that the device read no battery.
 fn read_power(power: &mut impl PowerIo) -> (Battery, Answer<PowerRegisters>) {
     let mut values = [0; axp2101::REGISTERS.len()];
     for (value, register) in values.iter_mut().zip(axp2101::REGISTERS) {
@@ -291,7 +259,6 @@ fn read_power(power: &mut impl PowerIo) -> (Battery, Answer<PowerRegisters>) {
     });
     match axp2101::read(values) {
         Ok(axp2101::Reading::Absent) => (Battery::Absent, registers),
-        // The codec refuses a percentage past 100, so every reading names a state of charge.
         Ok(axp2101::Reading::Present { percent, charge }) => (
             StateOfCharge::new(percent).map_or(Battery::Unread, |level| Battery::Present {
                 level,
@@ -311,9 +278,6 @@ fn read_power(power: &mut impl PowerIo) -> (Battery, Answer<PowerRegisters>) {
     }
 }
 
-/// Reads the real-time clock once, and a kept time sets the clock of the core with the instant of the read.
-///
-/// A refused transfer or a reading without a time leaves the clock of the core as it is.
 async fn keep_time(
     system: &System,
     time: &impl Timebase,
@@ -336,13 +300,11 @@ async fn keep_time(
     clock_answer(&registers)
 }
 
-/// Reads the registers from `Control_1` through the years register, or none from a clock that takes no transfer.
 fn read_clock(clock: &mut impl ClockIo) -> Option<[u8; READ_BYTES]> {
     let mut registers = [0; READ_BYTES];
     (clock.write(&[READ_START]).is_ok() && clock.read(&mut registers).is_ok()).then_some(registers)
 }
 
-/// The oscillator flag and the free byte of a reading of the clock.
 const fn clock_answer(registers: &[u8; READ_BYTES]) -> Answer<ClockAnswer> {
     Answer::Read(ClockAnswer {
         stopped: pcf85063::oscillator_stopped(registers),
@@ -350,10 +312,6 @@ const fn clock_answer(registers: &[u8; READ_BYTES]) -> Answer<ClockAnswer> {
     })
 }
 
-/// Writes the host time that the clock is owed, moved on by the whole seconds since its arrival.
-///
-/// A refused write leaves without a retry, so a dead chip costs one transfer for each host time.
-/// A written time reads the clock again, and the answer of that reading or of the refused write follows.
 fn write_owed(
     system: &System,
     time: &impl Timebase,
@@ -371,18 +329,14 @@ fn write_owed(
     Some(read_clock(clock).map_or(Answer::Silent, |registers| clock_answer(&registers)))
 }
 
-/// The bytes of the three answers that the start sequence reads.
 const START_ANSWER_BYTES: usize = 12;
 
-/// What one reading says about the finger.
 enum Reading {
     Rests(Point),
     Lifted,
-    /// The controller gave no report that the task can read.
     Unreadable,
 }
 
-/// Walks the steps on the bus and fills the answers with the bytes of each read in order.
 async fn exchange(
     controller: &mut impl ControllerIo,
     time: &impl Timebase,
@@ -404,7 +358,6 @@ async fn exchange(
     Ok(())
 }
 
-/// Resets the controller and puts it in the mode that the publisher's driver reads reports in.
 async fn start(
     controller: &mut impl ControllerIo,
     time: &impl Timebase,
@@ -433,10 +386,6 @@ async fn read(controller: &mut impl ControllerIo, time: &impl Timebase) -> Readi
     }
 }
 
-/// Reads the controller on a period until it stays unreadable.
-///
-/// An unreadable report says nothing about the finger, so it changes no contact.
-/// After as many unreadable reports in a row as the publisher's driver tries, the task cancels the contact.
 async fn follow(
     system: &System,
     time: &impl Timebase,
@@ -492,13 +441,6 @@ async fn follow(
     }
 }
 
-/// Owns the shared bus, starts the capacitive controller, and passes each of its readings to the core.
-///
-/// The task reads on a period, as the publisher's examples do, so a lift arrives without an interrupt.
-/// The bus has this one owner, so each later device of the bus joins this task between two readings.
-/// It reads the real-time clock once in each run, and it writes each owed host time between two readings or after a restart pause.
-/// It reads the power manager every two seconds at the same places, so a dead controller leaves the battery reading alone.
-/// It sets up the motion sensor once in each run and reads it every 100 ms at the same places.
 pub async fn bus_task(
     system: &System,
     time: &impl Timebase,
@@ -525,7 +467,6 @@ pub async fn bus_task(
         if start(&mut bus, time).await.is_ok() {
             follow(system, time, &mut bus, &mut peers).await;
         } else {
-            // A silent controller leaves the sounds alone, so the pause serves each ask of the audio task.
             let until = Micros(time.now().0.saturating_add(RESTART_PAUSE_US));
             peers.serve_until(system, time, &mut bus, until).await;
         }

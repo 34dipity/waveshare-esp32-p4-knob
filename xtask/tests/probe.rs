@@ -487,3 +487,31 @@ fn the_ending_of_the_emulator_names_its_status_and_the_last_lines_of_its_error_s
         "the emulator ran until the probe stopped it, and its error stream ended with: qemu-system-riscv32: Could not find ROM image 'esp32p4-rom.bin'"
     );
 }
+
+#[test]
+fn a_task_watchdog_report_stops_the_probe_even_if_other_tasks_run() {
+    let line = "E (5364) task_wdt: Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:";
+    let transcript = format!("{line}\n{COMPLETE}");
+    assert_eq!(
+        verdict(&transcript, LOWEST_REVISION),
+        Err(ProbeFault::Crashed(line.to_owned()))
+    );
+    assert!(settled(line));
+}
+
+#[test]
+fn two_allocation_failures_do_not_exercise_the_radio() {
+    let transcript = COMPLETE.replace(
+        "ESP_ERR_TIMEOUT (error code 263)",
+        "ESP_ERR_NO_MEM (error code 257)",
+    );
+    assert!(verdict(&transcript, LOWEST_REVISION).is_err());
+    assert!(
+        verdict(
+            &replacing(RADIO, "probe radio started")
+                .replace(RADIO_AGAIN, "probe radio again failed: ESP_ERR_NO_MEM"),
+            LOWEST_REVISION
+        )
+        .is_err()
+    );
+}

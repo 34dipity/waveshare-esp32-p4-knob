@@ -4,10 +4,8 @@ use crate::{
     tables,
 };
 
-/// The core owns the icons, and the pinned outlines draw each one in the order of its list.
 pub use device_core::icon::Icon;
 
-/// A side of the square that an icon fills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IconSize {
     Small,
@@ -17,7 +15,6 @@ pub enum IconSize {
 impl IconSize {
     pub const ALL: [Self; 2] = [Self::Small, Self::Large];
 
-    /// The side of the square in pixels.
     #[must_use]
     pub const fn px(self) -> u16 {
         match self {
@@ -28,7 +25,6 @@ impl IconSize {
 }
 
 impl Canvas<'_> {
-    /// Draws an icon in the square around `center`.
     pub fn icon(&mut self, icon: Icon, size: IconSize, center: Position, ink: Ink) {
         let side = size.px();
         let half = Length::px(i32::from(side) / 2).units();

@@ -1,7 +1,6 @@
 use device_core::time::Micros;
 use p4knob_bsp::sampling::{Forward, Offer, Settle};
 
-/// Offers each level to the rule with a queue that takes every due sample, and returns which samples entered.
 fn entered(settle_samples: u32, levels: &[u8]) -> Vec<bool> {
     let mut rule = Settle::new(settle_samples);
     levels
@@ -105,7 +104,6 @@ fn an_offer_reaches_the_queue_for_a_due_sample_alone_and_counts_a_refusal_as_los
     assert_eq!(rule.offer(1, || true), Offer::Skipped);
 }
 
-/// The instants that a new clock gives for the readings of a timer.
 fn given(timer: &[u64]) -> Vec<u64> {
     let mut clock = Forward::new();
     timer
@@ -178,10 +176,8 @@ fn a_forward_jump_without_an_earlier_step_moves_the_clock_with_the_timer() {
 fn a_wait_that_arms_inside_a_step_arms_again_at_its_instant_after_the_repair() {
     let mut clock = Forward::new();
     assert_eq!(clock.at(Micros(99_999_800)), Micros(99_999_800));
-    // The motor steps the timer back by 3 s, and a pulse of 20 ms arms its wait inside the step.
     let at = Micros(100_019_800);
     assert_eq!(clock.arm(Micros(97_000_020), at), Some(Micros(97_020_020)));
-    // The guard repairs the step, so the timer passed the armed reading, and the wake finds the clock short of the instant.
     assert_eq!(
         clock.arm(Micros(100_000_500), at),
         Some(at),
@@ -210,5 +206,16 @@ fn the_clock_names_the_timer_reading_of_an_instant() {
         clock.timer(Micros(100)),
         Micros(0),
         "an instant before the start of the timer names its start"
+    );
+}
+
+#[test]
+fn a_partial_repair_preserves_the_unrecovered_offset_above_the_jump_threshold() {
+    assert_eq!(Forward::REPAIR_JUMP_US, 100_000);
+    assert_eq!(
+        given(&[1_000_000, 100_000, 100_000, 200_000, 300_001, 300_002]),
+        [
+            1_000_000, 1_000_000, 1_000_000, 1_100_000, 1_100_000, 1_100_001
+        ]
     );
 }

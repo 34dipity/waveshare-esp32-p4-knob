@@ -5,16 +5,11 @@ use crate::{
     mqtt::EventType,
 };
 
-/// An input that a layer binds to an action.
-///
-/// The side keys and the `LongPress` gesture belong to navigation, so no layer binds them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Trigger {
     Clockwise,
     Counterclockwise,
-    /// A clockwise step while a contact rests on the panel.
     HeldClockwise,
-    /// A counterclockwise step while a contact rests on the panel.
     HeldCounterclockwise,
     Tap,
     DoubleTap,
@@ -39,19 +34,16 @@ impl Trigger {
         Self::SwipeRight,
     ];
 
-    /// The position of the trigger in [`Trigger::ALL`] and in a layer's bindings.
     #[must_use]
     pub const fn index(self) -> usize {
         self as usize
     }
 
-    /// Whether the trigger is a knob step under a modifier contact.
     #[must_use]
     pub const fn is_held(self) -> bool {
         matches!(self, Self::HeldClockwise | Self::HeldCounterclockwise)
     }
 
-    /// Whether the trigger is a knob step, with or without a modifier contact.
     #[must_use]
     pub const fn is_step(self) -> bool {
         matches!(
@@ -64,7 +56,6 @@ impl Trigger {
     }
 }
 
-/// Modifiers that stay down while a contact holds the knob, with the keys that the steps stroke.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Hold {
     modifiers: Modifiers,
@@ -73,9 +64,6 @@ pub struct Hold {
 }
 
 impl Hold {
-    /// Names the modifiers, the key of the first step, and the key of each further step.
-    ///
-    /// Returns `None` without a modifier.
     #[must_use]
     pub const fn new(modifiers: Modifiers, opens: KeyCode, moves: KeyCode) -> Option<Self> {
         if modifiers.bits() == Modifiers::NONE.bits() {
@@ -93,20 +81,17 @@ impl Hold {
         self.modifiers
     }
 
-    /// The key that the first step of a hold strokes.
     #[must_use]
     pub const fn opens(self) -> KeyCode {
         self.opens
     }
 
-    /// The key that each further step of a hold strokes.
     #[must_use]
     pub const fn moves(self) -> KeyCode {
         self.moves
     }
 }
 
-/// A move from the active layer to another one of the profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LayerChange {
     Next,
@@ -114,38 +99,28 @@ pub enum LayerChange {
     To(u8),
 }
 
-/// A move from the active profile slot to another filled one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileChange {
     Next,
     Previous,
-    /// The slot from 0 to 3.
     To(u8),
 }
 
-/// What a trigger does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     None,
     Consumer(ConsumerUsage),
     Keys(KeyboardReport),
     Pointer(PointerReport),
-    /// The strokes of one macro of the profile, in order.
     Macro(u8),
     Layer(LayerChange),
-    /// Selects another profile slot, as a selection from a host does.
     Profile(ProfileChange),
-    /// Strokes under modifiers that stay down while a contact holds the knob.
     Hold(Hold),
-    /// Asks the host over the host link to run the command that the host maps to this number.
     Host(u16),
-    /// Sends a MIDI message on the channel of the layer.
     Midi(MidiAction),
-    /// Publishes this event to the dial entity of Home Assistant through the broker.
     Assistant(EventType),
 }
 
-/// A label of printable ASCII.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Name {
     bytes: [u8; Name::CAPACITY],
@@ -157,7 +132,6 @@ impl Name {
     const FIRST_PRINTABLE: u8 = 0x20;
     const LAST_PRINTABLE: u8 = 0x7E;
 
-    /// Accepts between one and twelve printable ASCII characters.
     #[must_use]
     pub const fn new(text: &str) -> Option<Self> {
         let text = text.as_bytes();
@@ -191,7 +165,6 @@ impl Name {
     }
 }
 
-/// How the knob counts and feels in one layer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct KnobFeel {
     inverted: bool,
@@ -202,7 +175,6 @@ pub struct KnobFeel {
 
 impl KnobFeel {
     pub const MOST_STROKES_PER_STEP: u8 = 8;
-    /// One stroke per step in the turned direction, with a haptic tick.
     pub const PLAIN: Self = Self {
         inverted: false,
         strokes_per_step: 1,
@@ -210,7 +182,6 @@ impl KnobFeel {
         accelerates: false,
     };
 
-    /// Accepts between one and eight strokes per step.
     #[must_use]
     pub const fn new(inverted: bool, strokes_per_step: u8, haptic: bool) -> Option<Self> {
         if strokes_per_step >= 1 && strokes_per_step <= Self::MOST_STROKES_PER_STEP {
@@ -240,7 +211,6 @@ impl KnobFeel {
         self.haptic
     }
 
-    /// Makes quick steps in one direction send more strokes, up to the most strokes of one step.
     #[must_use]
     pub const fn accelerated(mut self) -> Self {
         self.accelerates = true;
@@ -253,7 +223,6 @@ impl KnobFeel {
     }
 }
 
-/// One mode of the knob with its bindings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layer {
     name: Name,
@@ -265,9 +234,6 @@ pub struct Layer {
 }
 
 impl Layer {
-    /// Whether the layer binds an action that reaches its target without a host that takes reports.
-    ///
-    /// The broker of Home Assistant carries an assistant action over the network, so that action alone works without such a host.
     #[must_use]
     pub fn works_without_report_host(&self) -> bool {
         self.bindings
@@ -275,7 +241,6 @@ impl Layer {
             .any(|action| matches!(action, Action::Assistant(_)))
     }
 
-    /// A lasting layer that binds nothing, feels plain, shows the information icon, and sends MIDI on the first channel.
     #[must_use]
     pub const fn new(name: Name) -> Self {
         Self {
@@ -288,7 +253,6 @@ impl Layer {
         }
     }
 
-    /// Gives the layer the channel that its MIDI actions send on.
     #[must_use]
     pub const fn with_channel(mut self, channel: Channel) -> Self {
         self.channel = channel;
@@ -312,7 +276,6 @@ impl Layer {
         self
     }
 
-    /// Gives the layer the icon that its view shows.
     #[must_use]
     pub const fn with_icon(mut self, icon: Icon) -> Self {
         self.icon = icon;
@@ -324,7 +287,6 @@ impl Layer {
         self.icon
     }
 
-    /// Makes the profile return from this layer to its home layer after a quiet period.
     #[must_use]
     pub const fn temporary(mut self) -> Self {
         self.temporary = true;
@@ -346,7 +308,6 @@ impl Layer {
         self.feel
     }
 
-    /// Whether a step of the knob changes the volume, so the view of the layer shows the volume of the host.
     #[must_use]
     pub fn turns_volume(&self) -> bool {
         [
@@ -370,7 +331,6 @@ impl Layer {
     }
 }
 
-/// Up to eight presses that one action sends in order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Macro {
     steps: [Option<Report>; Macro::STEPS],
@@ -379,7 +339,6 @@ pub struct Macro {
 impl Macro {
     pub const STEPS: usize = 8;
 
-    /// Accepts between one and eight presses, and rejects a release report.
     #[must_use]
     pub fn new(presses: &[Report]) -> Option<Self> {
         if presses.is_empty() || presses.iter().any(|press| press.is_released()) {
@@ -400,7 +359,6 @@ impl Macro {
     }
 }
 
-/// One key of a soft key page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SoftKey {
     name: Name,
@@ -430,7 +388,6 @@ impl SoftKey {
     }
 }
 
-/// A named page of one to five soft keys.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Page {
     name: Name,
@@ -438,10 +395,8 @@ pub struct Page {
 }
 
 impl Page {
-    /// The most keys of a page, which leaves the sixth cell of the key grid to the change of page.
     pub const KEYS: usize = 5;
 
-    /// Accepts between one and five keys.
     #[must_use]
     pub const fn new(name: Name, keys: &[SoftKey]) -> Option<Self> {
         if keys.is_empty() || keys.len() > Self::KEYS {
@@ -472,31 +427,22 @@ impl Page {
     }
 }
 
-/// Why an action fits no profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActionFault {
-    /// The action names a layer that the profile lacks.
     Layer(u8),
-    /// The action names a macro that the profile lacks.
     Macro(u8),
-    /// The action sends a report that presses nothing.
     EmptyStroke,
-    /// The action holds modifiers under a contact, and its place has no modifier contact.
     Unheld,
-    /// The action sends a relative control change, and its place is no knob step.
     Unstepped,
-    /// The action selects a profile slot past the last one.
     Slot(u8),
 }
 
-/// Why a set of layers, macros, and pages is no profile.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileFault {
     NoLayer,
     TooManyLayers,
     TooManyMacros,
     TooManyPages,
-    /// The action of a soft key fits no layer, no macro, or no report of the profile.
     Key {
         page: u8,
         key: u8,
@@ -515,22 +461,18 @@ pub enum ProfileFault {
         trigger: Trigger,
         target: u8,
     },
-    /// A binding sends a report that presses nothing.
     EmptyStroke {
         layer: u8,
         trigger: Trigger,
     },
-    /// A binding holds modifiers under a contact, and its trigger has no modifier contact.
     Unheld {
         layer: u8,
         trigger: Trigger,
     },
-    /// A binding sends a relative control change, and its trigger is no knob step.
     Unstepped {
         layer: u8,
         trigger: Trigger,
     },
-    /// A binding selects a profile slot past the last one.
     SlotReference {
         layer: u8,
         trigger: Trigger,
@@ -538,7 +480,6 @@ pub enum ProfileFault {
     },
 }
 
-/// The layers and macros that the knob runs, with every reference checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Profile {
     name: Name,
@@ -548,7 +489,6 @@ pub struct Profile {
     home: u8,
 }
 
-/// The count of the items that fill an array from the front.
 const fn filled<T>(items: &[Option<T>]) -> usize {
     let mut count = 0;
     let mut rest = items;
@@ -564,11 +504,6 @@ impl Profile {
     pub const MACROS: usize = 8;
     pub const PAGES: usize = 4;
 
-    /// Adds the pages of soft keys and checks the action of every key.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first fault in page order and then key order.
     pub const fn with_pages(self, pages: &[Page]) -> Result<Self, ProfileFault> {
         if pages.len() > Self::PAGES {
             return Err(ProfileFault::TooManyPages);
@@ -582,9 +517,6 @@ impl Profile {
         Self::assemble(self.name, self.layers, self.macros, held, self.home)
     }
 
-    /// Why an action fits no profile with the given counts of layers and macros.
-    ///
-    /// `held` states whether a modifier contact rests when the action runs, and `stepped` whether a knob step runs it.
     const fn unfit(
         action: Action,
         layer_count: usize,
@@ -634,17 +566,11 @@ impl Profile {
         u8::try_from(self.pages.iter().flatten().count()).unwrap_or(u8::MAX)
     }
 
-    /// Whether the profile holds more than one page, which gives each page a change of page in its sixth cell.
     #[must_use]
     pub fn has_more_pages(&self) -> bool {
         self.page_count() > 1
     }
 
-    /// Checks the capacities, every layer and macro reference, and every binding that sends a report.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first fault in layer order and then trigger order.
     pub const fn new(
         name: Name,
         layers: &[Layer],
@@ -676,7 +602,6 @@ impl Profile {
         Self::assemble(name, held_layers, held_macros, [None; Self::PAGES], home)
     }
 
-    /// Checks the home layer, every binding, and every soft key of layers, macros, and pages that fill their arrays from the front.
     pub(crate) const fn assemble(
         name: Name,
         layers: [Option<Layer>; Self::LAYERS],
@@ -806,9 +731,6 @@ impl Profile {
         u8::try_from(self.macros.iter().flatten().count()).unwrap_or(u8::MAX)
     }
 
-    /// The layer that a change leads to from `current`, with wrapping at both ends.
-    ///
-    /// A change from or to a layer that the profile lacks leads to the home layer.
     #[must_use]
     pub fn changed(&self, current: u8, change: LayerChange) -> u8 {
         let count = self.layer_count();

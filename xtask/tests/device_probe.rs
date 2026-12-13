@@ -9,7 +9,7 @@ const COMPLETE: &str = "\
 ESP-ROM:esp32p4-eco5-20250219
 I (391) main_task: Calling app_main()
 knob started boot_key_high=true power_key_high=false usb=false guard=true store=true stream=true
-knob future bytes=2104
+knob future bytes=2104 shared=1400
 knob status reads=2950 waits=2 lost=0 main_stack_free=31200
 knob status reads=4950 waits=3 lost=0 main_stack_free=30800
 knob status reads=6950 waits=4 lost=0 main_stack_free=30776
@@ -37,6 +37,7 @@ fn a_complete_transcript_yields_the_observation() {
         device_verdict(COMPLETE, FUTURE_BOUND),
         Ok(DeviceObservation {
             future_bytes: 2104,
+            shared_bytes: 1400,
             reads: 6950,
             waits: 4,
             main_stack_free: 30776,
@@ -167,19 +168,64 @@ fn a_stream_that_never_started_fails() {
 }
 
 #[test]
-fn a_future_over_its_bound_fails() {
+fn the_future_and_its_shared_state_must_fit_together() {
     assert_eq!(
-        device_verdict(&without("knob future bytes=2104"), FUTURE_BOUND),
+        device_verdict(&without("knob future bytes=2104 shared=1400"), FUTURE_BOUND),
         Err(DeviceFault::NoFuture)
     );
     assert_eq!(
-        device_verdict(&replacing("bytes=2104", "bytes=4097"), FUTURE_BOUND),
+        device_verdict(&replacing("bytes=2104", "bytes=2697"), FUTURE_BOUND),
         Err(DeviceFault::Future {
             bytes: 4097,
             bound: FUTURE_BOUND
         })
     );
-    assert!(device_verdict(&replacing("bytes=2104", "bytes=4096"), FUTURE_BOUND).is_ok());
+    assert!(device_verdict(&replacing("bytes=2104", "bytes=2696"), FUTURE_BOUND).is_ok());
+    for invalid in [
+        "bytes=2104",
+        "shared=1400",
+        "bytes=2104 shared=none",
+        "bytes=0 shared=1400",
+        "bytes=2104 shared=0",
+    ] {
+        assert_eq!(
+            device_verdict(&replacing("bytes=2104 shared=1400", invalid), FUTURE_BOUND),
+            Err(DeviceFault::NoFuture),
+            "{invalid}"
+        );
+    }
+}
+
+#[test]
+fn a_second_boot_cannot_hide_a_missing_or_excessive_task_size() {
+    for bad in [
+        "knob future bytes=1 shared=4096",
+        "knob future bytes=4294967295 shared=10",
+        "knob future bytes=2104",
+    ] {
+        for log in [format!("{COMPLETE}{bad}\n"), format!("{bad}\n{COMPLETE}")] {
+            assert!(device_verdict(&log, FUTURE_BOUND).is_err(), "{bad}");
+        }
+    }
+}
+
+#[test]
+fn each_started_program_reports_one_pair_of_task_sizes() {
+    let pair = "knob future bytes=2104 shared=1400";
+    let missing = without(pair);
+    assert!(device_verdict(&format!("{COMPLETE}{COMPLETE}"), FUTURE_BOUND).is_ok());
+    for log in [
+        format!("{COMPLETE}{missing}"),
+        format!("{missing}{COMPLETE}"),
+        format!("{COMPLETE}{pair}\n"),
+        format!("{pair}\n{COMPLETE}"),
+    ] {
+        assert_eq!(
+            device_verdict(&log, FUTURE_BOUND),
+            Err(DeviceFault::NoFuture),
+            "{log}"
+        );
+    }
 }
 
 #[test]
@@ -335,4 +381,27 @@ fn a_wait_count_that_stands_still_fails() {
         device_verdict(&replacing("waits=3", "waits=2"), FUTURE_BOUND).is_ok(),
         "one status between two waits of the tasks shows no stand still"
     );
+}
+
+#[test]
+fn a_task_watchdog_report_stops_the_probe_even_if_other_tasks_run() {
+    let line = "E (5364) task_wdt: Task watchdog got triggered. The following tasks/users did not reset the watchdog in time:";
+    let transcript = format!("{line}\n{COMPLETE}");
+    assert_eq!(
+        device_verdict(&transcript, FUTURE_BOUND),
+        Err(DeviceFault::Crashed(line.to_owned()))
+    );
+    assert!(device_settled(line));
+}
+
+#[test]
+fn a_restart_cannot_hide_a_radio_allocation_failure() {
+    let failure = "knob radio failed: ESP_ERR_NO_MEM";
+    for transcript in [
+        replacing("knob radio failed: ESP_ERR_TIMEOUT", failure),
+        format!("{failure}\n{COMPLETE}"),
+        format!("{COMPLETE}{failure}\n"),
+    ] {
+        assert!(device_verdict(&transcript, FUTURE_BOUND).is_err());
+    }
 }

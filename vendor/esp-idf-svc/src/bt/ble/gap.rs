@@ -428,7 +428,6 @@ pub enum BleGapEvent<'a> {
     AuthenticationComplete {
         // TODO: More fields here
         bd_addr: BdAddr,
-        /// The identity of the peer is a random address rather than a public one.
         random: bool,
         status: BtStatus,
     },

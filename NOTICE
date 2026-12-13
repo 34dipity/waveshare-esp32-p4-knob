@@ -6,8 +6,8 @@ The [preserved source catalog](.agents/skills/waveshare-esp32-p4-knob/references
 The preserved example sources come from the [Waveshare example repository](https://github.com/waveshareteam/ESP32-P4-Knob-Touch-AMOLED-1.75/tree/7671170de4f5fe04ae9c9a9273f6b6119eb7fb0b).
 Copyright 2026 Waveshare.
 The repository uses the [Apache License 2.0](.agents/skills/waveshare-esp32-p4-knob/references/upstream/knob/LICENSE).
-The [timer guard component](firmware/components/knob_guard/knob_guard.c) derives from the system timer guard of `haptic_service.c` in that repository.
-This project changed that code, and the component keeps its Apache License 2.0 and the notice of its source.
+The [Rust timer guard](firmware/src/ffi/guard.rs) derives from the system timer guard of `haptic_service.c` in that repository.
+The Rust port changes the timer control and keeps the Apache License 2.0 and the source notice.
 
 The preserved coprocessor boot sequence comes from `esp-extconn` 0.3.3 as that repository carries it.
 Copyright 2024 `Espressif Systems (Shanghai) CO LTD`.
@@ -48,7 +48,8 @@ Its [readme](.agents/skills/waveshare-esp32-p4-knob/references/upstream/esptool/
 The preserved errata pages come from the [Espressif chip errata repository](https://github.com/espressif/esp-chip-errata/tree/6701c0562a072244ac4a7908ef9fab3b6265e4af), which Espressif Systems publishes.
 Its documentation uses the [Creative Commons Attribution Share Alike 4.0 license](.agents/skills/waveshare-esp32-p4-knob/references/upstream/esp-chip-errata/LICENSE-CC-BY-SA), and the saved tree keeps the publisher's disclaimer and copyright notice.
 
-The preserved readme of the coprocessor link component comes from release 0.4.0 of the [Espressif component repository](https://github.com/espressif/esp-extconn/tree/bb907db96c389b31c4a1c28ac5dedc2a7154af84).
+The preserved readme and radio firmware header of the coprocessor link component come from release 0.4.0 of the [Espressif component repository](https://github.com/espressif/esp-extconn/tree/bb907db96c389b31c4a1c28ac5dedc2a7154af84).
+Copyright 2024 `Espressif Systems (Shanghai) CO LTD`.
 The component uses the [Apache License 2.0](.agents/skills/waveshare-esp32-p4-knob/references/upstream/esp-extconn/LICENSE.txt).
 
 The driver traces and the register steps of both codecs derive from release 2.0.0-beta5 of the `esp_codec_dev` component in the [Espressif audio device repository](https://github.com/espressif/esp-audio-dev/tree/4462f991e28c0ed41db0dda735e1291db4252ff5/esp_codec_dev).

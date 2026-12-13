@@ -12,14 +12,12 @@ const SAMPLE_PERIOD: u64 = 500;
 const START: u64 = 10_000_000;
 const DETENT: u64 = 5_000;
 const REST: u64 = 20_000;
-/// The spacing and one trusted gap, which the adapter samples after the last level change.
 const SETTLE: u64 = 13_000;
 const OPEN: (bool, bool) = (false, false);
 const CLOCKWISE: (bool, bool) = (true, false);
 const COUNTERCLOCKWISE: (bool, bool) = (false, true);
 const BOTH: (bool, bool) = (true, true);
 
-/// Feeds a decoder the way the adapter does, with one sample per period while a level lasts.
 struct Bench {
     decoder: KnobDecoder,
     at: u64,
@@ -48,7 +46,6 @@ impl Bench {
         step.is_some()
     }
 
-    /// Changes the levels now, keeps them for `micros`, and returns the offsets of the samples that completed a step.
     fn hold(&mut self, levels: (bool, bool), micros: u64) -> Vec<u64> {
         let mut completed = Vec::new();
         let mut offset = 0;
@@ -62,7 +59,6 @@ impl Bench {
         completed
     }
 
-    /// Moves the clock without a sample, which an idle knob and a clock fault both do.
     fn skip(&mut self, micros: i64) {
         self.at = self.at.saturating_add_signed(micros);
     }

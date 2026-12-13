@@ -1,5 +1,3 @@
-//! The channels to the device: its serial port in raw mode and the local socket of the simulator.
-
 use crate::client::Transport;
 use rustix::termios::{self, OptionalActions, SpecialCodeIndex};
 use std::{
@@ -10,22 +8,15 @@ use std::{
     time::Duration,
 };
 
-/// The serial port of the device in raw mode.
 pub struct Serial {
     port: File,
 }
 
 impl Serial {
-    /// Opens the port and turns off every translation of the terminal driver.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of the open or of the terminal settings.
     pub fn open(path: &Path) -> io::Result<Self> {
         let port = OpenOptions::new().read(true).write(true).open(path)?;
         let mut settings = termios::tcgetattr(&port)?;
         settings.make_raw();
-        // A read returns the bytes that arrived, or nothing after a tenth of a second.
         settings.special_codes[SpecialCodeIndex::VMIN] = 0;
         settings.special_codes[SpecialCodeIndex::VTIME] = 1;
         termios::tcsetattr(&port, OptionalActions::Now, &settings)?;
@@ -44,17 +35,11 @@ impl Transport for Serial {
     }
 }
 
-/// The local socket of the simulator.
 pub struct Socket {
     stream: UnixStream,
 }
 
 impl Socket {
-    /// Connects to the socket that the simulator listens on.
-    ///
-    /// # Errors
-    ///
-    /// Returns the error of the connection.
     pub fn connect(path: &Path) -> io::Result<Self> {
         Ok(Self {
             stream: UnixStream::connect(path)?,

@@ -5,13 +5,8 @@ use crate::{
 use device_core::diagnostics::CodecPath;
 use embassy_futures::yield_now;
 
-/// How many steps of the input codec the task walks before it lets the other tasks run.
 const STEPS_PER_TURN: usize = 8;
 
-/// Walks the steps of one sequence of the input codec, and lets the other tasks run after each few of them.
-///
-/// An update reads its register and writes the read value with the bits of its mask replaced.
-/// A keep reads its register, and a restore writes the value of the last keep, which comes back from the walk.
 async fn walk(
     codec: &mut impl CaptureIo,
     steps: &[es7210::Step],
@@ -41,7 +36,6 @@ async fn walk(
     Ok(kept)
 }
 
-/// Opens the input codec, selects the format of the stream, and starts the input path, and gives the kept clock gates.
 async fn open(codec: &mut impl CaptureIo) -> Result<u8, CaptureFault> {
     let kept = walk(codec, &es7210::OPEN, None)
         .await?
@@ -51,24 +45,14 @@ async fn open(codec: &mut impl CaptureIo) -> Result<u8, CaptureFault> {
     Ok(kept)
 }
 
-/// The input path of the input codec as the bus task left it, with the clock gates that its open kept.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Input {
-    /// The codec holds no step of this run, or it refused one.
     Closed,
-    Stopped {
-        kept: u8,
-    },
-    Running {
-        kept: u8,
-    },
+    Stopped { kept: u8 },
+    Running { kept: u8 },
 }
 
 impl Input {
-    /// Brings the path to what the microphones page asks for and answers what the path is then.
-    ///
-    /// A closed codec walks its open, format, and start sequences, and a stopped one walks its start sequence.
-    /// A refused step closes the codec and drops its kept clock gates, so the next ask opens it again.
     pub async fn serve(&mut self, codec: &mut impl CaptureIo, wanted: bool) -> CodecPath {
         let walked = match (wanted, *self) {
             (true, Self::Running { kept }) | (false, Self::Stopped { kept }) => Ok(Some(kept)),
@@ -94,7 +78,6 @@ impl Input {
         }
     }
 
-    /// Serves an ask of the audio task that waits, and answers it.
     pub async fn serve_waiting(&mut self, system: &System, codec: &mut impl CaptureIo) {
         if let Some(wanted) = system.input_asks.try_take() {
             let path = self.serve(codec, wanted).await;

@@ -31,25 +31,59 @@ esp-idf-svc = { version = "=0.53.0", features = [
 co5300 = { path = "../crates/co5300", version = "=0.1.0" }
 critical-section = "=1.2.0"
 device-core = { path = "../crates/device-core", version = "=0.1.0" }
+device-sockets = { path = "../crates/device-sockets", version = "=0.1.0" }
 device-runtime = { path = "../crates/device-runtime", version = "=0.1.0" }
 host-link = { path = "../crates/host-link", version = "=0.1.0" }
 device-ui = { path = "../crates/device-ui", version = "=0.1.0" }
 embassy-sync = "=0.8.0"
+embassy-futures = "=0.1.2"
+embassy-usb-synopsys-otg = "=0.5.0"
+usb-sync = { package = "embassy-sync", version = "=0.9.0" }
 embassy-time = { version = "=0.5.1", features = ["generic-queue-8"] }
 log = "=0.4.35"
 p4knob-bsp = { path = "../crates/p4knob-bsp", version = "=0.1.0" }
 
 [build-dependencies]
 embuild = "=0.33.7"
+sha2 = "=0.10.9"
 
 [package.metadata.esp-idf-sys]
 esp_idf_version = "tag:v5.5.6"
 esp_idf_tools_install_dir = "workspace"
 esp_idf_sdkconfig_defaults = ["sdkconfig.defaults"]
 mcu = "esp32p4"
+esp_idf_components = [
+  "app_update",
+  "bt",
+  "driver",
+  "esp_adc",
+  "esp_driver_gpio",
+  "esp_driver_gptimer",
+  "esp_driver_i2c",
+  "esp_driver_i2s",
+  "esp_driver_ledc",
+  "esp_driver_mcpwm",
+  "esp_driver_pcnt",
+  "esp_driver_rmt",
+  "esp_driver_sdmmc",
+  "esp_driver_sdspi",
+  "esp_driver_spi",
+  "esp_driver_twai",
+  "esp_driver_uart",
+  "esp_driver_usb_serial_jtag",
+  "esp_hid",
+  "esp_lcd",
+  "esp_netif",
+  "esp_psram",
+  "esp_wifi",
+  "main",
+  "nvs_flash",
+  "radio_host",
+  "sdmmc",
+]
 
 [[package.metadata.esp-idf-sys.extra_components]]
-component_dirs = ["../vendor/esp-extconn", "components"]
+component_dirs = ["components"]
 bindings_header = "components/bindings.h"
 
 [patch.crates-io]
@@ -57,7 +91,6 @@ esp-idf-hal = { path = "../vendor/esp-idf-hal" }
 esp-idf-svc = { path = "../vendor/esp-idf-svc" }
 
 [lints.rust]
-# The build script of the framework crate sets the major release of the framework, which the variants differ in.
 unexpected_cfgs = { level = "deny", check-cfg = [
   'cfg(esp_idf_version_major, values("5", "6"))',
 ] }
@@ -79,8 +112,6 @@ wildcard_enum_match_arm = "deny"
 mem_forget = "deny"
 
 [profile.release]
-# The app fills about a third of its slot, so the build asks for speed.
-# The bindings forward a profile with debug information to the C code as `-Og`, so the board defaults set `-O2` there.
 opt-level = 3
 debug = 2
 overflow-checks = true

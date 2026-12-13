@@ -149,7 +149,6 @@ fn the_tuning_follows_the_interaction_rules() {
     );
 }
 
-/// Counts the steps of a knob whose clockwise switch closes for `closed_us` once every `period_us`.
 fn steps(closed_us: u64, period_us: u64, detents: u64) -> usize {
     let mut decoder = KnobDecoder::new(TUNING.knob);
     let mut steps = 0;
@@ -178,7 +177,6 @@ fn the_shortest_detent_that_the_publisher_measured_steps_once_at_the_knob_sample
     assert_eq!(steps(1_000, 12_000, 40), 0);
 }
 
-/// Feeds one detent as the knob adapter samples it, up to its pause, and returns the steps.
 fn detent(decoder: &mut KnobDecoder, at: &mut u64, clockwise: bool) -> Vec<KnobStep> {
     let sample = u64::from(KNOB_SAMPLE_US);
     let closed = 5_000 / sample;
@@ -222,9 +220,6 @@ fn the_settle_samples_prove_the_spacing_before_the_knob_adapter_pauses() {
     assert_eq!(KNOB_SETTLE_SAMPLES, 26);
 }
 
-/// Feeds one level of the boot key as the key adapter samples it, up to its pause, and counts the presses.
-///
-/// The clock steps back right after the sample that shows the level.
 fn key_level(keys: &mut SideKeys, at: &mut u64, closed: bool) -> usize {
     let mut presses = 0;
     for index in 0..=KEY_SETTLE_SAMPLES {

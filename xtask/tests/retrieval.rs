@@ -1,7 +1,6 @@
 use std::{env, fs, io, path::PathBuf, process};
 use xtask::retrieval::{SettleFault, settle};
 
-/// A new empty directory for one test.
 fn scratch(name: &str) -> io::Result<PathBuf> {
     let root = env::temp_dir().join(format!("p4knob-retrieval-{}-{name}", process::id()));
     if root.exists() {

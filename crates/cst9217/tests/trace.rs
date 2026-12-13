@@ -6,15 +6,10 @@ use std::io;
 use vendor_trace::{CONTROLLER_SECTIONS, Trace};
 
 const TRACE: &str = include_str!("../../../verification/vendor-trace/traces/cst9217.trace");
-/// The lines that configure the interrupt pin and the reset pin before the first step.
 const PIN_SETUP: [&str; 2] = ["pin 26 input falling", "pin 27 output"];
-/// The rows of the decode section: every pair of 14 positions, 256 status bytes, 8 counts, 7 acknowledge bytes, and 1 row of spare bytes.
 const DECODE_ROWS: usize = 14 * 14 + 256 + 8 + 7 + 1;
-/// Every position, 16 status bytes with the contact status, 6 counts above zero, 1 acknowledge byte, and the row of spare bytes.
 const CONTACT_ROWS: usize = 14 * 14 + 16 + 6 + 1 + 1;
-/// The other 240 status bytes and the 2 counts of zero.
 const RELEASE_ROWS: usize = 240 + 2;
-/// The 6 wrong acknowledge bytes.
 const FAULT_ROWS: usize = 6;
 
 fn fault(reason: impl Into<String>) -> io::Error {
@@ -29,7 +24,6 @@ fn section(name: &str) -> io::Result<Vec<&'static str>> {
     Ok(trace.section(name).map_err(io::Error::other)?.to_vec())
 }
 
-/// Writes a reset step as the harness writes it, for a reset line on pin 27 that resets at the low level.
 fn reset_line(step: &ResetStep) -> String {
     match step {
         ResetStep::Line { asserted: true } => "pin 27 low".to_owned(),
@@ -38,7 +32,6 @@ fn reset_line(step: &ResetStep) -> String {
     }
 }
 
-/// Writes a step as the harness writes it, for address `0x5A`.
 fn line(step: &Step) -> String {
     match step {
         Step::Wait { ms } => format!("wait {ms}"),
@@ -51,7 +44,6 @@ fn lines(steps: &[Step]) -> Vec<String> {
     steps.iter().map(line).collect()
 }
 
-/// Splits a read line into the read and its scripted answer.
 fn answer(line: &str) -> (&str, Option<&str>) {
     line.split_once(" = ")
         .map_or((line, None), |(read, bytes)| (read, Some(bytes)))
@@ -70,7 +62,6 @@ fn bytes<const N: usize>(text: &str) -> io::Result<[u8; N]> {
     }
 }
 
-/// The answers of the read lines of a section, in order.
 fn answers<const N: usize>(recorded: &[&str]) -> io::Result<Vec<[u8; N]>> {
     recorded
         .iter()

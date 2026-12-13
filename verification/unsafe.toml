@@ -1,5 +1,3 @@
-# Each firmware module that calls a foreign function, with its reason and the functions that it calls.
-# The fast gate rejects `unsafe` outside firmware/src/ffi, an unrecorded call, and a recorded function that no module calls.
 
 [[module]]
 path = "firmware/src/ffi/ble.rs"
@@ -14,8 +12,38 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/card.rs"
-reason = "The card component reads the card slot through C alone."
-functions = ["knob_card_check"]
+reason = "The controller shares the supply and both slots through the low-level storage driver."
+functions = [
+  "sd_pwr_ctrl_new_on_chip_ldo",
+  "sdmmc_host_init",
+  "sdmmc_host_init_slot",
+  "sdmmc_host_set_bus_width",
+  "sdmmc_host_get_slot_width",
+  "sdmmc_host_set_bus_ddr_mode",
+  "sdmmc_host_set_card_clk",
+  "sdmmc_host_set_cclk_always_on",
+  "sdmmc_host_do_transaction",
+  "sdmmc_host_io_int_enable",
+  "sdmmc_host_io_int_wait",
+  "sdmmc_host_get_real_freq",
+  "sdmmc_host_set_input_delay",
+  "sdmmc_host_set_input_delayline",
+  "sdmmc_host_check_buffer_alignment",
+  "sdmmc_host_is_slot_set_to_uhs1",
+  "sdmmc_host_deinit_slot",
+  "sdmmc_host_deinit",
+  "sd_pwr_ctrl_del_on_chip_ldo",
+  "sdmmc_card_init",
+  "sdmmc_get_status",
+  "sdmmc_read_sectors",
+  "heap_caps_calloc",
+  "heap_caps_free",
+  "sdmmc_io_wait_int",
+  "sdmmc_send_cmd_go_idle_state",
+  "sdmmc_io_write_byte",
+  "sdmmc_io_read_byte",
+  "sdmmc_io_rw_extended",
+]
 
 [[module]]
 path = "firmware/src/ffi/chip.rs"
@@ -31,6 +59,7 @@ functions = [
 
 [[module]]
 path = "firmware/src/ffi/display.rs"
+callbacks = ["hold_panel_in_reset"]
 reason = "The framework starts the pixel panel of the display link and runs the steps of a restart through C alone."
 functions = [
   "esp_lcd_panel_init",
@@ -40,22 +69,28 @@ functions = [
 ]
 
 [[module]]
-path = "firmware/src/ffi/extconn.rs"
-reason = "The coprocessor component starts the radio link through C alone."
-functions = ["esp_extconn_init"]
-
-[[module]]
 path = "firmware/src/ffi/guard.rs"
-reason = "The guard component writes the system timer counters from an interrupt handler through C alone."
+callbacks = ["p4knob_repair_clock", "stop"]
+interrupts = ["p4knob_repair_clock"]
+reason = "The timer interrupt checks both system counters and restores them after a backward jump."
 functions = [
-  "knob_guard_init",
-  "knob_guard_hold",
-  "knob_guard_release",
-  "knob_guard_repairs",
+  "gptimer_stop",
+  "gptimer_set_alarm_action",
+  "gptimer_register_event_callbacks",
+  "gptimer_enable",
+  "esp_rom_get_cpu_ticks_per_us",
+  "gptimer_new_timer",
+  "esp_timer_create",
+  "gptimer_del_timer",
+  "esp_timer_delete",
+  "gptimer_start",
+  "esp_timer_stop",
+  "esp_timer_start_once",
 ]
 
 [[module]]
 path = "firmware/src/ffi/hid.rs"
+callbacks = ["record", "serve_gatt"]
 reason = "The framework exposes its report map parser and its Bluetooth input device profile through C alone."
 functions = [
   "esp_hid_parse_report_map",
@@ -78,20 +113,33 @@ functions = ["esp_wifi_set_config"]
 
 [[module]]
 path = "firmware/src/ffi/usb.rs"
-reason = "The USB component exposes its device port through C alone."
+callbacks = ["interrupt"]
+interrupts = ["interrupt"]
+reason = "The USB port sets up the transceiver, waits for the controller, and registers the interrupt through the framework."
+functions = ["usb_new_phy", "usb_del_phy", "esp_rom_delay_us", "esp_intr_alloc"]
+
+[[module]]
+path = "firmware/src/ffi/wireless.rs"
+callbacks = [
+  "available",
+  "coexist",
+  "command",
+  "data",
+  "esp_extconn_get_mac",
+  "register",
+  "send",
+]
+reason = "The Wi-Fi and Bluetooth libraries exchange descriptors and packet buffers through callbacks."
 functions = [
-  "knob_usb_start",
-  "knob_usb_mounted",
-  "knob_usb_ready",
-  "knob_usb_taken",
-  "knob_usb_downs",
-  "knob_usb_failed",
-  "knob_usb_hid_report",
-  "knob_usb_hid_abandon",
-  "knob_usb_midi_send",
-  "knob_usb_midi_failed",
-  "knob_usb_serial_open",
-  "knob_usb_serial_departures",
-  "knob_usb_serial_read",
-  "knob_usb_serial_write",
+  "esf_buf_recycle",
+  "esp_wifi_is_tx_callback",
+  "net80211_en_txdq",
+  "esp_sip_txd_post",
+  "esp_sip_recycle",
+  "esp_bluedroid_attach_hci_driver",
+  "sip_register_tx_cmd_cb",
+  "sip_register_tx_data_cb",
+  "sip_register_get_coex_status_cb",
+  "sip_rx_process",
+  "coex_schm_status_set",
 ]

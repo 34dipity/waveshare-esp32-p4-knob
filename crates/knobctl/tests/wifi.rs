@@ -2,12 +2,9 @@ use device_core::wifi::{Credentials, Passphrase, PassphraseFault, Ssid, SsidFaul
 use knobctl::wifi::{Request, WifiFault, request};
 use std::io::{self, BufRead, Read};
 
-/// A network name that exists in these tests alone.
 const NETWORK: &str = "synthetic-net";
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
-/// An input that fails at its first read, so a request that reads no passphrase shows that it left the input alone.
 struct Broken;
 
 impl Read for Broken {
@@ -140,7 +137,6 @@ fn an_input_without_a_passphrase_or_with_one_that_the_core_refuses_fails() {
     }
 }
 
-/// The decimal list that a derived debug form of the bytes would show.
 fn decimal(bytes: &[u8]) -> String {
     let numbers: Vec<String> = bytes.iter().map(u8::to_string).collect();
     numbers.join(", ")
@@ -150,7 +146,6 @@ fn hexadecimal(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
-/// The forms in which a text, a debug form, or a log could show the first word of the synthetic passphrase.
 fn shown_forms() -> [String; 3] {
     let word = &PASSPHRASE[..9];
     [

@@ -1,5 +1,3 @@
-//! The fixtures follow the layout of `esp_app_format.h` and `esp_app_desc.h` of framework release v5.5.6 by literal offsets, apart from the constants of the module.
-
 use std::collections::BTreeSet;
 
 use device_core::update::{
@@ -7,10 +5,8 @@ use device_core::update::{
     TransferFault, check, proven,
 };
 
-/// The header, the header of the first segment, and the descriptor: 24, 8, and 256 bytes.
 const PREFIX: usize = 24 + 8 + 256;
 
-/// The first bytes of the `knob` app image of the `radio-a` variant on release v5.5.6, as the firmware gate merged it on 2026-11-20.
 const BUILT_V5: [u8; PREFIX] = [
     0xe9, 0x08, 0x02, 0x5f, 0x06, 0x0c, 0xf2, 0x4f, 0xee, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x2c,
     0x01, 0x8f, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x0a, 0x40, 0x18, 0x2d, 0x13, 0x00,
@@ -32,7 +28,6 @@ const BUILT_V5: [u8; PREFIX] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
-/// The same bytes of the `idf61` variant on release v6.1, which keeps a flash mode in descriptor byte 181.
 const BUILT_V6: [u8; PREFIX] = [
     0xe9, 0x08, 0x02, 0x5f, 0xfe, 0x0b, 0xf2, 0x4f, 0xee, 0x00, 0x00, 0x00, 0x12, 0x00, 0x00, 0x2c,
     0x01, 0x8f, 0x01, 0x00, 0x00, 0x00, 0x00, 0x01, 0x20, 0x00, 0x0a, 0x40, 0xbc, 0x4e, 0x13, 0x00,
@@ -54,38 +49,24 @@ const BUILT_V6: [u8; PREFIX] = [
     0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 ];
 
-/// A chip of revision 3.0, the lowest revision that the firmware gate gives the images.
 const CHIP: Revision = Revision::new(300);
 
-/// `magic` of `esp_image_header_t`.
 const MAGIC_AT: usize = 0;
-/// `segment_count` of `esp_image_header_t`.
 const SEGMENTS_AT: usize = 1;
-/// `chip_id` of `esp_image_header_t`.
 const CHIP_AT: usize = 12;
-/// `min_chip_rev_full` of `esp_image_header_t`.
 const LOWEST_AT: usize = 15;
-/// `max_chip_rev_full` of `esp_image_header_t`.
 const HIGHEST_AT: usize = 17;
-/// `data_len` of the first `esp_image_segment_header_t`, which follows the header.
 const LENGTH_AT: usize = 24 + 4;
-/// `magic_word` of `esp_app_desc_t`, which opens the first segment.
 const DESCRIPTOR_AT: usize = 24 + 8;
-/// `version` of `esp_app_desc_t`.
 const VERSION_AT: usize = DESCRIPTOR_AT + 16;
-/// `project_name` of `esp_app_desc_t`.
 const PROJECT_NAME_AT: usize = DESCRIPTOR_AT + 48;
-/// `idf_ver` of `esp_app_desc_t`.
 const FRAMEWORK_AT: usize = DESCRIPTOR_AT + 112;
-/// The bytes of each text field.
 const TEXT: usize = 32;
-/// The text fields with the image offset of each.
 const FIELDS: [(Field, usize); 3] = [
     (Field::Version, VERSION_AT),
     (Field::ProjectName, PROJECT_NAME_AT),
     (Field::Framework, FRAMEWORK_AT),
 ];
-/// The bytes of the prefix that the check may read, each field whole.
 const READ: [(usize, usize); 9] = [
     (MAGIC_AT, 1),
     (SEGMENTS_AT, 1),
@@ -98,7 +79,6 @@ const READ: [(usize, usize); 9] = [
     (FRAMEWORK_AT, TEXT),
 ];
 
-/// What an accepted image shows: its revisions, its version, its project name, and its framework release.
 type Shown<'a> = (Revisions, &'a str, &'a str, &'a str);
 
 fn shown(app: App<'_>) -> Shown<'_> {
@@ -133,14 +113,12 @@ fn text_of<'a>(shown: Shown<'a>, field: Field) -> &'a str {
     }
 }
 
-/// A text field that holds the bytes and zeros after them.
 fn text(bytes: &[u8]) -> [u8; TEXT] {
     let mut field = [0; TEXT];
     field[..bytes.len()].copy_from_slice(bytes);
     field
 }
 
-/// The fields that the check reads, which [`Image::bytes`] lays out at the offsets of the headers.
 #[derive(Clone, Copy)]
 struct Image {
     magic: u8,
@@ -156,7 +134,6 @@ struct Image {
 }
 
 impl Image {
-    /// The fields of the built image of release v5.5.6.
     fn built() -> Self {
         Self {
             magic: 0xE9,
@@ -172,7 +149,6 @@ impl Image {
         }
     }
 
-    /// Lays out the fields over a prefix whose other bytes hold `0xA5`.
     fn bytes(&self) -> [u8; PREFIX] {
         let mut bytes = [0xA5; PREFIX];
         bytes[MAGIC_AT] = self.magic;
@@ -190,14 +166,12 @@ impl Image {
     }
 }
 
-/// The built image of release v5.5.6 with one field changed.
 fn built_with(change: impl FnOnce(&mut Image)) -> [u8; PREFIX] {
     let mut image = Image::built();
     change(&mut image);
     image.bytes()
 }
 
-/// The verdict of the built image of release v5.5.6 with its texts replaced.
 fn built_shown<'a>(version: &'a str, project_name: &'a str, framework: &'a str) -> Shown<'a> {
     (revisions(300, Some(399)), version, project_name, framework)
 }
@@ -548,7 +522,6 @@ fn each_fault_shows_once_the_bytes_of_its_part_arrived() {
     }
 }
 
-/// A fault and the change of a field that removes it.
 type Repair = (ImageFault, fn(&mut Image));
 
 #[test]
@@ -611,7 +584,6 @@ fn the_first_fault_follows_the_order_of_the_check() {
     );
 }
 
-/// Steps a xorshift generator, so every run takes the same bytes.
 fn next(state: &mut u32) -> u32 {
     *state ^= *state << 13;
     *state ^= *state >> 17;
@@ -619,7 +591,6 @@ fn next(state: &mut u32) -> u32 {
     *state
 }
 
-/// Names the class of a verdict, so a run can list the classes that it reached.
 fn class(verdict: &Result<Shown<'_>, ImageFault>) -> &'static str {
     match verdict {
         Ok(_) => "accepted",
@@ -677,7 +648,6 @@ fn arbitrary_bytes_give_a_verdict_that_no_later_byte_changes() {
     }
 }
 
-/// The built image of release v5.5.6 grown to `length` bytes, whose later bytes count up.
 fn image_of(length: usize) -> Vec<u8> {
     let mut image = BUILT_V5.to_vec();
     image.extend((PREFIX..length).map(|index| index.to_le_bytes()[0]));
@@ -693,7 +663,17 @@ fn an_update_opens_with_a_length_that_holds_the_checked_bytes() -> Result<(), Tr
             "{length}"
         );
     }
-    for length in [288, 600, u32::MAX] {
+    let limit = 7 * 1024 * 1024;
+    for length in [limit + 1, u32::MAX] {
+        assert_eq!(
+            Transfer::open(length),
+            Err(TransferFault::Long {
+                length: limit,
+                end: u64::from(length)
+            })
+        );
+    }
+    for length in [288, 600, limit - 1, limit] {
         let opened = Transfer::open(length)?;
         assert_eq!((opened.length(), opened.taken()), (length, 0), "{length}");
     }
@@ -797,7 +777,15 @@ fn an_image_finishes_once_it_holds_its_opened_length() -> Result<(), TransferFau
             taken: 300
         })
     );
-    assert_eq!(first.take(300, &image[300..], CHIP)?.finish(), Ok(()));
+    let complete = first.take(300, &image[300..], CHIP)?.finish()?;
+    for (verified, current, eligible) in [
+        (true, true, true),
+        (false, true, false),
+        (true, false, false),
+        (false, false, false),
+    ] {
+        assert_eq!(complete.can_activate(verified, current), eligible);
+    }
     Ok(())
 }
 

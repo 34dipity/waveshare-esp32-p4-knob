@@ -1,9 +1,6 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The power key opens the system list at the key row, and the boot key opens the edit page.
 press power
 press boot
-# A tap on the copy key sends its chord, and the highlight moves to that key.
 tap 315 233
 wait 100

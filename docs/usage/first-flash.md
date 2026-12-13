@@ -259,7 +259,8 @@ Write a profile with a layer that binds `{ assistant = "clockwise" }`, `{ assist
 Turn the knob on that layer, tap the panel, and write the events that the logbook of the entity shows.
 Restart Home Assistant, and check that the entity comes back without a restart of the device.
 Pull the plug, and write how long Home Assistant takes to mark the entity unavailable.
-The client of the framework keeps the connection alive every 120 s, so the broker can take up to 180 s to publish `offline`.
+The client requests a keep-alive interval of 120 s and sends a ping every 60 s.
+The broker can take up to 180 s to publish `offline`.
 
 ## Bluetooth hosts
 

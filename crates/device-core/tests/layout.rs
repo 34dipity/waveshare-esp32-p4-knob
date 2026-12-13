@@ -39,7 +39,6 @@ fn every_pixel() -> impl Iterator<Item = Point> {
     (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| Point { x, y }))
 }
 
-/// The middle of a target on the plane where pixel `(x, y)` covers the square from `(x, y)` to `(x + 1, y + 1)`.
 fn middle(target: Target) -> (f64, f64) {
     match target {
         Target::Disc { center, .. } => (f64::from(center.x) + 0.5, f64::from(center.y) + 0.5),
@@ -55,7 +54,6 @@ fn middle(target: Target) -> (f64, f64) {
     }
 }
 
-/// How far a place lies outside a target, measured to its edge.
 fn outside(target: Target, x: f64, y: f64) -> f64 {
     let (middle_x, middle_y) = middle(target);
     match target {
@@ -68,7 +66,6 @@ fn outside(target: Target, x: f64, y: f64) -> f64 {
     }
 }
 
-/// The space between two targets, sampled along the edge of the first.
 fn space(first: Target, second: Target) -> f64 {
     let (middle_x, middle_y) = middle(first);
     let reach = f64::from(first.shortest_side()) * 2.0;
@@ -232,7 +229,6 @@ fn a_target_lies_on_the_panel_when_each_of_its_pixels_does() {
             height: 465 - offset,
         });
     }
-    // A disc that crosses the edge in one quarter alone shows the look at that quarter.
     for (x, y) in [(127, 127), (339, 127), (127, 339), (339, 339)] {
         for radius in [80, 82, 84, 86, 90] {
             targets.push(Target::Disc {
@@ -241,7 +237,6 @@ fn a_target_lies_on_the_panel_when_each_of_its_pixels_does() {
             });
         }
     }
-    // A box with one empty side holds no pixel, even where its corners would leave the panel.
     targets.push(Target::Box {
         left: 0,
         top: 0,
@@ -254,7 +249,6 @@ fn a_target_lies_on_the_panel_when_each_of_its_pixels_does() {
         width: 9,
         height: 0,
     });
-    // Boxes from the middle toward the lower right fit the panel up to their last pixel.
     for side in 160..=170 {
         targets.push(Target::Box {
             left: 233,

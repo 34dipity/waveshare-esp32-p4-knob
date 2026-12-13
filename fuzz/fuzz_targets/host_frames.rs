@@ -10,9 +10,6 @@ use host_link::{
 };
 use libfuzzer_sys::fuzz_target;
 
-/// Feeds a stream to a frame decoder and checks each message of each frame.
-///
-/// A message encodes back to a payload that decodes to the same message and frames to the same payload.
 fn stream(bytes: &[u8]) {
     let mut buffer = [0; FRAME_CAPACITY];
     let mut decoder = Decoder::new(&mut buffer);
@@ -45,7 +42,6 @@ fn stream(bytes: &[u8]) {
     }
 }
 
-/// Frames one message and feeds the frame to the checks of a stream.
 fn framed(message: &Message<'_>) {
     let mut payload = [0; PAYLOAD_CAPACITY];
     let Ok(length) = message.encode(&mut payload) else {
@@ -58,9 +54,6 @@ fn framed(message: &Message<'_>) {
     stream(&framed[..frame_length]);
 }
 
-/// Builds a dial, a value, a turn, a tap, a gauge list, and a broker record from the input, so each layout meets its decoder whole.
-///
-/// The first six bytes give the bounds and the value, and the following bytes give the labels, the percentages, and the counts.
 fn built(bytes: &[u8]) {
     let byte = |at: usize| bytes.get(at).copied().unwrap_or(0);
     let word = |at: usize| i16::from_le_bytes([byte(at), byte(at + 1)]);
@@ -110,7 +103,6 @@ fn built(bytes: &[u8]) {
     framed(&Message::ForgetBroker);
 }
 
-// No raw stream stops the decoder, an input framed as one payload reaches the message decoder, and the built messages reach each strict layout.
 fuzz_target!(|bytes: &[u8]| {
     stream(bytes);
     let payload = &bytes[..bytes.len().min(PAYLOAD_CAPACITY)];

@@ -1,5 +1,3 @@
-# The selections and bounds of the bounded verification, which `mise x -- just proofs`, `mutations`, `fuzz`, and `miri` run in the image of verification/Dockerfile.
-# The fast gate rejects a harness, a fuzz target, or a mutation file that one side names and the other lacks, and a missing core test.
 
 version = 1
 nightly = "nightly-2026-08-21"
@@ -10,15 +8,17 @@ fuzz_runs = 100000
 fuzz_seed = 104
 
 core_harnesses = [
+  "p4knob-bsp::stale_input_cannot_cross_a_reconnect",
+  "p4knob-bsp::serial_bytes_cannot_cross_a_reconnect",
+  "activation_requires_a_verified_current_image",
+  "p4knob-bsp::power_stays_on_until_the_last_close",
+  "reconnections_reject_queued_reports",
+  "one_closure_survives_clock_rollback_without_a_duplicate",
   "every_count_of_every_encoding_reads_back_clamped",
   "a_moved_minute_stays_in_the_day_and_adds_modulo_the_day",
   "the_settings_record_round_trips_every_valid_settings",
 ]
 
-# Every source file of the core except `proofs.rs`, whose harnesses Kani checks and no test builds.
-# `mise x -- just mutations` tests the mutants of these files on the lines that changed since `mutation_base`, in one container.
-# `mise x -- just campaign` tests all of them in `mutation_shards` containers, and its receipt names the commit that the next base takes.
-# A shard holds about 33 of the 1,989 mutants, so its build and its tests stay within the 900 s of a container.
 mutation_files = [
   "crates/device-core/src/angle.rs",
   "crates/device-core/src/app.rs",
@@ -55,6 +55,97 @@ mutation_files = [
   "crates/device-core/src/tools.rs",
   "crates/device-core/src/update.rs",
   "crates/device-core/src/wifi.rs",
+  "crates/device-runtime/src/audio.rs",
+  "crates/device-runtime/src/board.rs",
+  "crates/device-runtime/src/broker.rs",
+  "crates/device-runtime/src/bus.rs",
+  "crates/device-runtime/src/capture.rs",
+  "crates/device-runtime/src/console.rs",
+  "crates/device-runtime/src/display.rs",
+  "crates/device-runtime/src/lib.rs",
+  "crates/device-runtime/src/motor.rs",
+  "crates/device-runtime/src/network.rs",
+  "crates/device-runtime/src/pace.rs",
+  "crates/device-runtime/src/ports.rs",
+  "crates/device-runtime/src/serial.rs",
+  "crates/device-runtime/src/slots.rs",
+  "crates/device-runtime/src/state.rs",
+  "crates/device-runtime/src/store.rs",
+  "crates/device-runtime/src/tasks.rs",
+  "crates/device-runtime/src/usb.rs",
+  "crates/device-sockets/src/broker.rs",
+  "crates/device-sockets/src/broker_wire.rs",
+  "crates/device-sockets/src/lib.rs",
+  "crates/device-sockets/src/sntp.rs",
+  "crates/host-link/src/cobs.rs",
+  "crates/host-link/src/crc.rs",
+  "crates/host-link/src/frame.rs",
+  "crates/host-link/src/lib.rs",
+  "crates/host-link/src/message.rs",
+  "crates/p4knob-bsp/src/audio.rs",
+  "crates/p4knob-bsp/src/bus.rs",
+  "crates/p4knob-bsp/src/card.rs",
+  "crates/p4knob-bsp/src/console.rs",
+  "crates/p4knob-bsp/src/contact.rs",
+  "crates/p4knob-bsp/src/coprocessor.rs",
+  "crates/p4knob-bsp/src/display.rs",
+  "crates/p4knob-bsp/src/fat.rs",
+  "crates/p4knob-bsp/src/guard.rs",
+  "crates/p4knob-bsp/src/haptics.rs",
+  "crates/p4knob-bsp/src/lib.rs",
+  "crates/p4knob-bsp/src/link.rs",
+  "crates/p4knob-bsp/src/load.rs",
+  "crates/p4knob-bsp/src/order.rs",
+  "crates/p4knob-bsp/src/pins.rs",
+  "crates/p4knob-bsp/src/radio.rs",
+  "crates/p4knob-bsp/src/sampling.rs",
+  "crates/p4knob-bsp/src/sdio.rs",
+  "crates/p4knob-bsp/src/sip.rs",
+  "crates/p4knob-bsp/src/stack.rs",
+  "crates/p4knob-bsp/src/timing.rs",
+  "crates/p4knob-bsp/src/usb.rs",
+]
+
+transition_files = [
+  "crates/device-core/src/app.rs",
+  "crates/device-core/src/input.rs",
+  "crates/device-core/src/input/contact.rs",
+  "crates/device-core/src/input/keys.rs",
+  "crates/device-core/src/input/knob.rs",
+  "crates/device-core/src/input/motion.rs",
+  "crates/device-core/src/input/switch.rs",
+  "crates/device-core/src/input/target.rs",
+  "crates/device-core/src/link.rs",
+  "crates/device-core/src/midi.rs",
+  "crates/device-core/src/mqtt.rs",
+  "crates/device-core/src/pump.rs",
+  "crates/device-core/src/radio.rs",
+  "crates/device-core/src/system.rs",
+  "crates/device-core/src/time.rs",
+  "crates/device-core/src/update.rs",
+  "crates/device-core/src/wifi.rs",
+  "crates/device-runtime/src/broker.rs",
+  "crates/device-runtime/src/network.rs",
+  "crates/device-runtime/src/ports.rs",
+  "crates/device-runtime/src/serial.rs",
+  "crates/device-runtime/src/state.rs",
+  "crates/device-runtime/src/tasks.rs",
+  "crates/device-runtime/src/usb.rs",
+  "crates/device-sockets/src/broker.rs",
+  "crates/device-sockets/src/broker_wire.rs",
+  "crates/device-sockets/src/sntp.rs",
+  "crates/host-link/src/frame.rs",
+  "crates/host-link/src/message.rs",
+  "crates/p4knob-bsp/src/card.rs",
+  "crates/p4knob-bsp/src/contact.rs",
+  "crates/p4knob-bsp/src/coprocessor.rs",
+  "crates/p4knob-bsp/src/guard.rs",
+  "crates/p4knob-bsp/src/link.rs",
+  "crates/p4knob-bsp/src/radio.rs",
+  "crates/p4knob-bsp/src/sampling.rs",
+  "crates/p4knob-bsp/src/sdio.rs",
+  "crates/p4knob-bsp/src/sip.rs",
+  "crates/p4knob-bsp/src/usb.rs",
 ]
 mutation_shards = 60
 mutation_base = "176c6a3bb503d3de7e4059316ea3478437e65475"
@@ -68,4 +159,24 @@ fuzz_targets = [
   "app_events",
 ]
 
-miri_tests = ["midi", "record", "settings", "tools"]
+miri_tests = [
+  "midi",
+  "record",
+  "settings",
+  "tools",
+  "update",
+  "p4knob-bsp::guard",
+  "p4knob-bsp::usb",
+  "p4knob-bsp::sdio",
+  "p4knob-bsp::sip",
+  "device-sockets::broker_wire",
+  "device-runtime::usb",
+  "host-link::frame",
+]
+
+[mutation_batches]
+device-core = 6
+device-runtime = 5
+device-sockets = 1
+host-link = 1
+p4knob-bsp = 3

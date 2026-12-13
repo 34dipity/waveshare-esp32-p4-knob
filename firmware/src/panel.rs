@@ -21,38 +21,25 @@ use std::{
     thread,
 };
 
-/// The bytes of one frame, two per pixel of the square panel.
 const FRAME_BYTES: usize = 2 * LINK.side as usize * LINK.side as usize;
-/// The stack of the start thread, which creates the bus of the link and ends.
 const START_STACK_BYTES: usize = 8192;
-/// The time between two looks at the end of the copy of a frame, which bounds the delay that the look adds to a present.
 const COPY_POLL_MICROSECONDS: u64 = 250;
 
-// The framework crates name the regulator channel in a type, so the build stops when the board names another one.
 const _: () = assert!(LINK.regulator_channel == 3);
 
 static RESETS: AtomicU32 = AtomicU32::new(0);
 
-/// The bus of the display link in command mode or with its pixel stream.
 enum Driver {
     Commands(LcdDriver<'static, NoDpiPanel>),
     Streaming(LcdDriver<'static, WithDpiPanel>),
-    /// The pixel panel failed to start and took the bus with it.
     Gone,
 }
 
-/// The powered display link.
 struct Link {
     _supply: LdoChannel<'static, Adjustable>,
     driver: Driver,
 }
 
-/// The panel behind its reset line and the display link.
-///
-/// A start thread creates the link, because the framework blocks until the clock generator of the link locks.
-/// Each call faults until the link arrives, and the frame takes its memory when the link arrives.
-/// A frame without memory stays empty, so the display task faults before it presents.
-/// A copy of the frame that hasn't ended keeps the frame empty for the display task until it ends.
 pub struct Panel {
     reset: PinDriver<'static, Output>,
     arriving: Option<Receiver<Result<Link, EspError>>>,
@@ -62,11 +49,6 @@ pub struct Panel {
 }
 
 impl Panel {
-    /// Starts the thread that powers the regulator of the link and creates its bus on the second core.
-    ///
-    /// # Errors
-    ///
-    /// Returns a failure when the thread doesn't start.
     pub fn start(
         regulator: LDO3<'static, Adjustable>,
         dsi: DSI<'static>,
@@ -101,7 +83,6 @@ impl Panel {
             log::warn!("display link thread failed to start: {error}");
             EspError::from_infallible::<ESP_FAIL>()
         })?;
-        // A restart would otherwise stop the stream of a lit panel, which shows a blue frame until the chip resets.
         if let Err(error) = crate::ffi::display::darken_at_restart() {
             log::warn!("display stays lit through a restart: {error}");
         }
@@ -114,7 +95,6 @@ impl Panel {
         })
     }
 
-    /// Looks at the copy of the frame without a wait, and returns what became of it.
     fn look_at_copy(&mut self) -> Copied {
         let ended = match &self.link {
             Some(Link {
@@ -126,13 +106,11 @@ impl Panel {
         self.copy.look(ended, time::now())
     }
 
-    /// How often the display task drove the reset line, which grows with each start of the panel.
     #[must_use]
     pub fn resets() -> u32 {
         RESETS.load(Ordering::Relaxed)
     }
 
-    /// The link once the start thread handed it over.
     fn link(&mut self) -> Result<&mut Link, PanelFault> {
         if self.link.is_none()
             && let Some(arriving) = &self.arriving
@@ -188,9 +166,6 @@ impl PanelIo for Panel {
         read.map_err(|_| PanelFault)
     }
 
-    /// Creates the pixel panel and starts its stream, as the publisher driver does after its commands.
-    ///
-    /// A panel that fails to start takes the bus with it, so a streaming driver always streams.
     fn stream(&mut self) -> Result<(), PanelFault> {
         let link = self.link()?;
         link.driver = match core::mem::replace(&mut link.driver, Driver::Gone) {
@@ -212,7 +187,6 @@ impl PanelIo for Panel {
         Ok(())
     }
 
-    /// The frame, or an empty one while a copy still reads the frame.
     fn frame(&mut self) -> &mut [u8] {
         if self.look_at_copy() != Copied::Done {
             return &mut [];
@@ -220,13 +194,8 @@ impl PanelIo for Panel {
         &mut self.frame
     }
 
-    /// Copies the frame into the buffer of the link and waits for the end of the copy between waits of the clock.
-    ///
-    /// The wait blocks no other task, and a copy that outlasts its limit faults the present.
     async fn present(&mut self) -> Result<(), PanelFault> {
         let side = i32::from(LINK.side);
-        // A frame without its full length holds no pixels for the copy, which reads the whole square.
-        // A copy that hasn't ended still holds the buffer of the link, so no second copy starts before its end.
         if self.frame.len() != FRAME_BYTES || self.look_at_copy() != Copied::Done {
             return Err(PanelFault);
         }

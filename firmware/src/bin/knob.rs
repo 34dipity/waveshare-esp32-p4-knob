@@ -18,7 +18,10 @@ use esp_idf_svc::{
 };
 use host_link::{FRAME_CAPACITY, message::PAYLOAD_CAPACITY};
 use log::LevelFilter;
-use p4knob_bsp::load::{IdleReading, idle_permille};
+use p4knob_bsp::{
+    load::{IdleReading, idle_permille},
+    stack::TASKS_FUTURE_BYTES,
+};
 use p4knob_firmware::{
     board::{self, Started},
     ffi::chip,
@@ -31,20 +34,15 @@ use p4knob_firmware::{
 };
 use std::{thread, time::Duration};
 
-/// The time between two status statements, which holds more than one pause of a task that starts again.
 const STATUS_PERIOD: Duration = Duration::from_millis(1500);
 const STATUS_STACK_BYTES: usize = 4096;
-/// The time between two load statements after the status statements.
 const LOAD_PERIOD: Duration = Duration::from_secs(30);
-/// The longest wait for the first start of the radio, which a coprocessor that never answers ends after about 26 s.
 const RADIO_LIMIT: Duration = Duration::from_secs(60);
 
-/// The fewest free bytes of the main stack so far, as a field of a statement.
 fn main_stack_free() -> String {
     chip::main_stack_free().map_or_else(|| "unknown".to_owned(), |bytes| bytes.to_string())
 }
 
-/// Prints the slot state of the running image and whether the update API confirmed it.
 fn report_confirmation(outcome: Confirmed) {
     match outcome {
         Ok(Confirmation { state, confirmed }) => println!(
@@ -55,7 +53,6 @@ fn report_confirmation(outcome: Confirmed) {
     }
 }
 
-/// Confirms the running image once the status statements show a running program, as the rule of the core judges.
 fn settle_image(confirmer: Option<&Confirmer>, statements: &[Progress; PROOF_STATEMENTS]) {
     if !update::proven(statements) {
         println!("knob image state=unproven confirmed=no");
@@ -67,7 +64,6 @@ fn settle_image(confirmer: Option<&Confirmer>, statements: &[Progress; PROOF_STA
     }
 }
 
-/// The idle readings of the two cores of the chip, which each statement compares with the readings before it.
 struct IdleShares([IdleReading; 2]);
 
 impl IdleShares {
@@ -75,7 +71,6 @@ impl IdleShares {
         Self([0, 1].map(chip::idle_reading))
     }
 
-    /// The thousandths of the time since the readings before that each core spent idle, as a field of a statement.
     fn field(&mut self) -> String {
         let later = Self::read();
         let shares: Vec<String> = self
@@ -92,9 +87,6 @@ impl IdleShares {
     }
 }
 
-/// Prints how often the sampler read, how often the display task began a start, and the fewest free bytes of the main stack.
-///
-/// Both counts grow while the timer callback and the tasks run, and the image confirms itself once they did.
 fn report_status(confirmer: Option<Confirmer>) {
     let printed = thread::Builder::new()
         .stack_size(STATUS_STACK_BYTES)
@@ -118,7 +110,6 @@ fn report_status(confirmer: Option<Confirmer>) {
                 );
             }
             settle_image(confirmer.as_ref(), &statements);
-            // One more statement after the first start of the radio shows that the tasks outlive its outcome.
             let waited = time::now();
             while !radio::settled() && time::since(waited) < RADIO_LIMIT {
                 thread::sleep(STATUS_PERIOD);
@@ -133,7 +124,6 @@ fn report_status(confirmer: Option<Confirmer>) {
                 main_stack_free(),
                 idle.field()
             );
-            // The share of each later period shows the load of the program at rest and while the screen stays dark.
             loop {
                 thread::sleep(LOAD_PERIOD);
                 println!("knob load idle_permille={}", idle.field());
@@ -144,16 +134,12 @@ fn report_status(confirmer: Option<Confirmer>) {
     }
 }
 
-/// Borrows a buffer of a fixed size from a heap allocation.
 fn sized<const N: usize>(bytes: &mut [u8]) -> Result<&mut [u8; N], EspError> {
     bytes
         .try_into()
         .map_err(|_| EspError::from_infallible::<{ esp_idf_svc::sys::ESP_ERR_INVALID_SIZE }>())
 }
 
-/// Loads the profile of each slot onto the heap, and the first slot falls back to the built-in profile.
-///
-/// One profile takes 2,806 bytes and its decoding takes more, so they stay in a frame of their own that ends before the tasks start.
 #[inline(never)]
 fn load_slots(store: &mut NvsProfiles) -> Result<Vec<Option<Profile>>, EspError> {
     let mut record = vec![0_u8; RECORD_CAPACITY];
@@ -168,9 +154,15 @@ fn load_slots(store: &mut NvsProfiles) -> Result<Vec<Option<Profile>>, EspError>
     Ok(profiles)
 }
 
-/// Starts the board and runs the device tasks on this thread until the profile store takes a profile.
-///
-/// The profiles of the slots and the buffers of the host link live on the heap, so the main stack holds the future alone.
+fn task_sizes<F>(_: &F) -> (usize, usize) {
+    const {
+        let future = size_of::<F>();
+        let shared = size_of::<System>();
+        assert!(future + shared <= TASKS_FUTURE_BYTES as usize);
+        (future, shared)
+    }
+}
+
 fn start(frame: &mut [u8; PIXELS]) -> Result<Restart, EspError> {
     let Started {
         mut board,
@@ -200,24 +192,19 @@ fn start(frame: &mut [u8; PIXELS]) -> Result<Restart, EspError> {
         record: sized(&mut answer)?,
         announce: sized(&mut announce)?,
     };
-    // The shared state of the tasks lives in this frame beside their future, which borrows it.
     let system = System::new();
     let confirmer = board.update.confirmer();
     let tasks = run(board, &system, slots, frame, memory);
-    println!("knob future bytes={}", size_of_val(&tasks));
+    let (bytes, shared) = task_sizes(&tasks);
+    println!("knob future bytes={bytes} shared={shared}");
     report_status(confirmer.clone());
     let restart = block_on(tasks);
-    // The host link carried the profile write, so the image counts as good before the restart.
     if let Some(confirmer) = &confirmer {
         report_confirmation(confirmer.confirm());
     }
     Ok(restart)
 }
 
-/// The log targets that write a network name in their lines, with the most verbose level that leaves the name out.
-///
-/// The driver of the vendored crate writes its configuration in its debug lines, and the closed Wi-Fi library names the joined network in its information lines.
-/// The transport security component names a host that it can't resolve in its error lines, which would show the host of the broker.
 const QUIET_TARGETS: [(&str, LevelFilter); 3] = [
     ("esp_idf_svc::wifi", LevelFilter::Info),
     ("wifi", LevelFilter::Warn),
@@ -233,13 +220,11 @@ fn main() {
             log::warn!("log level of {target} stays as configured: {error}");
         }
     }
-    // The frame of the screens lives on the heap, so the main stack holds the future of the tasks alone.
     let mut pixels = vec![0_u8; PIXELS].into_boxed_slice();
     match <&mut [u8; PIXELS]>::try_from(&mut *pixels) {
         Ok(frame) => match start(frame) {
             Ok(Restart) => {
                 println!("knob restarts after a profile write");
-                // The confirmation of the write waits in the queue of the serial interface, so it gets a moment to leave.
                 thread::sleep(Duration::from_millis(300));
                 restart();
             }

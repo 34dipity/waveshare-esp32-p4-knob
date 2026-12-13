@@ -455,7 +455,6 @@ impl<T: NvsPartitionId> EspNvs<T> {
     pub fn set_blob(&self, name: &str, buf: &[u8]) -> Result<(), EspError> {
         let c_key = to_cstring_arg(name)?;
 
-        // The storage library replaces the blob of a key in one step, so a failed write keeps the blob before it.
         esp!(unsafe { nvs_set_blob(self.1, c_key.as_ptr(), buf.as_ptr().cast(), buf.len()) })?;
 
         esp!(unsafe { nvs_commit(self.1) })?;

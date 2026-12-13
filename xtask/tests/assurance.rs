@@ -394,8 +394,314 @@ fn the_inventory_and_the_sources_name_the_same_harnesses_targets_files_and_tests
 }
 
 #[test]
-fn the_harnesses_of_a_proof_file_are_the_functions_after_each_proof_attribute() {
-    let text = "use crate::midi;\n\nfn helper() {}\n\n#[kani::proof]\nfn first_proof() {\n}\n\n#[kani::proof]\n#[kani::unwind(24)]\nfn second_proof() {}\n\n// #[kani::proof]\nfn not_a_proof() {}\n";
-    assert_eq!(harnesses(text), ["first_proof", "second_proof"]);
+fn each_proof_requires_a_positive_unwind_bound_and_a_cover_in_its_body() {
+    let harness = "#[kani::proof]\n#[kani::unwind(24)]\nfn first_proof() { kani::cover!(ok); }\n";
+    let other =
+        "#[kani::proof]\n#[kani::unwind(2)]\nfn second_proof() { if ok { kani::cover!(true); } }\n";
+    assert_eq!(
+        harnesses(&format!("{harness}{other}")),
+        ["first_proof", "second_proof"]
+    );
     assert_eq!(harnesses(""), Vec::<String>::new());
+    for bad in [
+        harness.replace("#[kani::unwind(24)]\n", ""),
+        harness.replace("(24)", "(0)"),
+        harness.replace("kani::cover!(ok);", ""),
+        harness.replace("kani::cover!(ok);", r#"let _ = "kani::cover!(ok);";"#),
+    ] {
+        assert!(harnesses(&format!("{bad}{other}")).is_empty(), "{bad}");
+    }
+}
+
+#[test]
+fn a_qualified_target_selects_its_package_and_local_name() {
+    let mut list = parsed();
+    list.core_harnesses = Vec::from(["p4knob-bsp::last_release".to_owned()]);
+    list.miri_tests = Vec::from(["device-sockets::broker_wire".to_owned()]);
+    for (suite, package, kind, target) in [
+        (
+            Suite::Proofs,
+            "p4knob-bsp",
+            "--harness",
+            "proofs::last_release",
+        ),
+        (Suite::Miri, "device-sockets", "--test", "broker_wire"),
+    ] {
+        let tasks = commands(suite, &list);
+        assert_eq!(tasks.len(), 1);
+        let arguments = words(&tasks[0]);
+        assert!(
+            arguments
+                .windows(2)
+                .any(|pair| pair == ["--package", package])
+        );
+        assert!(arguments.windows(2).any(|pair| pair == [kind, target]));
+    }
+}
+
+#[test]
+fn core_proofs_cover_rollback_during_a_held_detent() {
+    let targets = harnesses(include_str!("../../crates/device-core/src/proofs.rs"));
+    assert!(
+        targets
+            .iter()
+            .any(|name| name == "one_closure_survives_clock_rollback_without_a_duplicate")
+    );
+}
+
+#[test]
+fn the_inventory_includes_reconnections_reject_queued_reports() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "reconnections_reject_queued_reports")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/device-core/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "reconnections_reject_queued_reports")
+    );
+}
+
+#[test]
+fn the_inventory_includes_power_stays_on_until_the_last_close() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "p4knob-bsp::power_stays_on_until_the_last_close")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/p4knob-bsp/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "power_stays_on_until_the_last_close")
+    );
+}
+
+#[test]
+fn the_inventory_includes_activation_requires_a_verified_current_image() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "activation_requires_a_verified_current_image")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/device-core/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "activation_requires_a_verified_current_image")
+    );
+}
+
+#[test]
+fn the_inventory_includes_stale_input_cannot_cross_a_reconnect() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    assert!(
+        list.core_harnesses
+            .iter()
+            .any(|name| name == "p4knob-bsp::stale_input_cannot_cross_a_reconnect")
+    );
+    let source = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../crates/p4knob-bsp/src/proofs.rs"
+    ))
+    .unwrap_or_default();
+    assert!(
+        harnesses(&source)
+            .iter()
+            .any(|name| name == "stale_input_cannot_cross_a_reconnect")
+    );
+}
+
+#[test]
+fn changed_lines_are_sharded_within_every_package() {
+    let packages = INVENTORY.replace("midi.rs\"]", "midi.rs\", \"crates/p4knob-bsp/src/usb.rs\"]");
+    for invalid in [
+        "",
+        "device-core = 1",
+        "device-core = 2\np4knob-bsp = 0",
+        "device-core = 1\np4knob-bsp = 1\ngone = 2",
+    ] {
+        assert!(
+            inventory(&format!("{packages}\n[mutation_batches]\n{invalid}")).is_err(),
+            "{invalid}"
+        );
+    }
+    let list = inventory(&format!(
+        "{packages}\n[mutation_batches]\ndevice-core = 1\np4knob-bsp = 2"
+    ))
+    .unwrap_or_else(|_| unreachable!());
+    let tasks = commands(Suite::Mutations, &list);
+    assert_eq!(tasks.len(), 3);
+    let mut outputs = std::collections::BTreeSet::new();
+    for (task, (package, source, shard)) in tasks.iter().zip([
+        ("device-core", "midi.rs", "0/1"),
+        ("p4knob-bsp", "usb.rs", "0/2"),
+        ("p4knob-bsp", "usb.rs", "1/2"),
+    ]) {
+        let args = words(task);
+        let value = |flag| {
+            args.windows(2)
+                .find(|pair| pair[0] == flag)
+                .map(|pair| pair[1])
+        };
+        assert_eq!(value("--package"), Some(package));
+        assert_eq!(value("--shard"), Some(shard));
+        assert_eq!(value("--sharding"), Some("round-robin"));
+        assert_eq!(value("--in-diff"), Some("target/mutants/base.diff"));
+        assert!(outputs.insert(value("--output").unwrap_or_default()));
+        assert_eq!(args.iter().filter(|word| **word == "--file").count(), 1);
+        assert_eq!(
+            value("--file"),
+            Some(format!("crates/{package}/src/{source}").as_str())
+        );
+    }
+    for task in commands(Suite::Campaign, &list) {
+        let args = words(&task);
+        for package in ["device-core", "p4knob-bsp"] {
+            assert!(args.windows(2).any(|pair| pair == ["--package", package]));
+        }
+        assert!(!args.contains(&"--in-diff"));
+    }
+}
+
+#[test]
+fn an_unreachable_cover_prevents_a_proof_receipt() {
+    let pass = "SUMMARY:\n ** 0 of 270 failed (1 unreachable)\n ** 4 of 4 cover properties satisfied\n\nVERIFICATION:- SUCCESSFUL\n";
+    assert!(xtask::assurance::proved(pass));
+    for bad in [
+        pass.replace("4 of 4", "3 of 4"),
+        pass.replace("4 of 4", "0 of 0"),
+        pass.replace("4 of 4", "4 of 3"),
+        pass.replace("SUCCESSFUL", "FAILED"),
+        pass.replace("cover properties", "checks"),
+        format!("{pass}{pass}"),
+    ] {
+        assert!(!xtask::assurance::proved(&bad), "{bad}");
+    }
+}
+
+#[test]
+fn runtime_mutants_run_the_whole_suite_with_optimized_rendering() {
+    let mut list = parsed();
+    list.mutation_files = Vec::from(["crates/device-runtime/src/tasks.rs".to_owned()]);
+    list.mutation_batches.insert("device-runtime".to_owned(), 1);
+    for suite in [Suite::Mutations, Suite::Campaign] {
+        for command in commands(suite, &list) {
+            let args = words(&command);
+            assert!(
+                args.windows(2)
+                    .any(|pair| pair == ["--profile", "mutation"])
+            );
+            assert!(!args.contains(&"--exclude"));
+            assert!(!args.contains(&"--skip"));
+        }
+    }
+}
+
+#[test]
+fn the_inventory_covers_board_runtime_and_communication_code() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    for path in [
+        "device-core/src/input/knob.rs",
+        "device-core/src/link.rs",
+        "device-core/src/update.rs",
+        "device-runtime/src/tasks.rs",
+        "device-runtime/src/serial.rs",
+        "device-runtime/src/usb.rs",
+        "host-link/src/message.rs",
+        "device-sockets/src/sntp.rs",
+        "device-sockets/src/broker_wire.rs",
+        "p4knob-bsp/src/usb.rs",
+        "p4knob-bsp/src/sdio.rs",
+        "p4knob-bsp/src/card.rs",
+    ] {
+        assert!(
+            list.mutation_files.contains(&format!("crates/{path}")),
+            "{path}"
+        );
+    }
+    for test in [
+        "p4knob-bsp::guard",
+        "p4knob-bsp::usb",
+        "device-sockets::broker_wire",
+        "host-link::frame",
+    ] {
+        assert!(list.miri_tests.iter().any(|name| name == test), "{test}");
+    }
+}
+
+#[test]
+fn every_transition_has_a_complete_diff_even_when_the_source_did_not_change() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    let (whole, delta) = list.mutation_scope();
+    for unit in [
+        "device-core/src/input/knob.rs",
+        "device-core/src/input/switch.rs",
+        "device-runtime/src/tasks.rs",
+        "device-runtime/src/serial.rs",
+        "p4knob-bsp/src/usb.rs",
+        "device-core/src/update.rs",
+        "host-link/src/frame.rs",
+        "device-sockets/src/broker.rs",
+    ] {
+        assert!(whole.contains(&format!("crates/{unit}").as_str()), "{unit}");
+    }
+    assert_eq!(whole.len() + delta.len(), list.mutation_files.len());
+    assert!(delta.contains(&"crates/p4knob-bsp/src/display.rs"));
+    let patch = xtask::assurance::whole_diff(
+        "crates/device-core/src/link.rs",
+        "pub mod link;\n\nfn change() {}\n",
+    );
+    assert_eq!(
+        patch,
+        "--- /dev/null\n+++ b/crates/device-core/src/link.rs\n@@ -0,0 +1,3 @@\n+pub mod link;\n+\n+fn change() {}\n"
+    );
+}
+
+#[test]
+fn the_serial_queue_proof_runs_in_its_own_container() {
+    let list = inventory(include_str!("../../verification/inventory.toml"))
+        .unwrap_or_else(|_| unreachable!());
+    let serial = "serial_bytes_cannot_cross_a_reconnect";
+    let command = [
+        "cargo",
+        "kani",
+        "--package",
+        "p4knob-bsp",
+        "--harness",
+        "proofs::serial_bytes_cannot_cross_a_reconnect",
+        "--exact",
+    ];
+    assert_eq!(
+        commands(Suite::Proofs, &list)
+            .iter()
+            .filter(|args| words(args) == command)
+            .count(),
+        1
+    );
+    let found = harnesses(include_str!("../../crates/p4knob-bsp/src/proofs.rs"));
+    assert!(found.iter().any(|name| name == serial));
 }

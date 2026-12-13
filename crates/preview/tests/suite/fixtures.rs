@@ -5,10 +5,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The directory of the event scripts with their recorded logs.
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../verification/fixtures");
 
-/// The files of the fixture directory with the given extension, in name order.
 fn files(extension: &str) -> io::Result<Vec<PathBuf>> {
     let mut paths: Vec<PathBuf> = fs::read_dir(FIXTURES)?
         .map(|entry| entry.map(|entry| entry.path()))

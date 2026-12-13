@@ -101,9 +101,6 @@ fn each_rotation_turns_the_top_of_the_content_to_its_own_side_of_the_panel() {
     );
 }
 
-/// The coordinates of the walk: every one, or under the interpreter every seventh one and the last one.
-///
-/// The whole walk takes the interpreter more than twelve minutes, and the stride keeps both edges and pixels inside and outside the circle.
 fn walked() -> impl Iterator<Item = u16> {
     (0..ROUND.diameter).filter(|coordinate| {
         cfg!(not(miri)) || coordinate % 7 == 0 || *coordinate == ROUND.diameter - 1

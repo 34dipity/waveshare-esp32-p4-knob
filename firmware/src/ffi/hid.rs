@@ -28,11 +28,8 @@ const DISCONNECTED: u32 = 1 << 2;
 
 static CLAIMED: AtomicBool = AtomicBool::new(false);
 static PENDING: AtomicU32 = AtomicU32::new(0);
-/// The central that holds the link of the low energy transport, as the connection events of the stack name it.
 static CENTRAL: Mutex<Cell<Central>> = Mutex::new(Cell::new(Central::new()));
-/// The status of the last confirmation of the stack, which the callback keeps before the profile ends its wait for it.
 static CONFIRMATION: AtomicU32 = AtomicU32::new(UNCONFIRMED);
-/// The mark of a send that met no confirmation yet, which no status of the stack takes.
 const UNCONFIRMED: u32 = u32::MAX;
 
 const _: () = assert!(
@@ -40,12 +37,9 @@ const _: () = assert!(
         && sys::esp_gatt_status_t_ESP_GATT_CONGESTED == radio::QUEUED
 );
 
-/// Why a report never left over the link.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Refused {
-    /// The profile refused the report, with the error of the framework.
     Profile(EspError),
-    /// The stack confirmed the notification with the status of a send that never left.
     Confirmation(u32),
 }
 
@@ -73,7 +67,6 @@ impl Transport {
     }
 }
 
-/// Profile events that arrived since the previous read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Events(u32);
 
@@ -109,10 +102,6 @@ extern "C" fn record(
     PENDING.fetch_or(bit, Ordering::AcqRel);
 }
 
-/// Keeps the central of each connection event and the status of each confirmation of the stack, then hands every event to the input profile unchanged.
-///
-/// The profile starts the security of a connection and posts its own connection event, so the callback keeps the central first.
-/// The profile ends the wait of a send at the confirmation and ignores its status, so the callback keeps the status first.
 unsafe extern "C" fn serve_gatt(
     event: sys::esp_gatts_cb_event_t,
     interface: sys::esp_gatt_if_t,
@@ -148,7 +137,6 @@ fn keep(change: impl FnOnce(&mut Central)) {
     });
 }
 
-/// One report that the framework's parser finds in the shared report descriptor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ParsedReport {
     pub identifier: u8,
@@ -157,9 +145,6 @@ pub struct ParsedReport {
     pub bytes: u16,
 }
 
-/// Parses the shared report descriptor as the profile does when it starts.
-///
-/// Returns `None` when the parser rejects the descriptor.
 #[must_use]
 pub fn parsed_reports() -> Option<Vec<ParsedReport>> {
     // SAFETY: the descriptor is a static of the given length, and the parser allocates its own result.
@@ -190,10 +175,6 @@ pub fn parsed_reports() -> Option<Vec<ParsedReport>> {
     Some(reports)
 }
 
-/// The Bluetooth input device that the framework's profile component serves.
-///
-/// The Bluetooth host has to run before the device starts, and one program holds one device.
-/// The device serves the report descriptor of the USB input interface, so both links share report identifiers.
 #[derive(Debug)]
 pub struct HidDevice {
     device: NonNull<sys::esp_hidd_dev_t>,
@@ -201,11 +182,6 @@ pub struct HidDevice {
 }
 
 impl HidDevice {
-    /// Registers the profile on one transport and reports its progress through [`HidDevice::events`].
-    ///
-    /// # Errors
-    ///
-    /// Returns the framework's error when a device already exists, the host rejects a setting, or the profile fails to start.
     pub fn start(transport: Transport, name: &CStr) -> Result<Self, EspError> {
         if CLAIMED.swap(true, Ordering::AcqRel) {
             return Err(EspError::from_infallible::<ESP_ERR_INVALID_STATE>());
@@ -272,21 +248,16 @@ impl HidDevice {
         self.transport
     }
 
-    /// Takes the profile events that arrived since the previous call.
     #[must_use]
     pub fn events(&self) -> Events {
         Events(PENDING.swap(0, Ordering::AcqRel))
     }
 
-    /// The address of the central that holds the link of the low energy transport, which a disconnect addresses.
     #[must_use]
     pub fn central(&self) -> Option<[u8; 6]> {
         critical_section::with(|section| CENTRAL.borrow(section).get().address())
     }
 
-    /// Whether a central met the advertising that the radio stopped, as the central that holds the link and the untaken connection of the profile tell.
-    ///
-    /// The read leaves the connection of the profile for the next call of `events`.
     #[must_use]
     pub fn met(&self) -> bool {
         let untaken = PENDING.load(Ordering::Acquire) & CONNECTED != 0;
@@ -299,11 +270,6 @@ impl HidDevice {
         unsafe { sys::esp_hidd_dev_connected(self.device.as_ptr()) }
     }
 
-    /// Lets Classic Bluetooth hosts find and connect to the device, or hides it.
-    ///
-    /// # Errors
-    ///
-    /// Returns the framework's error when the host rejects the scan mode.
     pub fn set_discoverable(&self, discoverable: bool) -> Result<(), EspError> {
         let (connection, discovery) = if discoverable {
             (
@@ -320,15 +286,6 @@ impl HidDevice {
         esp!(unsafe { sys::esp_bt_gap_set_scan_mode(connection, discovery) })
     }
 
-    /// Sends one input report to the connected host.
-    ///
-    /// Over Bluetooth Low Energy, the profile returns at the confirmation of the stack, and the status of that confirmation decides.
-    /// Over Classic Bluetooth, the profile returns once the stack queued the report.
-    ///
-    /// # Errors
-    ///
-    /// Returns the framework's error when no host holds a connection or the profile doesn't know the report.
-    /// Returns the status of a confirmation that names a send that never left, or the mark of a send without a confirmation.
     pub fn report(&self, report: Report) -> Result<(), Refused> {
         let payload = report.payload();
         let mut bytes = [0_u8; Payload::CAPACITY];

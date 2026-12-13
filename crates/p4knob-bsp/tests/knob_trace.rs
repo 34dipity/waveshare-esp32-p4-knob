@@ -10,17 +10,12 @@ use p4knob_bsp::{
 const START_US: u64 = 40_000_000;
 const BURSTS: usize = 4;
 const DETENTS_IN_A_BURST: usize = 5;
-/// The reads of one detent with its switch closed, which last 6 ms.
 const CLOSED_READS: usize = 12;
-/// The reads between two detents of a burst, which last 14 ms.
 const OPEN_READS: usize = 28;
-/// The reads of the pause after a burst, which last half a second.
 const PAUSE_READS: usize = 1_000;
 
-/// The reads before the first detent, so the decoder starts from an open switch.
 const REST_READS: usize = 100;
 
-/// The level of the clockwise switch at each read of a knob that rests and then turns in bursts.
 fn trace() -> Vec<bool> {
     let detent = [[true; CLOSED_READS].as_slice(), &[false; OPEN_READS]].concat();
     let burst = [
@@ -31,16 +26,13 @@ fn trace() -> Vec<bool> {
     [Vec::from([false; REST_READS]), burst.repeat(BURSTS)].concat()
 }
 
-/// What the decoder of the core makes of the trace behind the clock rule and the settle rule.
 struct Decoded {
     steps: usize,
     queued: usize,
     reads: usize,
-    /// The instant that the clock gave at the last read.
     last: u64,
 }
 
-/// Reads the trace with a timer that gives `timer(read)` at each read.
 fn decoded(timer: impl Fn(usize) -> u64) -> Decoded {
     let mut clock = Forward::new();
     let mut rule = Settle::new(KNOB_SETTLE_SAMPLES);
@@ -70,7 +62,6 @@ fn decoded(timer: impl Fn(usize) -> u64) -> Decoded {
     }
 }
 
-/// The reading of a timer that never steps back.
 fn steady(read: usize) -> u64 {
     START_US + u64::try_from(read).unwrap_or(u64::MAX) * u64::from(KNOB_SAMPLE_US)
 }

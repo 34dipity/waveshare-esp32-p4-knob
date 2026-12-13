@@ -1,69 +1,140 @@
-#![expect(
-    unsafe_code,
-    reason = "esp-extconn exposes its start function through C alone"
-)]
-
+use crate::ffi::{
+    card::{Dma, Radio},
+    wireless::{self, Host},
+};
+use crate::output::output;
 use core::sync::atomic::{AtomicU8, Ordering};
-use esp_idf_svc::sys::{self, EspError, esp};
-use std::{thread, time::Duration};
+use esp_idf_svc::{
+    hal::gpio::{Output, OutputPin, PinDriver},
+    sys::{self, EspError},
+};
+use p4knob_bsp::{
+    coprocessor::{self, Transport},
+    pins::{RADIO_BOOT_STRAP, RADIO_ENABLE},
+    sdio::Fault,
+};
+use std::{
+    sync::{OnceLock, mpsc::sync_channel},
+    thread,
+    time::Duration,
+};
 
-/// No start of the coprocessor runs, and none succeeded.
 const OFF: u8 = 0;
-/// A thread starts the coprocessor.
 const STARTING: u8 = 1;
-/// The coprocessor runs its radio firmware.
 const RUNNING: u8 = 2;
-/// How often a thread that waits for the start of another thread looks again.
-const WAIT: Duration = Duration::from_millis(20);
-
-/// The state of the coprocessor, which every radio adapter shares.
+const IMAGE: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/radio.bin"));
+const CALIBRATION: &[u8; 144] = include_bytes!(concat!(env!("OUT_DIR"), "/calibration.bin"));
 static STATE: AtomicU8 = AtomicU8::new(OFF);
 
-/// Proof that the coprocessor runs its radio firmware.
-///
-/// The Wi-Fi and Bluetooth drivers and the card host borrow this value, because each fails without the link.
+struct ResetPins {
+    enable: PinDriver<'static, Output>,
+    _strap: PinDriver<'static, Output>,
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "the Bluetooth and Wi-Fi threads can each start the radio"
+)]
+static RESET: OnceLock<std::sync::Mutex<ResetPins>> = OnceLock::new();
+
+fn reset() -> Result<(), EspError> {
+    let mut pins = RESET
+        .get()
+        .ok_or_else(EspError::from_infallible::<{ sys::ESP_ERR_INVALID_STATE }>)?
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    coprocessor::reset(|level, milliseconds| {
+        pins.enable.set_level(level.is_high().into())?;
+        thread::sleep(Duration::from_millis(milliseconds));
+        Ok(())
+    })
+}
+
+fn status(error: Fault) -> EspError {
+    let value = match error {
+        Fault::Bus(code) => code,
+        Fault::Timeout => sys::ESP_ERR_TIMEOUT,
+        Fault::NoMemory => sys::ESP_ERR_NO_MEM,
+        Fault::Size => sys::ESP_ERR_INVALID_SIZE,
+    };
+    EspError::from(value).unwrap_or_else(EspError::from_infallible::<{ sys::ESP_FAIL }>)
+}
+
+struct Worker {
+    link: Transport<Radio>,
+    rx: Dma<32768>,
+    tx: Dma<2048>,
+}
+impl Worker {
+    fn start() -> Result<Self, EspError> {
+        reset()?;
+        let radio = Radio::open()?;
+        let mut rx = Dma::new().map_err(status)?;
+        let tx = Dma::new().map_err(status)?;
+        let link =
+            Transport::start(radio, IMAGE, CALIBRATION, rx.bytes(), &mut Host).map_err(status)?;
+        thread::sleep(Duration::from_millis(
+            100_000 / u64::from(sys::CONFIG_FREERTOS_HZ),
+        ));
+        wireless::attach(link.address())?;
+        Ok(Self { link, rx, tx })
+    }
+}
+
 #[derive(Debug)]
 pub struct RadioLink(());
-
 impl RadioLink {
-    /// Loads the radio firmware into the coprocessor and starts both transports, or joins the start of another thread.
-    ///
-    /// One start serves every adapter: a call after a successful start returns at once, and a call during the start of another thread waits for it.
-    /// A failed start leaves the next call to start again.
-    ///
-    /// # Errors
-    ///
-    /// Returns the component's error when the coprocessor doesn't answer or a transport fails to start.
+    pub fn bind(
+        enable: impl OutputPin + 'static,
+        strap: impl OutputPin + 'static,
+    ) -> Result<(), EspError> {
+        let pins = ResetPins {
+            enable: output(enable, RADIO_ENABLE)?,
+            _strap: output(strap, RADIO_BOOT_STRAP)?,
+        };
+        RESET
+            .set(pins.into())
+            .map_err(|_| EspError::from_infallible::<{ sys::ESP_ERR_INVALID_STATE }>())
+    }
     pub fn start() -> Result<Self, EspError> {
         loop {
             match STATE.compare_exchange(OFF, STARTING, Ordering::AcqRel, Ordering::Acquire) {
                 Ok(_) => {
-                    let started = Self::boot();
+                    let result = Self::boot();
                     STATE.store(
-                        if started.is_ok() { RUNNING } else { OFF },
+                        if result.is_ok() { RUNNING } else { OFF },
                         Ordering::Release,
                     );
-                    return started.map(|()| Self(()));
+                    return result.map(|()| Self(()));
                 }
                 Err(RUNNING) => return Ok(Self(())),
-                Err(_) => thread::sleep(WAIT),
+                Err(_) => thread::sleep(Duration::from_millis(20)),
             }
         }
     }
-
     fn boot() -> Result<(), EspError> {
-        let mut config = sys::esp_extconn_config_t {
-            recv_task_stack: sys::ESP_EXT_CONN_RECV_TASK_STACK,
-            recv_task_prio: sys::ESP_EXT_CONN_RECV_TASK_PRIO,
-            recv_task_core: sys::ESP_EXT_CONN_RECV_TASK_CORE,
-            wifi_task_stack: sys::ESP_EXT_CONN_WIFI_TASK_STACK,
-            wifi_task_prio: sys::ESP_EXT_CONN_WIFI_TASK_PRIO,
-            wifi_task_core: sys::ESP_EXT_CONN_WIFI_TASK_CORE,
-            bt_task_stack: sys::ESP_EXT_CONN_BT_TASK_STACK,
-            bt_task_prio: sys::ESP_EXT_CONN_BT_TASK_PRIO,
-            bt_task_core: sys::ESP_EXT_CONN_BT_TASK_CORE,
-        };
-        // SAFETY: `config` is valid for the whole call, and the component reads it before returning.
-        esp!(unsafe { sys::esp_extconn_init(&mut config) })
+        let (outcome, observed) = sync_channel(1);
+        let worker = thread::Builder::new()
+            .stack_size(16384)
+            .spawn(move || match Worker::start() {
+                Err(error) => {
+                    let _sent = outcome.send(Err(error));
+                }
+                Ok(mut worker) => {
+                    if outcome.send(Ok(())).is_ok() {
+                        wireless::serve(worker.link, worker.rx.bytes(), worker.tx.bytes());
+                    }
+                }
+            })
+            .map_err(|_| EspError::from_infallible::<{ sys::ESP_ERR_NO_MEM }>())?;
+        let result = observed
+            .recv()
+            .unwrap_or_else(|_| Err(EspError::from_infallible::<{ sys::ESP_FAIL }>()));
+        if result.is_err() {
+            worker
+                .join()
+                .map_err(|_| EspError::from_infallible::<{ sys::ESP_FAIL }>())?;
+        }
+        result
     }
 }

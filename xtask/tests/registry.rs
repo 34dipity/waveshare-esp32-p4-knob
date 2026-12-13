@@ -84,7 +84,6 @@ const SOURCES: Sources<'static> = Sources {
     placeholders: PLACEHOLDERS,
 };
 
-/// The names of a simulator that the registry with filled simulator facets covers.
 const SIMULATOR: Simulator<'static> = Simulator {
     commands: &["turn", "link"],
     outputs: &["report"],
@@ -96,7 +95,6 @@ const SIMULATED: Sources<'static> = Sources {
     ..SOURCES
 };
 
-/// The registry with each simulator facet filled and without the deferral that the facets used.
 fn simulated() -> String {
     let deferred = "simulator = { deferred = \"simulator\" }";
     let deferral = "[[deferral]]\nname = \"simulator\"\nreason = \"The simulator issue adds the host input of each peripheral.\"\n";
@@ -406,7 +404,6 @@ fn every_script_command_and_every_log_output_has_a_record() {
     );
 }
 
-/// The settings of a core that the registry with filled settings facets covers.
 const SETTINGS: [&str; 2] = ["brightness", "haptics"];
 
 const SET: Sources<'static> = Sources {
@@ -414,7 +411,6 @@ const SET: Sources<'static> = Sources {
     ..SOURCES
 };
 
-/// The registry with a setting on each record that has a port.
 fn set() -> String {
     with(
         "settings = { none = \"The layer of a profile holds the knob's feel.\" }",
@@ -506,7 +502,6 @@ fn a_settings_facet_holds_items_and_no_other_key() {
     );
 }
 
-/// The pages of a core that the registry with a filled diagnostics facet covers.
 const PAGES: [&str; 1] = ["bus"];
 
 const PAGED: Sources<'static> = Sources {
@@ -514,7 +509,6 @@ const PAGED: Sources<'static> = Sources {
     ..SOURCES
 };
 
-/// The registry with a page on the diagnostics facet of the knob.
 fn paged() -> String {
     with(
         "diagnostics = { deferred = \"desk tools\" }",

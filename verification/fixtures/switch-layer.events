@@ -1,14 +1,10 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The boot key opens the ring menu, one step back highlights the switch layer, and the boot key chooses it.
 press boot
 turn ccw
 press boot
-# The knob moves between tabs.
 turn cw
 turn ccw
-# A resting finger holds Command, one step opens the app switcher, one step back moves, and the lift chooses.
 touch 233 233
 wait 100
 turn cw

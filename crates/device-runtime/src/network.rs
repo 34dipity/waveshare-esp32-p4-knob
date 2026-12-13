@@ -1,5 +1,3 @@
-//! The task that joins the network of the kept credentials and synchronizes the clock over it.
-
 use crate::{
     ports::{CredentialsStore, NetworkTime, TimeFault, Timebase, WifiChange, WifiIo},
     state::System,
@@ -13,23 +11,18 @@ use device_core::{
 };
 use embassy_futures::select::{Either4, select4};
 
-/// The ports that the network task owns, with the store that it shares with the serial task.
 pub struct NetworkPorts<'a, C, W, T> {
     pub credentials: &'a C,
     pub wifi: W,
     pub time: T,
 }
 
-/// The credentials that the store keeps, or none when it gives no record that the decoder of the core accepts.
-///
-/// The record stays in this frame, so no byte of it lives across a wait of the tasks.
 fn kept(credentials: &impl CredentialsStore) -> Option<Credentials> {
     let mut record = [0; RECORD_CAPACITY];
     let length = credentials.load(&mut record).ok()?;
     wifi::decode(record.get(..length)?).ok()
 }
 
-/// Hands the bytes of the kept credentials to the radio, and reports whether the store gave valid credentials.
 fn join_kept(credentials: &impl CredentialsStore, wifi: &mut impl WifiIo) -> bool {
     let Some(credentials) = kept(credentials) else {
         return false;
@@ -39,7 +32,6 @@ fn join_kept(credentials: &impl CredentialsStore, wifi: &mut impl WifiIo) -> boo
     true
 }
 
-/// Completes at an instant, or never without one.
 async fn until(time: &impl Timebase, due: Option<Micros>) {
     match due {
         Some(at) => time.wait_until(at).await,
@@ -47,7 +39,6 @@ async fn until(time: &impl Timebase, due: Option<Micros>) {
     }
 }
 
-/// Asks the network for the time when the station owes the clock an ask, and waits forever otherwise.
 async fn asked(clock: &mut impl NetworkTime, owed: bool) -> Result<u64, TimeFault> {
     if owed {
         clock.synchronize().await
@@ -56,7 +47,6 @@ async fn asked(clock: &mut impl NetworkTime, owed: bool) -> Result<u64, TimeFaul
     }
 }
 
-/// What reached the network task.
 enum Woke {
     Radio(WifiChange),
     Credentials,
@@ -64,13 +54,6 @@ enum Woke {
     Time(Result<u64, TimeFault>),
 }
 
-/// Joins the network of the kept credentials, follows its link, and synchronizes the clock while the link is up.
-///
-/// The station of the core decides each join, leave, wait, and synchronization, and this task carries them out.
-/// The store gives the credentials again for each join, so their bytes never wait in the task.
-/// A store that gives no valid credentials for a join counts as forgotten.
-/// A keep or a forget of the serial task reads the store again, and a network time reaches the core as a network time event.
-/// Each answer of the clock reaches the station, which decides when to ask again.
 pub async fn network_task(
     system: &System,
     time: &impl Timebase,
@@ -82,10 +65,8 @@ pub async fn network_task(
         time: mut clock,
     } = ports;
     let mut reading = WifiReading::START;
-    // The end of the wait that the station asked for, and whether a joined link owes the clock an ask for the time.
     let mut due = None;
     let mut owed = false;
-    // Whether the link was up at the last signal to the broker task.
     let mut online = false;
     let mut event = kept(credentials).map(|_| StationEvent::Kept);
     loop {
@@ -138,7 +119,6 @@ pub async fn network_task(
                 StationEvent::Forgotten
             }),
             Woke::Due => {
-                // A station that keeps its state after the wait would otherwise wake at the same instant again.
                 due = None;
                 Some(StationEvent::Waited)
             }
@@ -158,5 +138,98 @@ pub async fn network_task(
                 })
             }
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use core::{
+        cell::Cell,
+        pin::pin,
+        task::{Context, Poll, Waker},
+    };
+
+    struct Alarm(Cell<Option<Micros>>);
+    impl Timebase for Alarm {
+        fn now(&self) -> Micros {
+            Micros(0)
+        }
+        async fn wait_until(&self, at: Micros) {
+            self.0.set(Some(at));
+            pending().await
+        }
+    }
+
+    #[test]
+    fn idle_and_armed_waits_do_not_wake_immediately() {
+        let clock = Alarm(Cell::new(None));
+        let mut context = Context::from_waker(Waker::noop());
+        for due in [None, Some(Micros(500))] {
+            let mut wait = pin!(until(&clock, due));
+            assert_eq!(wait.as_mut().poll(&mut context), Poll::Pending);
+            assert_eq!(clock.0.get(), due);
+        }
+    }
+
+    use crate::ports::StoreFault;
+
+    struct Saved;
+    impl CredentialsStore for Saved {
+        fn load(&self, record: &mut [u8]) -> Result<usize, StoreFault> {
+            let ssid = wifi::Ssid::new(b"clock").map_err(|_| StoreFault)?;
+            wifi::encode(&Credentials::open(ssid), record).map_err(|_| StoreFault)
+        }
+        fn keep(&self, _: &[u8]) -> Result<(), StoreFault> {
+            Err(StoreFault)
+        }
+        fn forget(&self) -> Result<(), StoreFault> {
+            Err(StoreFault)
+        }
+    }
+
+    struct Radio<'a>(&'a Cell<Option<WifiChange>>, usize);
+    impl WifiIo for Radio<'_> {
+        fn present(&self) -> bool {
+            true
+        }
+        fn join(&mut self, _: &[u8], _: Option<&[u8]>) {}
+        fn leave(&mut self) {}
+        fn changed(&mut self) -> impl Future<Output = WifiChange> {
+            self.1 += 1;
+            assert!(self.1 <= 6);
+            core::future::poll_fn(|_| self.0.take().map_or(Poll::Pending, Poll::Ready))
+        }
+    }
+
+    struct Delayed<'a>(&'a Cell<usize>);
+    impl NetworkTime for Delayed<'_> {
+        async fn synchronize(&mut self) -> Result<u64, TimeFault> {
+            self.0.set(self.0.get() + 1);
+            pending().await
+        }
+    }
+
+    #[test]
+    fn losing_the_link_cancels_a_pending_time_request_until_the_next_join() {
+        let clock = Alarm(Cell::new(None));
+        let signal = Cell::new(Some(WifiChange::Joined));
+        let attempts = Cell::new(0);
+        let system = System::new();
+        let ports = NetworkPorts {
+            credentials: &Saved,
+            wifi: Radio(&signal, 0),
+            time: Delayed(&attempts),
+        };
+        let mut network = pin!(network_task(&system, &clock, ports));
+        let mut context = Context::from_waker(Waker::noop());
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 1);
+        signal.set(Some(WifiChange::Lost));
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 1);
+        signal.set(Some(WifiChange::Joined));
+        assert!(network.as_mut().poll(&mut context).is_pending());
+        assert_eq!(attempts.get(), 2);
     }
 }

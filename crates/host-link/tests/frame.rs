@@ -12,7 +12,6 @@ fn framed(payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// What the decoder gives for each byte of a stream, with the payload of each frame.
 #[derive(Debug, PartialEq, Eq)]
 enum Seen {
     Frame(Vec<u8>),
@@ -32,7 +31,6 @@ fn fed(buffer: &mut [u8], stream: &[u8]) -> Vec<Seen> {
     seen
 }
 
-/// Feeds a stream to a decoder that the test keeps.
 fn kept(decoder: &mut Decoder<'_>, stream: &[u8]) -> Vec<Seen> {
     let mut seen = Vec::new();
     for &byte in stream {
@@ -160,4 +158,18 @@ fn a_payload_that_fills_the_capacity_frames_and_decodes() {
     assert_eq!(fed(&mut buffer, &frame), [Seen::Frame(payload)]);
     let mut short = vec![0; frame.len() - 1];
     assert_eq!(encode(&[0x01; 8], &mut short[..4]), Err(host_link::Room));
+}
+
+#[test]
+fn the_frame_reserves_a_delimiter_and_rejects_a_checksum_without_a_payload() {
+    use host_link::frame::capacity;
+    for (payload, room) in [(0, 6), (1, 7), (249, 255), (250, 257), (2051, 2065)] {
+        assert_eq!(capacity(payload), room);
+    }
+    let mut stream = framed(&[]);
+    stream.extend(framed(b"new"));
+    assert_eq!(
+        fed(&mut [0; 16], &stream),
+        [Seen::Fault(FrameFault::Short), Seen::Frame(b"new".to_vec())]
+    );
 }

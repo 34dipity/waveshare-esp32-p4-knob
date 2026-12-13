@@ -1,57 +1,114 @@
-//! The time protocol client of the framework behind the network time port.
-
 use crate::time;
-use core::cell::Cell;
-use critical_section::Mutex;
 use device_core::time::Micros;
 use device_runtime::ports::{NetworkTime, TimeFault};
+use device_sockets::sntp;
 use embassy_time::Timer;
-use esp_idf_svc::sntp::{EspSntp, SntpConf};
-use std::time::Duration;
+use std::{
+    sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel},
+    thread,
+    time::Duration,
+};
 
-/// The longest wait for an answer, which covers the start delay and one retry of the client.
+const SERVERS: [(&str, u16); 4] = [
+    ("0.pool.ntp.org", 123),
+    ("1.pool.ntp.org", 123),
+    ("2.pool.ntp.org", 123),
+    ("3.pool.ntp.org", 123),
+];
 const SYNC_LIMIT: Duration = Duration::from_secs(30);
-/// The time between two looks for the answer of the client.
-const POLL_MILLISECONDS: u64 = 200;
 
-/// The universal time that the client set at its last callback, with the clock instant of that callback.
-static SYNCED: Mutex<Cell<Option<(Duration, Micros)>>> = Mutex::new(Cell::new(None));
+struct Sample {
+    utc: Duration,
+    at: Micros,
+}
+impl Sample {
+    fn seconds(&self) -> u64 {
+        self.utc.saturating_add(time::since(self.at)).as_secs()
+    }
+}
 
-/// The client of the time protocol of the framework, which asks the default servers of the vendored `esp-idf-svc`.
-///
-/// Each ask starts a new client, which asks at once, and the client stops when the ask ends.
-/// The client hands the time that it set to a callback, and the clock rule names the instant of that callback.
-/// The port adds the clock time since the callback, because the system time of the framework follows the timer that steps back.
-#[derive(Debug, Clone, Copy, Default)]
-pub struct SntpTime;
+struct Request {
+    started: Micros,
+    limit: Duration,
+    reply: SyncSender<Sample>,
+}
+
+fn serve(requests: &Receiver<Request>) {
+    while let Ok(request) = requests.recv() {
+        let left = request.limit.saturating_sub(time::since(request.started));
+        if let Ok(utc) = sntp::synchronize(&SERVERS, left, || Duration::from_micros(time::now().0))
+        {
+            let _ = request.reply.try_send(Sample {
+                utc,
+                at: time::now(),
+            });
+        }
+    }
+}
+
+#[derive(Default)]
+pub struct SntpTime {
+    work: Option<SyncSender<Request>>,
+}
+
+impl SntpTime {
+    #[must_use]
+    pub const fn new() -> Self {
+        Self { work: None }
+    }
+
+    fn request(&mut self, started: Micros, limit: Duration) -> Result<Receiver<Sample>, TimeFault> {
+        if self.work.is_none() {
+            let (work, requests) = sync_channel(1);
+            thread::Builder::new()
+                .stack_size(8192)
+                .spawn(move || serve(&requests))
+                .map_err(|error| {
+                    log::warn!("time worker failed to start: {error}");
+                    TimeFault
+                })?;
+            self.work = Some(work);
+        }
+        let (reply, samples) = sync_channel(1);
+        self.work
+            .as_ref()
+            .ok_or(TimeFault)?
+            .try_send(Request {
+                started,
+                limit,
+                reply,
+            })
+            .map_err(|_| TimeFault)?;
+        Ok(samples)
+    }
+
+    #[must_use]
+    pub fn diagnostic(&mut self, limit: Duration) -> Option<u64> {
+        let started = time::now();
+        self.request(started, limit)
+            .ok()?
+            .recv_timeout(limit.saturating_sub(time::since(started)))
+            .ok()
+            .map(|sample| sample.seconds())
+    }
+}
 
 impl NetworkTime for SntpTime {
     async fn synchronize(&mut self) -> Result<u64, TimeFault> {
-        critical_section::with(|section| SYNCED.borrow(section).set(None));
-        let _client = EspSntp::new_with_callback(&SntpConf::default(), |since_epoch| {
-            let at = time::now();
-            critical_section::with(|section| SYNCED.borrow(section).set(Some((since_epoch, at))));
-        })
-        .map_err(|error| {
-            log::warn!("time client failed to start: {error}");
-            TimeFault
-        })?;
         let started = time::now();
-        loop {
-            if let Some((since_epoch, at)) =
-                critical_section::with(|section| SYNCED.borrow(section).get())
-            {
-                let seconds = since_epoch
-                    .saturating_add(Duration::from_micros(time::now().forward_since(at)))
-                    .as_secs();
-                log::info!("time client synchronized the clock at {seconds} seconds");
-                return Ok(seconds);
+        let samples = self.request(started, SYNC_LIMIT)?;
+        while time::since(started) < SYNC_LIMIT {
+            match samples.try_recv() {
+                Ok(sample) => {
+                    let seconds = sample.seconds();
+                    log::info!("time client synchronized the clock at {seconds} seconds");
+                    return Ok(seconds);
+                }
+                Err(TryRecvError::Empty) => Timer::after_millis(200).await,
+                Err(TryRecvError::Disconnected) => break,
             }
-            if time::since(started) > SYNC_LIMIT {
-                log::warn!("time client got no answer");
-                return Err(TimeFault);
-            }
-            Timer::after_millis(POLL_MILLISECONDS).await;
         }
+        log::warn!("time client got no answer");
+        Err(TimeFault)
     }
 }

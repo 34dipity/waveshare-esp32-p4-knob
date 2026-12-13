@@ -1,24 +1,16 @@
-//! The plan of the bounded verification: the inventory that pins its selections and the tool commands that the pinned image runs.
-
-/// The inventory of the bounded verification, relative to the root of the checkout.
 pub const INVENTORY: &str = "verification/inventory.toml";
 
-/// One suite of the bounded verification.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Suite {
     Proofs,
-    /// The mutants on the lines of the core that changed since the base commit of the inventory.
     Mutations,
     Fuzz,
     Miri,
-    /// Every mutant of the mutation files, whose receipt names the commit that it covered.
     Campaign,
 }
 
 impl Suite {
-    /// The suites whose receipts hold for the present checkout.
     pub const ALL: [Self; 4] = [Self::Proofs, Self::Mutations, Self::Fuzz, Self::Miri];
-    /// Every suite that a command runs.
     pub const RUNNABLE: [Self; 5] = [
         Self::Proofs,
         Self::Mutations,
@@ -46,12 +38,9 @@ impl Suite {
     }
 }
 
-/// What the inventory pins and selects.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Inventory {
-    /// The dated nightly toolchain of the fuzzer and of the interpreter.
     pub nightly: String,
-    /// The version of `kani-verifier` that the image installs.
     pub kani: String,
     pub cargo_mutants: String,
     pub cargo_fuzz: String,
@@ -59,41 +48,25 @@ pub struct Inventory {
     pub fuzz_seed: u32,
     pub core_harnesses: Vec<String>,
     pub mutation_files: Vec<String>,
-    /// The parts of the campaign, each of which one container runs within its time limit.
+    pub transition_files: Vec<String>,
     pub mutation_shards: u32,
-    /// The commit whose tree the last campaign covered, from which the mutation suite takes its diff.
+    pub mutation_batches: std::collections::BTreeMap<String, u32>,
     pub mutation_base: String,
     pub fuzz_targets: Vec<String>,
-    /// The test targets of the core that the interpreter runs.
     pub miri_tests: Vec<String>,
 }
 
-/// Why an inventory or its sources fail.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InventoryFault {
     Syntax(String),
     Version(i64),
     Missing(&'static str),
     Empty(&'static str),
-    /// A field holds a value of another type or range.
     Value(&'static str),
-    /// The inventory names something that the sources lack.
-    Unknown {
-        kind: &'static str,
-        name: String,
-    },
-    /// The sources hold something that the inventory doesn't name.
-    Unlisted {
-        kind: &'static str,
-        name: String,
-    },
+    Unknown { kind: &'static str, name: String },
+    Unlisted { kind: &'static str, name: String },
 }
 
-/// Reads an inventory.
-///
-/// # Errors
-///
-/// Returns the first fault of the syntax, the version, and the fields in order.
 pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
     let table: toml::Table =
         toml::from_str(text).map_err(|error| InventoryFault::Syntax(error.message().to_owned()))?;
@@ -140,7 +113,7 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         }
         Ok(names)
     };
-    Ok(Inventory {
+    let list = Inventory {
         nightly: text_of("nightly")?,
         kani: text_of("kani")?,
         cargo_mutants: text_of("cargo_mutants")?,
@@ -149,6 +122,27 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         fuzz_seed: count_of("fuzz_seed")?,
         core_harnesses: list_of("core_harnesses")?,
         mutation_files: list_of("mutation_files")?,
+        transition_files: if table.contains_key("transition_files") {
+            list_of("transition_files")?
+        } else {
+            Vec::new()
+        },
+        mutation_batches: match table.get("mutation_batches") {
+            None => std::collections::BTreeMap::new(),
+            Some(value) => value
+                .as_table()
+                .ok_or(InventoryFault::Value("mutation_batches"))?
+                .iter()
+                .map(|(name, value)| {
+                    let count = value
+                        .as_integer()
+                        .and_then(|n| u32::try_from(n).ok())
+                        .filter(|n| *n > 0)
+                        .ok_or(InventoryFault::Value("mutation_batches"))?;
+                    Ok((name.clone(), count))
+                })
+                .collect::<Result<_, InventoryFault>>()?,
+        },
         mutation_shards: count_of("mutation_shards").and_then(|shards| {
             (shards > 0)
                 .then_some(shards)
@@ -161,13 +155,29 @@ pub fn inventory(text: &str) -> Result<Inventory, InventoryFault> {
         })?,
         fuzz_targets: list_of("fuzz_targets")?,
         miri_tests: list_of("miri_tests")?,
-    })
+    };
+    if !list
+        .transition_files
+        .iter()
+        .all(|name| list.mutation_files.contains(name))
+    {
+        return Err(InventoryFault::Value("transition_files"));
+    }
+    let packages = list.mutation_packages();
+    if !(packages.iter().copied().eq([CORE]) && !table.contains_key("mutation_batches"))
+        && (packages.is_empty()
+            || !packages
+                .iter()
+                .copied()
+                .eq(list.mutation_batches.keys().map(String::as_str)))
+    {
+        return Err(InventoryFault::Value("mutation_batches"));
+    }
+    Ok(list)
 }
 
-/// The hexadecimal digits of a full commit name of Git.
 const COMMIT_HEX_DIGITS: usize = 40;
 
-/// Whether a text is the full name of a commit: 40 lowercase hexadecimal digits.
 #[must_use]
 pub fn is_commit(text: &str) -> bool {
     text.len() == COMMIT_HEX_DIGITS
@@ -176,7 +186,6 @@ pub fn is_commit(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// The build arguments that give the image the nightly toolchain and the version of each tool.
 #[must_use]
 pub fn build_arguments(inventory: &Inventory) -> Vec<String> {
     [
@@ -190,41 +199,55 @@ pub fn build_arguments(inventory: &Inventory) -> Vec<String> {
     .collect()
 }
 
-/// The layout of the inventory that this code reads.
 const INVENTORY_VERSION: i64 = 1;
-/// The crate whose proofs, mutants, and tests the suites run.
 const CORE: &str = "device-core";
-/// The module of the core that holds the harnesses, whose path an exact harness name takes.
 const PROOF_MODULE: &str = "proofs";
-/// The directory in the container that holds the corpus of each fuzz run.
-///
-/// A container starts with an empty directory, so the run count and the seed alone bound each run.
 const CORPUS_ROOT: &str = "/tmp/p4knob-corpus";
-/// The ignored directory of the checkout that keeps the outcomes of each mutation run after its container ends.
 const MUTANTS_ROOT: &str = "target/mutants";
-/// The lower bound of the test timeout of each mutant, in seconds.
-///
-/// Some mutants of the core slow their tests to 20 or 30 s before a test fails, and the default bound of 20 s reports them as timeouts.
 const MUTANT_TEST_SECONDS: &str = "60";
 
-/// The diff of the core sources since the base commit, which the runner writes before the container of the mutation suite.
 pub const MUTATION_DIFF: &str = "target/mutants/base.diff";
+
+pub(crate) fn selection(name: &str) -> (&str, &str) {
+    name.split_once("::").unwrap_or((CORE, name))
+}
+
+impl Inventory {
+    pub(crate) fn mutation_packages(&self) -> std::collections::BTreeSet<&str> {
+        self.mutation_files
+            .iter()
+            .filter_map(|file| {
+                file.strip_prefix("crates/")?
+                    .split_once("/src/")
+                    .map(|(package, _)| package)
+            })
+            .collect()
+    }
+}
 
 fn command(words: &[&str]) -> Vec<String> {
     words.iter().map(|&word| word.to_owned()).collect()
 }
 
-/// A run of cargo-mutants over the mutation files with a selection of their mutants and an output directory.
-fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<String> {
-    let mut words = command(&[
-        "cargo",
-        "mutants",
-        "--package",
-        CORE,
-        "--no-shuffle",
-        "--gitignore",
-        "true",
-    ]);
+fn mutants(
+    inventory: &Inventory,
+    package: Option<&str>,
+    selection: &[&str],
+    output: &str,
+) -> Vec<String> {
+    let mut words = command(&["cargo", "mutants"]);
+    for name in inventory.mutation_packages() {
+        if package.is_none_or(|held| held == name) {
+            words.extend(command(&["--package", name]));
+        }
+    }
+    words.extend(command(&["--no-shuffle", "--gitignore", "true"]));
+    if package.map_or_else(
+        || inventory.mutation_packages().contains("device-runtime"),
+        |name| name == "device-runtime",
+    ) {
+        words.extend(command(&["--profile", "mutation"]));
+    }
     words.extend(command(selection));
     words.extend(command(&[
         "--minimum-test-timeout",
@@ -233,14 +256,13 @@ fn mutants(inventory: &Inventory, selection: &[&str], output: &str) -> Vec<Strin
         output,
     ]));
     for file in &inventory.mutation_files {
-        words.extend(["--file".to_owned(), file.clone()]);
+        if package.is_none_or(|name| file.starts_with(&format!("crates/{name}/src/"))) {
+            words.extend(["--file".to_owned(), file.clone()]);
+        }
     }
     words
 }
 
-/// The directories of the checkout that the runner makes before the first container of a suite.
-///
-/// cargo-mutants 27.1.0 makes the last component of its output path alone, so the parent of each output path has to exist first.
 #[must_use]
 pub const fn output_directories(suite: Suite) -> &'static [&'static str] {
     match suite {
@@ -249,7 +271,6 @@ pub const fn output_directories(suite: Suite) -> &'static [&'static str] {
     }
 }
 
-/// The tool commands that one suite runs inside the image, in order.
 #[must_use]
 pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
     let nightly = format!("+{}", inventory.nightly);
@@ -258,20 +279,44 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
             .core_harnesses
             .iter()
             .map(|harness| {
+                let (package, harness) = selection(harness);
                 let qualified = format!("{PROOF_MODULE}::{harness}");
                 command(&[
                     "cargo",
                     "kani",
                     "--package",
-                    CORE,
+                    package,
                     "--harness",
                     &qualified,
                     "--exact",
                 ])
             })
             .collect(),
+        Suite::Mutations if !inventory.mutation_batches.is_empty() => inventory
+            .mutation_batches
+            .iter()
+            .flat_map(|(package, count)| {
+                (0..*count).map(move |n| {
+                    let part = format!("{n}/{count}");
+                    mutants(
+                        inventory,
+                        Some(package),
+                        &[
+                            "--in-diff",
+                            MUTATION_DIFF,
+                            "--shard",
+                            &part,
+                            "--sharding",
+                            "round-robin",
+                        ],
+                        &format!("{MUTANTS_ROOT}/diff-{package}-{n}"),
+                    )
+                })
+            })
+            .collect(),
         Suite::Mutations => Vec::from([mutants(
             inventory,
+            None,
             &["--in-diff", MUTATION_DIFF],
             &format!("{MUTANTS_ROOT}/diff"),
         )]),
@@ -280,6 +325,7 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
                 let part = format!("{shard}/{}", inventory.mutation_shards);
                 mutants(
                     inventory,
+                    None,
                     &["--shard", &part, "--sharding", "round-robin"],
                     &format!("{MUTANTS_ROOT}/shard-{shard}"),
                 )
@@ -311,13 +357,14 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
             .miri_tests
             .iter()
             .map(|test| {
+                let (package, test) = selection(test);
                 command(&[
                     "cargo",
                     &nightly,
                     "miri",
                     "test",
                     "--package",
-                    CORE,
+                    package,
                     "--test",
                     test,
                 ])
@@ -326,43 +373,62 @@ pub fn commands(suite: Suite, inventory: &Inventory) -> Vec<Vec<String>> {
     }
 }
 
-/// The names of the Kani harnesses of a proof file: each function that follows a `#[kani::proof]` attribute.
+fn kani(path: &syn::Path, name: &str) -> bool {
+    path.segments
+        .iter()
+        .map(|part| part.ident.to_string())
+        .eq(["kani", name])
+}
+
+#[derive(Default)]
+struct Reachability(bool);
+
+impl<'ast> syn::visit::Visit<'ast> for Reachability {
+    fn visit_macro(&mut self, call: &'ast syn::Macro) {
+        self.0 |= kani(&call.path, "cover");
+    }
+}
+
 #[must_use]
 pub fn harnesses(text: &str) -> Vec<String> {
+    use syn::visit::Visit;
     let mut names = Vec::new();
-    let mut proof = false;
-    for line in text.lines().map(str::trim) {
-        if line == "#[kani::proof]" {
-            proof = true;
-        } else if proof && !line.starts_with("#[") {
-            if let Some(name) = line
-                .strip_prefix("fn ")
-                .and_then(|rest| rest.split('(').next())
-            {
-                names.push(name.to_owned());
-            }
-            proof = false;
+    let Ok(file) = syn::parse_file(text) else {
+        return names;
+    };
+    for item in file.items {
+        let syn::Item::Fn(function) = item else {
+            continue;
+        };
+        if !function.attrs.iter().any(|attr| kani(attr.path(), "proof")) {
+            continue;
         }
+        let bounded = function.attrs.iter().any(|attr| {
+            kani(attr.path(), "unwind")
+                && attr
+                    .parse_args::<syn::LitInt>()
+                    .and_then(|bound| bound.base10_parse::<u32>())
+                    .is_ok_and(|n| n > 0)
+        });
+        let mut coverage = Reachability::default();
+        coverage.visit_block(&function.block);
+        if !bounded || !coverage.0 {
+            return Vec::new();
+        }
+        names.push(function.sig.ident.to_string());
     }
     names
 }
 
-/// The proof harnesses, fuzz targets, source files, and core tests that the checkout holds.
 #[derive(Debug, Clone, Copy)]
 pub struct Sources<'a> {
     pub harnesses: &'a [&'a str],
     pub targets: &'a [&'a str],
-    /// The source files of the core outside its proof module, whose harnesses Kani checks and no test builds.
     pub files: &'a [&'a str],
     pub tests: &'a [&'a str],
 }
 
 impl Sources<'_> {
-    /// Checks that the inventory names every harness, target, and mutable source file of the checkout and nothing that the checkout lacks.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first harness, target, file, or test that one side names and the other lacks.
     pub fn check(&self, inventory: &Inventory) -> Result<(), InventoryFault> {
         let missing = |kind: &'static str, listed: &[String], present: &[&str]| {
             listed
@@ -394,4 +460,48 @@ impl Sources<'_> {
         unlisted("mutation file", &inventory.mutation_files, self.files)?;
         missing("core test", &inventory.miri_tests, self.tests)
     }
+}
+
+#[must_use]
+pub fn proved(report: &str) -> bool {
+    let mut verdicts = report
+        .lines()
+        .map(str::trim)
+        .filter_map(|line| line.strip_prefix("VERIFICATION:- "));
+    let mut covers = report.lines().map(str::trim).filter_map(|line| {
+        line.strip_prefix("** ")?
+            .strip_suffix(" cover properties satisfied")
+    });
+    let Some((met, total)) = covers.next().and_then(|line| line.split_once(" of ")) else {
+        return false;
+    };
+    met == total
+        && met.parse::<u32>().is_ok_and(|n| n > 0)
+        && covers.next().is_none()
+        && verdicts.next() == Some("SUCCESSFUL")
+        && verdicts.next().is_none()
+}
+
+impl Inventory {
+    #[must_use]
+    pub fn mutation_scope(&self) -> (Vec<&str>, Vec<&str>) {
+        self.mutation_files
+            .iter()
+            .map(String::as_str)
+            .partition(|file| self.transition_files.iter().any(|name| name == file))
+    }
+}
+
+#[must_use]
+pub fn whole_diff(file: &str, source: &str) -> String {
+    let mut diff = format!(
+        "--- /dev/null\n+++ b/{file}\n@@ -0,0 +1,{} @@\n",
+        source.lines().count()
+    );
+    for line in source.lines() {
+        diff.push('+');
+        diff.push_str(line);
+        diff.push('\n');
+    }
+    diff
 }

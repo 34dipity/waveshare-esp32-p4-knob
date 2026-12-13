@@ -1,26 +1,19 @@
-use esp_idf_svc::{
-    mqtt::client::{EspMqttClient, MqttClientConfiguration},
-    ota::EspOta,
-    sntp::{EspSntp, SyncStatus},
-    sys::EspError,
-};
-use p4knob_firmware::time;
-use std::{
-    thread,
-    time::{Duration, SystemTime, UNIX_EPOCH},
-};
-
+use esp_idf_svc::{ota::EspOta, sys::EspError};
+use p4knob_firmware::{broker::EspBroker, network_time::SntpTime};
+use std::time::Duration;
 const SYNC_LIMIT: Duration = Duration::from_secs(15);
-const SYNC_POLL: Duration = Duration::from_millis(200);
 
-/// Network services that need a joined network, and the update slots that need none.
 pub struct Services {
-    broker: Option<EspMqttClient<'static>>,
+    clock: SntpTime,
+    broker: Option<EspBroker>,
 }
 
 impl Services {
     pub const fn new() -> Self {
-        Self { broker: None }
+        Self {
+            clock: SntpTime::new(),
+            broker: None,
+        }
     }
 
     pub fn slots() -> Result<(), EspError> {
@@ -34,34 +27,20 @@ impl Services {
         Ok(())
     }
 
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the bring-up program prints the raw system time that the framework set"
-    )]
-    pub fn time() -> Result<(), EspError> {
-        let sntp = EspSntp::new_default()?;
-        let started = time::now();
-        while sntp.get_sync_status() != SyncStatus::Completed && time::since(started) < SYNC_LIMIT {
-            thread::sleep(SYNC_POLL);
-        }
-        let seconds = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |elapsed| elapsed.as_secs());
-        println!(
-            "sntp status={:?} unix_seconds={seconds}",
-            sntp.get_sync_status()
-        );
+    pub fn time(&mut self) -> Result<(), EspError> {
+        let answer = self.clock.diagnostic(SYNC_LIMIT);
+        let status = if answer.is_some() {
+            "Completed"
+        } else {
+            "Reset"
+        };
+        println!("sntp status={status} unix_seconds={}", answer.unwrap_or(0));
         Ok(())
     }
 
-    /// Connects to a broker and prints every client event until the next call replaces the client.
     pub fn broker(&mut self, url: &str) -> Result<(), EspError> {
         self.broker = None;
-        self.broker = Some(EspMqttClient::new_cb(
-            url,
-            &MqttClientConfiguration::default(),
-            |event| println!("mqtt {:?}", event.payload()),
-        )?);
+        self.broker = Some(EspBroker::diagnostic(url)?);
         println!("mqtt client started");
         Ok(())
     }

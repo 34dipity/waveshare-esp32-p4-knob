@@ -139,7 +139,6 @@ fn no_ask_or_a_clock_that_stepped_back_asks_nothing() {
     );
 }
 
-/// Reads the port until the watch reports no change, and returns the changes in order.
 fn changes(watch: &mut LinkWatch, ready: bool, downs: u32) -> Vec<bool> {
     let mut seen = Vec::new();
     for _ in 0..8 {
@@ -177,13 +176,16 @@ fn a_departure_and_a_return_between_two_reads_show_as_a_down_and_an_up() {
     assert_eq!(changes(&mut watch, true, 1), [false, true]);
     assert_eq!(watch.downs(), 1);
     assert_eq!(changes(&mut watch, true, 3), [false, true]);
+    assert_eq!(watch.downs(), 3);
     assert_eq!(changes(&mut watch, true, 3), []);
     assert_eq!(
         changes(&mut watch, true, u32::MAX),
         [false, true],
         "the count may wrap"
     );
+    assert_eq!(watch.downs(), u32::MAX);
     assert_eq!(changes(&mut watch, true, 0), [false, true]);
+    assert_eq!(watch.downs(), 0);
 }
 
 #[test]
@@ -310,8 +312,8 @@ fn a_chunk_passes_for_its_program_and_drops_after_that_program_left() {
     assert_eq!(Chunk::sort(4, 4, 4), Chunk::Current);
     assert_eq!(
         Chunk::sort(4, 4, 5),
-        Chunk::Current,
-        "a chunk of the held program that arrived before its departure"
+        Chunk::Stale,
+        "a departure invalidates unread bytes even before the reader sees the loss"
     );
     assert_eq!(
         Chunk::sort(4, 5, 5),
@@ -333,6 +335,7 @@ fn a_chunk_passes_for_its_program_and_drops_after_that_program_left() {
         Chunk::Later,
         "the count may wrap"
     );
+    assert_eq!(Chunk::sort(u32::MAX, u32::MAX, 0), Chunk::Stale);
 }
 
 #[test]

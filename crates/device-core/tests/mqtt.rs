@@ -5,7 +5,6 @@ use device_core::mqtt::{
 
 const NODE: &str = "knob-01";
 
-/// The discovery payload of the knob `knob-01` named `Desk knob` with the firmware `0.1.0`.
 const PAYLOAD: &str = r#"{"device":{"identifiers":["knob-01"],"name":"Desk knob","manufacturer":"Waveshare","model":"ESP32-P4-Knob-Touch-AMOLED-1.75","sw_version":"0.1.0"},"origin":{"name":"P4 knob firmware"},"availability_topic":"p4knob/knob-01/availability","components":{"dial":{"platform":"event","name":"Dial","unique_id":"knob-01_dial","state_topic":"p4knob/knob-01/dial","event_types":["clockwise","counterclockwise","tap"]}}}"#;
 
 fn node(text: &str) -> NodeId<'_> {
@@ -21,14 +20,12 @@ fn device<'a>(name: &'a str, firmware: &'a str) -> Device<'a> {
     }
 }
 
-/// The discovery payload of `knob-01` around a name and a firmware version that the test already escaped.
 fn payload(name: &str, firmware: &str) -> String {
     format!(
         r#"{{"device":{{"identifiers":["knob-01"],"name":"{name}","manufacturer":"Waveshare","model":"ESP32-P4-Knob-Touch-AMOLED-1.75","sw_version":"{firmware}"}},"origin":{{"name":"P4 knob firmware"}},"availability_topic":"p4knob/knob-01/availability","components":{{"dial":{{"platform":"event","name":"Dial","unique_id":"knob-01_dial","state_topic":"p4knob/knob-01/dial","event_types":["clockwise","counterclockwise","tap"]}}}}}}"#
     )
 }
 
-/// The text that a writer gives in an ample output.
 fn written(write: impl Fn(&mut [u8]) -> Result<usize, Room>) -> Result<String, Room> {
     let mut out = [0; 1024];
     let length = write(&mut out)?;
@@ -39,7 +36,6 @@ fn written(write: impl Fn(&mut [u8]) -> Result<usize, Room>) -> Result<String, R
         .unwrap_or_else(|error| unreachable!("a writer gives UTF-8 text: {error}")))
 }
 
-/// Gives a writer every output shorter than the expected text and then one of its length.
 fn assert_room(expected: &str, write: impl Fn(&mut [u8]) -> Result<usize, Room>) {
     for length in 0..expected.len() {
         let mut out = vec![0; length];
@@ -54,7 +50,6 @@ fn assert_room(expected: &str, write: impl Fn(&mut [u8]) -> Result<usize, Room>)
     assert_eq!(out, expected.as_bytes(), "{expected}");
 }
 
-/// The escape that a JSON string holds for a control character, written apart from the encoder.
 fn escaped(control: u8) -> String {
     match control {
         0x08 => "\\b".to_owned(),
@@ -256,7 +251,6 @@ fn a_node_name_takes_the_last_three_bytes_of_the_chip_address_in_lowercase_hexad
     );
 }
 
-/// Plays the events from a session and returns each ask with the phase after it.
 fn played(from: Session, events: &[SessionEvent]) -> Vec<(ClientPhase, Option<SessionAsk>)> {
     let mut session = from;
     events
@@ -371,13 +365,11 @@ fn a_lost_link_keeps_the_client_and_home_assistant_asks_for_the_announcement_aga
     );
 }
 
-/// A way to a phase from the start and the phase and the ask of each event from there.
 type Row = (
     &'static [SessionEvent],
     [(ClientPhase, Option<SessionAsk>); 7],
 );
 
-/// The session after the events from the start.
 fn played_to(events: &[SessionEvent]) -> Session {
     events
         .iter()
@@ -390,7 +382,6 @@ fn every_phase_takes_every_event_by_the_table_of_the_session() {
     use SessionEvent::{
         AssistantOnline, Connected, Disconnected, Forgotten, Kept, LinkDown, LinkUp,
     };
-    // Each row names a way to the phase, whether the link is up there, and the phase and the ask of each event in the order of `EVENTS`.
     const EVENTS: [SessionEvent; 7] = [
         Kept,
         Forgotten,

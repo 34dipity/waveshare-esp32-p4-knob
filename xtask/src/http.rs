@@ -1,13 +1,9 @@
-//! The requests and answers of the plain HTTP/1.1 that the assistant session speaks to Home Assistant on the loopback address.
-
-/// An answer of the server: its status and its body.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Answer {
     pub status: u16,
     pub body: Vec<u8>,
 }
 
-/// Writes a request that closes the connection after its answer.
 #[must_use]
 pub fn request(
     method: &str,
@@ -30,9 +26,6 @@ pub fn request(
     [head.into_bytes(), body.to_vec()].concat()
 }
 
-/// Reads a whole answer that the server ended with the connection, with a body of a length or of chunks.
-///
-/// Section 7.1 of [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112#section-7.1) gives each chunk a hexadecimal size line and ends the chunks with a size of zero.
 #[must_use]
 pub fn answer(bytes: &[u8]) -> Option<Answer> {
     let end = bytes.windows(4).position(|window| window == b"\r\n\r\n")?;
@@ -62,7 +55,6 @@ pub fn answer(bytes: &[u8]) -> Option<Answer> {
     Some(Answer { status, body })
 }
 
-/// Joins the chunks of a chunked body.
 fn unchunked(mut rest: &[u8]) -> Option<Vec<u8>> {
     let mut body = Vec::new();
     loop {

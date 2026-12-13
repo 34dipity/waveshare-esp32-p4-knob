@@ -1,31 +1,20 @@
-//! The receipts of the bounded verification: what each run of a suite ran over, and the gate that compares each receipt with the checkout.
-
-use crate::assurance::{INVENTORY, Inventory, Suite, commands, inventory, is_commit};
+use crate::assurance::{INVENTORY, Inventory, Suite, commands, inventory, is_commit, selection};
 use sha2::{Digest, Sha256};
 use std::{fmt, fs, io, path::Path};
 
-/// The directory that holds the receipt of each suite.
 pub const RECEIPTS: &str = "verification/receipts";
-/// The layout of the receipts that this code writes and reads.
 const RECEIPT_VERSION: i64 = 1;
-/// The package of the core, whose proofs, mutants, and tests three suites run.
-const CORE: &str = "crates/device-core";
-/// The fuzz package, which a workspace of its own builds.
 const FUZZ: &str = "fuzz";
-/// The lockfile of the root workspace, which builds the core.
 const CORE_LOCKFILE: &str = "Cargo.lock";
 const FUZZ_LOCKFILE: &str = "fuzz/Cargo.lock";
-/// The dependency tables of a manifest, which each table under `target` can also hold.
 const DEPENDENCY_TABLES: [&str; 3] = ["dependencies", "dev-dependencies", "build-dependencies"];
 const IMAGE_PREFIX: &str = "sha256:";
 const SHA256_HEX_DIGITS: usize = 64;
 
-/// The identity of a verification image: `sha256:` and 64 hexadecimal digits.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Image(String);
 
 impl Image {
-    /// Reads an image identity, such as the one that `docker build --iidfile` writes.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
         text.strip_prefix(IMAGE_PREFIX)
@@ -42,12 +31,9 @@ impl Image {
     }
 }
 
-/// How a run of a suite ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
-    /// Every command of the suite passed.
     Pass,
-    /// A command failed, and no later command ran.
     Fail,
 }
 
@@ -66,7 +52,6 @@ impl Outcome {
     }
 }
 
-/// The tool versions that the inventory pins.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Tools {
     pub nightly: String,
@@ -96,25 +81,19 @@ impl Tools {
     }
 }
 
-/// What a run of one suite ran over, and how it ended.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Receipt {
     pub suite: Suite,
     pub outcome: Outcome,
     pub image: Image,
-    /// The SHA-256 of the bytes of the inventory.
     pub inventory_sha256: String,
-    /// The [`digest`] of the files that [`covered`] names for the suite.
     pub sources_sha256: String,
-    /// The containers that the run started.
     pub containers: usize,
     pub tools: Tools,
-    /// The commit whose tree a campaign covered, which the receipt of every other suite lacks.
     pub commit: Option<String>,
 }
 
 impl Receipt {
-    /// The TOML text that [`parse`] reads back.
     #[must_use]
     pub fn text(&self) -> String {
         let name = self.suite.name();
@@ -131,7 +110,7 @@ impl Receipt {
             .map(|commit| format!("commit = {}\n", quoted(commit)))
             .unwrap_or_default();
         format!(
-            "# `mise x -- just {name}` writes this receipt, and `mise x -- just check-assurance` compares it with the checkout.\nversion = {RECEIPT_VERSION}\nsuite = {}\nresult = {}\nimage = {}\ninventory_sha256 = {}\nsources_sha256 = {}\ncontainers = {}\n{commit}\n[tools]\n{tools}",
+            "version = {RECEIPT_VERSION}\nsuite = {}\nresult = {}\nimage = {}\ninventory_sha256 = {}\nsources_sha256 = {}\ncontainers = {}\n{commit}\n[tools]\n{tools}",
             quoted(name),
             quoted(self.outcome.word()),
             quoted(self.image.as_str()),
@@ -142,10 +121,8 @@ impl Receipt {
     }
 }
 
-/// A file of the checkout that the code can't read, or a manifest or an inventory that it can't use.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckoutFault {
-    /// The path relative to the root of the checkout.
     pub path: String,
     pub reason: String,
 }
@@ -163,51 +140,24 @@ fn fault(path: &str, reason: impl fmt::Display) -> CheckoutFault {
     }
 }
 
-/// Why the receipt of a suite doesn't hold for the checkout.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ReceiptFault {
-    /// The checkout holds no receipt of the suite.
     Missing,
     Checkout(CheckoutFault),
-    /// The receipt isn't TOML.
     Syntax(String),
-    /// The receipt has another layout than this code reads.
     Version(i64),
-    /// The receipt lacks a field or holds a value of another type or form.
     Field(&'static str),
-    /// The receipt belongs to another suite.
     Suite(Suite),
-    /// The receipt records a failed run.
     Failed,
-    /// The suite ran over another inventory.
-    Inventory {
-        recorded: String,
-        current: String,
-    },
-    /// The suite ran over other covered files.
-    Sources {
-        recorded: String,
-        current: String,
-    },
-    /// The receipt names other tool versions than the inventory.
+    Inventory { recorded: String, current: String },
+    Sources { recorded: String, current: String },
     Tools,
-    /// The suite ran another count of containers than the inventory gives it commands.
-    Containers {
-        recorded: usize,
-        current: usize,
-    },
-    /// The campaign covered another commit than the base that the inventory names.
-    Base {
-        recorded: String,
-        current: String,
-    },
-    /// The campaign covered a commit outside the history of the checkout.
+    Containers { recorded: usize, current: usize },
+    Base { recorded: String, current: String },
     Unreachable(String),
-    /// The history of the checkout can't answer a question about the commit of the campaign.
     History(String),
 }
 
-/// A suite whose receipt doesn't hold, with the cause.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Refusal {
     pub suite: Suite,
@@ -279,19 +229,15 @@ impl fmt::Display for Refusal {
     }
 }
 
-/// Why a run of a suite wrote no receipt of a pass.
 #[derive(Debug)]
 pub enum RunFault<E> {
     Checkout(CheckoutFault),
-    /// A command failed, and the receipt records the failure unless writing it failed too.
     Command {
         index: usize,
         error: E,
         unwritten: Option<CheckoutFault>,
     },
-    /// The inventory or the covered files changed during the run.
     Changed,
-    /// Every command passed, and the write of the receipt failed.
     Write(CheckoutFault),
 }
 
@@ -326,61 +272,119 @@ impl<E: fmt::Display> fmt::Display for RunFault<E> {
     }
 }
 
-/// The path of the receipt of a suite, relative to the root of the checkout.
 #[must_use]
 pub fn receipt_path(suite: Suite) -> String {
     format!("{RECEIPTS}/{}.toml", suite.name())
 }
 
-/// The files whose bytes decide the outcome of a suite, relative to the root of the checkout, in byte order.
-///
-/// A suite covers each package that its commands build, with the path dependencies of each package.
-/// A package brings its manifest, its build script, and the Rust files under its `src` directory.
-/// The mutation suite adds every test of the core, the interpreter the core tests that the inventory names, and the fuzz suite the targets that the inventory names.
-/// A suite also covers the lockfile of its workspace once one of its packages takes a dependency without a path.
-///
-/// # Errors
-///
-/// Returns the first manifest without readable TOML or with a dependency that the set can't follow, and the first unreadable directory.
 pub fn covered(
     root: &Path,
     suite: Suite,
     inventory: &Inventory,
 ) -> Result<Vec<String>, CheckoutFault> {
-    let (package, lockfile) = match suite {
-        Suite::Proofs | Suite::Mutations | Suite::Miri | Suite::Campaign => (CORE, CORE_LOCKFILE),
-        Suite::Fuzz => (FUZZ, FUZZ_LOCKFILE),
-    };
-    let mut files = Vec::new();
-    if packages(root, package, &mut files)? {
+    let mut files = Vec::from([String::from("Cargo.toml")]);
+    let config = ".cargo/config.toml";
+    if root.join(config).is_file() {
+        files.push(config.to_owned());
+    }
+    let mut roots = Vec::new();
+    match suite {
+        Suite::Proofs => roots.extend(
+            inventory
+                .core_harnesses
+                .iter()
+                .map(|name| format!("crates/{}", selection(name).0)),
+        ),
+        Suite::Mutations | Suite::Campaign => {
+            for package in inventory.mutation_packages() {
+                let directory = format!("crates/{package}");
+                rust_files(root, &format!("{directory}/tests"), &mut files)?;
+                roots.push(directory);
+            }
+        }
+        Suite::Miri => {
+            for name in &inventory.miri_tests {
+                let (package, test) = selection(name);
+                roots.push(format!("crates/{package}"));
+                let target = format!("crates/{package}/tests/{test}");
+                if root.join(&target).join("main.rs").is_file() {
+                    rust_files(root, &target, &mut files)?;
+                } else {
+                    files.push(format!("{target}.rs"));
+                }
+            }
+        }
+        Suite::Fuzz => {
+            roots.push(FUZZ.to_owned());
+            files.extend(
+                inventory
+                    .fuzz_targets
+                    .iter()
+                    .map(|target| format!("{FUZZ}/fuzz_targets/{target}.rs")),
+            );
+        }
+    }
+    if packages(root, roots, &mut files)? {
+        let lockfile = if suite == Suite::Fuzz {
+            FUZZ_LOCKFILE
+        } else {
+            CORE_LOCKFILE
+        };
         files.push(lockfile.to_owned());
     }
-    match suite {
-        Suite::Proofs => {}
-        Suite::Mutations | Suite::Campaign => {
-            rust_files(root, &format!("{CORE}/tests"), &mut files)?;
-        }
-        Suite::Miri => files.extend(
-            inventory
-                .miri_tests
-                .iter()
-                .map(|test| format!("{CORE}/tests/{test}.rs")),
-        ),
-        Suite::Fuzz => files.extend(
-            inventory
-                .fuzz_targets
-                .iter()
-                .map(|target| format!("{FUZZ}/fuzz_targets/{target}.rs")),
-        ),
-    }
+    embedded(root, &mut files)?;
     files.sort();
     files.dedup();
     Ok(files)
 }
 
-/// Adds the files of a package and of its path dependencies, and returns whether one of them takes a dependency without a path.
-fn packages(root: &Path, first: &str, files: &mut Vec<String>) -> Result<bool, CheckoutFault> {
-    let mut pending = Vec::from([first.to_owned()]);
+#[derive(Default)]
+struct Embedded(Vec<Result<String, syn::Error>>);
+
+impl<'ast> syn::visit::Visit<'ast> for Embedded {
+    fn visit_macro(&mut self, call: &'ast syn::Macro) {
+        if ["include", "include_str", "include_bytes"]
+            .iter()
+            .any(|name| call.path.is_ident(name))
+        {
+            self.0
+                .push(call.parse_body::<syn::LitStr>().map(|text| text.value()));
+        }
+    }
+}
+
+fn embedded(root: &Path, files: &mut Vec<String>) -> Result<(), CheckoutFault> {
+    use syn::visit::Visit;
+    let mut index = 0;
+    while let Some(file) = files.get(index).cloned() {
+        index += 1;
+        if !file.ends_with(".rs") {
+            continue;
+        }
+        let text = fs::read_to_string(root.join(&file)).map_err(|error| fault(&file, error))?;
+        if !text.contains("include") {
+            continue;
+        }
+        let mut embedded = Embedded::default();
+        embedded.visit_file(&syn::parse_file(&text).map_err(|error| fault(&file, error))?);
+        let directory = file.rsplit_once('/').map_or("", |(path, _)| path);
+        for relative in embedded.0 {
+            let relative = relative.map_err(|error| fault(&file, error))?;
+            let path = joined(directory, &relative)
+                .ok_or_else(|| fault(&file, "embedded file leaves the checkout"))?;
+            if !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn packages(
+    root: &Path,
+    mut pending: Vec<String>,
+    files: &mut Vec<String>,
+) -> Result<bool, CheckoutFault> {
     let mut seen: Vec<String> = Vec::new();
     let mut registry = false;
     while let Some(package) = pending.pop() {
@@ -414,7 +418,6 @@ fn packages(root: &Path, first: &str, files: &mut Vec<String>) -> Result<bool, C
     Ok(registry)
 }
 
-/// Each dependency of a manifest with its name, from the plain tables and from each table under `target`.
 fn dependencies(manifest: &toml::Table) -> Vec<(&str, &toml::Value)> {
     let targets = manifest
         .get("target")
@@ -436,7 +439,6 @@ fn dependencies(manifest: &toml::Table) -> Vec<(&str, &toml::Value)> {
         .collect()
 }
 
-/// The path of a dependency, or none for a dependency from a registry or a repository.
 fn dependency_path<'a>(name: &str, dependency: &'a toml::Value) -> Result<Option<&'a str>, String> {
     let Some(fields) = dependency.as_table() else {
         return dependency
@@ -458,7 +460,6 @@ fn dependency_path<'a>(name: &str, dependency: &'a toml::Value) -> Result<Option
     Ok(None)
 }
 
-/// A relative path joined to a directory of the checkout, or none for a path that leaves the checkout.
 fn joined(directory: &str, relative: &str) -> Option<String> {
     if relative.starts_with('/') {
         return None;
@@ -476,7 +477,6 @@ fn joined(directory: &str, relative: &str) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join("/"))
 }
 
-/// Adds every Rust file under a directory of the checkout, and nothing for a directory that the checkout lacks.
 fn rust_files(root: &Path, directory: &str, files: &mut Vec<String>) -> Result<(), CheckoutFault> {
     let entries = match fs::read_dir(root.join(directory)) {
         Ok(entries) => entries,
@@ -508,14 +508,6 @@ fn rust_files(root: &Path, directory: &str, files: &mut Vec<String>) -> Result<(
     Ok(())
 }
 
-/// The SHA-256 over each path in byte order with its file.
-///
-/// For each path, the length of the path, the path, the length of the file, and the bytes of the file follow each other.
-/// Each length takes eight little-endian bytes.
-///
-/// # Errors
-///
-/// Returns the first unreadable file.
 pub fn digest(root: &Path, paths: &[String]) -> Result<String, CheckoutFault> {
     let mut sorted: Vec<&String> = paths.iter().collect();
     sorted.sort();
@@ -542,11 +534,6 @@ fn is_sha256(text: &str) -> bool {
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
 }
 
-/// Reads a receipt.
-///
-/// # Errors
-///
-/// Returns the first fault of the syntax, the layout, and the fields in their order.
 pub fn parse(text: &str) -> Result<Receipt, ReceiptFault> {
     let table: toml::Table =
         toml::from_str(text).map_err(|error| ReceiptFault::Syntax(error.message().to_owned()))?;
@@ -593,7 +580,6 @@ pub fn parse(text: &str) -> Result<Receipt, ReceiptFault> {
             .map(str::to_owned)
             .ok_or(ReceiptFault::Field(field))
     };
-    // A campaign names the commit that it covered, and no other suite names one.
     let commit = match (suite, table.get("commit")) {
         (Suite::Campaign, Some(commit)) => Some(
             commit
@@ -622,7 +608,6 @@ pub fn parse(text: &str) -> Result<Receipt, ReceiptFault> {
     })
 }
 
-/// The inventory of a checkout with the digests that a receipt of one suite records.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Inputs {
     inventory: Inventory,
@@ -642,12 +627,6 @@ fn inputs(root: &Path, suite: Suite) -> Result<Inputs, CheckoutFault> {
     })
 }
 
-/// Compares the receipt of a suite with the checkout, and gives the receipt of a pass that holds.
-///
-/// # Errors
-///
-/// Returns the first fault in this order: no receipt, an unreadable receipt or checkout, a receipt of another suite, and a failed run.
-/// After those come another inventory, other covered files, other tool versions, and another count of containers.
 pub fn check(root: &Path, suite: Suite) -> Result<Receipt, Refusal> {
     let refuse = |fault| Refusal { suite, fault };
     let receipt = passed_receipt(root, suite)?;
@@ -677,31 +656,12 @@ pub fn check(root: &Path, suite: Suite) -> Result<Receipt, Refusal> {
     Ok(receipt)
 }
 
-/// The history of the checkout, which the gate asks about the commit of a campaign.
 pub trait History {
-    /// Whether the commit lies in the history of the checkout.
-    ///
-    /// # Errors
-    ///
-    /// Returns why the history can't answer.
     fn contains(&self, commit: &str) -> Result<bool, String>;
 
-    /// The bytes of the inventory at the commit.
-    ///
-    /// # Errors
-    ///
-    /// Returns why the history can't give them.
     fn inventory_at(&self, commit: &str) -> Result<Vec<u8>, String>;
 }
 
-/// Compares the receipt of the campaign with the base commit that the inventory names, and gives the receipt of a pass that holds.
-///
-/// The campaign covered the tree of its commit, so later edits of the checkout keep it.
-///
-/// # Errors
-///
-/// Returns the first fault in this order: no receipt, an unreadable receipt or checkout, a receipt of another suite, and a failed run.
-/// After those come another commit than the base, a commit outside the history, another inventory at that commit, and other tool versions.
 pub fn check_campaign(root: &Path, history: &impl History) -> Result<Receipt, Refusal> {
     let refuse = |fault| Refusal {
         suite: Suite::Campaign,
@@ -743,7 +703,6 @@ pub fn check_campaign(root: &Path, history: &impl History) -> Result<Receipt, Re
     Ok(receipt)
 }
 
-/// The receipt of a pass of a suite, read from the checkout.
 fn passed_receipt(root: &Path, suite: Suite) -> Result<Receipt, Refusal> {
     let refuse = |fault| Refusal { suite, fault };
     let path = receipt_path(suite);
@@ -764,16 +723,6 @@ fn passed_receipt(root: &Path, suite: Suite) -> Result<Receipt, Refusal> {
     }
 }
 
-/// Runs each command of a suite through `command`, and writes the receipt of the run.
-///
-/// The receipt takes the digests from before the first command, and `command` receives the index of the command and the digest of the covered files, so that its container can compare that digest with the files that it reads.
-/// A campaign also records the commit whose tree it covers.
-/// A failed command writes the receipt of a failure, so a pass over the same digests stops holding.
-/// A run whose inventory or covered files change writes nothing.
-///
-/// # Errors
-///
-/// Returns an unreadable checkout, the first failed command, a change during the run, and a failed write of the receipt.
 pub fn run<E>(
     root: &Path,
     suite: Suite,
@@ -811,12 +760,9 @@ pub fn run<E>(
     Ok(passed)
 }
 
-/// Why a container refuses to run a command of a suite.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ViewFault {
-    /// The checkout of the container gave no digest.
     Checkout(CheckoutFault),
-    /// The covered files that the container reads differ from the ones that the host hashed.
     Covered { host: String, container: String },
 }
 
@@ -832,13 +778,6 @@ impl fmt::Display for ViewFault {
     }
 }
 
-/// Compares the covered files that a container reads with the digest that the host computed before the run.
-///
-/// A mount can show a container an older copy of a file for a short time after an edit, and the tools would then run on other bytes than the receipt names.
-///
-/// # Errors
-///
-/// Returns an unreadable checkout and a digest that differs from the one of the host.
 pub fn compare(root: &Path, suite: Suite, host: &str) -> Result<(), ViewFault> {
     let container = inputs(root, suite)
         .map_err(ViewFault::Checkout)?

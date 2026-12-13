@@ -8,14 +8,12 @@ use host_link::{
     },
 };
 
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
 fn slot(index: u8) -> Slot {
     Slot::new(index).unwrap_or(Slot::FIRST)
 }
 
-/// Bytes in the place of a credentials record, which hold the synthetic passphrase as a record holds it.
 fn credentials_bytes() -> Vec<u8> {
     let parts: [&[u8]; 3] = [
         b"P4KW\x01\x22\x00\x0dsynthetic-net\x01\x12",
@@ -29,10 +27,8 @@ fn credentials(bytes: &[u8]) -> CredentialsRecord<'_> {
     CredentialsRecord::new(bytes).unwrap_or_else(|| unreachable!("test records fit the limit"))
 }
 
-/// A password that exists in these tests alone.
 const BROKER_PASSWORD: &[u8] = b"synthetic broker 7?";
 
-/// Bytes in the place of a broker record, which hold the synthetic password as a record holds it.
 fn broker_bytes() -> Vec<u8> {
     let parts: [&[u8]; 3] = [
         b"P4KB\x01\x28\x00\x0bbroker.home\x5b\x07\x02\x04knob\x13",
@@ -58,7 +54,6 @@ fn percent(value: u8) -> Level {
     Level::new(value).unwrap_or_else(|| unreachable!("test percentages lie within 100"))
 }
 
-/// The layout of a gauge list, written by the test from its gauges.
 fn gauge_bytes(gauges: &[(&[u8], u8)]) -> Vec<u8> {
     let mut bytes = Vec::from([u8::try_from(gauges.len()).unwrap_or(u8::MAX)]);
     for (label, percent) in gauges {
@@ -73,7 +68,6 @@ fn gauge_list(bytes: &[u8]) -> GaugeList<'_> {
     GaugeList::new(bytes).unwrap_or_else(|| unreachable!("test gauge lists hold their layout"))
 }
 
-/// The kinds that this format holds, in the order of their codes.
 const KINDS: [Kind; 31] = [
     Kind::Hello,
     Kind::Select,
@@ -343,7 +337,6 @@ fn a_written_gauge_list_holds_the_layout_of_its_gauges() {
     assert_eq!(GaugeList::write(&five, &mut out), None, "a fifth gauge");
 }
 
-/// A small generator of pseudo-random values, so each run of the property tests takes the same inputs.
 struct Generator(u64);
 
 impl Generator {
@@ -371,7 +364,6 @@ impl Generator {
     }
 }
 
-/// One message of each kind that the dial and the gauges add, with fields from the generator.
 fn generated(generator: &mut Generator, held: &mut Vec<Vec<u8>>) {
     let label = 1 + generator.below(DIAL_LABEL_LIMIT);
     held.push(generator.bytes(label));
@@ -392,7 +384,6 @@ fn generated(generator: &mut Generator, held: &mut Vec<Vec<u8>>) {
     held.push(gauge_bytes(&borrowed));
 }
 
-/// The bytes of the format, the kind, and the bounds and the value of a dial, which come before its label.
 const DIAL_HEAD: usize = 8;
 
 #[test]
@@ -415,7 +406,6 @@ fn generated_dial_and_gauge_messages_decode_to_what_they_encoded_and_a_cut_or_a_
         }
         let long = [&bytes[..DIAL_HEAD], &[b'W'; DIAL_LABEL_LIMIT + 1]].concat();
         assert!(decode(&long).is_err(), "a label past the limit");
-        // The count and the lengths of a gauge list fix its end, as the fixed layouts do.
         let fixed = [
             Message::Set {
                 value: generator.word(),
@@ -549,7 +539,6 @@ fn the_debug_form_of_a_broker_message_shows_the_length_of_its_record_alone() {
     );
 }
 
-/// The decimal list that a derived debug form of the bytes would show.
 fn decimal(bytes: &[u8]) -> String {
     let numbers: Vec<String> = bytes.iter().map(u8::to_string).collect();
     numbers.join(", ")
@@ -865,4 +854,147 @@ fn an_output_without_room_refuses_the_encoding() {
         message.encode(&mut [0; CREDENTIALS_LIMIT + 2]),
         Ok(CREDENTIALS_LIMIT + 2)
     );
+}
+
+#[test]
+fn offset_minutes_range_from_minus_twelve_to_plus_fourteen_hours() {
+    for minutes in [-720, -1, 0, 1, 840] {
+        assert_eq!(Offset::new(minutes).map(Offset::minutes), Some(minutes));
+    }
+    for invalid in [-721, 841, i16::MIN, i16::MAX] {
+        assert_eq!(Offset::new(invalid), None);
+    }
+}
+
+#[test]
+fn each_refusal_code_and_both_mute_states_round_trip() {
+    for (code, reason) in (1u8..).zip([
+        Refusal::Format,
+        Refusal::Slot,
+        Refusal::Record,
+        Refusal::Store,
+        Refusal::Unexpected,
+        Refusal::Image,
+        Refusal::Order,
+        Refusal::Length,
+        Refusal::Closed,
+        Refusal::Dial,
+        Refusal::Gauge,
+    ]) {
+        let message = Message::Refused {
+            kind: Kind::Select,
+            reason,
+        };
+        let bytes = encoded(&message);
+        assert_eq!(bytes[3], code);
+        assert_eq!(decode(&bytes), Ok(message));
+    }
+    for muted in [true, false] {
+        let message = Message::Volume {
+            level: Level::SILENT,
+            muted,
+        };
+        assert_eq!(decode(&encoded(&message)), Ok(message));
+    }
+}
+
+#[test]
+fn records_and_firmware_fit_exactly_and_reject_an_extra_byte() {
+    use host_link::{Room, message::FIRMWARE_LIMIT};
+    let record = [0x11; RECORD_LIMIT + 1];
+    let firmware = [0x22; FIRMWARE_LIMIT + 1];
+    for message in [
+        Message::Write {
+            slot: Slot::FIRST,
+            record: &record[..RECORD_LIMIT],
+        },
+        Message::Record {
+            slot: Slot::FIRST,
+            record: &record[..RECORD_LIMIT],
+        },
+        Message::Welcome {
+            active: Slot::FIRST,
+            filled: [true; 4],
+            firmware: &firmware[..FIRMWARE_LIMIT],
+        },
+    ] {
+        let mut data = encoded(&message);
+        let expected = if matches!(message, Message::Welcome { .. }) {
+            36
+        } else {
+            2051
+        };
+        assert_eq!(data.len(), expected);
+        assert_eq!(decode(&data), Ok(message));
+        data.push(0);
+        assert_eq!(decode(&data), Err(MessageFault::Length { kind: data[1] }));
+    }
+    for message in [
+        Message::Write {
+            slot: Slot::FIRST,
+            record: &record,
+        },
+        Message::Record {
+            slot: Slot::FIRST,
+            record: &record,
+        },
+        Message::Welcome {
+            active: Slot::FIRST,
+            filled: [true; 4],
+            firmware: &firmware,
+        },
+    ] {
+        assert_eq!(message.encode(&mut [0; PAYLOAD_CAPACITY + 1]), Err(Room));
+    }
+}
+
+#[test]
+fn four_gauges_with_eight_byte_labels_fill_one_list() {
+    let gauge = Gauge {
+        label: b"12345678",
+        percent: Level::FULL,
+    };
+    let mut out = [0; 64];
+    let written = GaugeList::write(&[gauge; 4], &mut out);
+    assert_eq!(written.map(|list| list.bytes().len()), Some(41));
+    assert_eq!(
+        written.map(|list| list.gauges().collect::<Vec<_>>()),
+        Some([gauge; 4].to_vec())
+    );
+    assert_eq!(
+        GaugeList::write(
+            &[Gauge {
+                label: b"",
+                ..gauge
+            }],
+            &mut out
+        ),
+        None
+    );
+    assert_eq!(GaugeList::write(&[gauge; 5], &mut out), None);
+    assert_eq!(
+        GaugeList::write(
+            &[Gauge {
+                label: b"123456789",
+                ..gauge
+            }],
+            &mut out
+        ),
+        None
+    );
+}
+
+#[test]
+fn each_slot_bit_round_trips_in_the_welcome_message() {
+    for bits in 0u8..16 {
+        let filled = [1, 2, 4, 8].map(|bit| bits & bit != 0);
+        let message = Message::Welcome {
+            active: Slot::FIRST,
+            filled,
+            firmware: b"device",
+        };
+        let data = encoded(&message);
+        assert_eq!(data[3], bits);
+        assert_eq!(decode(&data), Ok(message));
+    }
 }

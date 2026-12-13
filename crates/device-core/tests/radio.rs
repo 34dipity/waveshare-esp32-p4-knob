@@ -76,7 +76,6 @@ fn each_slot_and_count_advertises_its_own_static_random_address() {
     }
 }
 
-/// A host keeps the bond of the address that it paired with, so each later build has to advertise the same address.
 #[test]
 fn each_slot_and_count_keeps_the_address_that_its_hosts_bonded() {
     for (chip, host, count, kept) in [
@@ -86,14 +85,12 @@ fn each_slot_and_count_keeps_the_address_that_its_hosts_bonded() {
             3,
             [0xD0, 0x20, 0x30, 0x42, 0x53, 0x60],
         ),
-        // The slot and the count share bits with the bytes that they move.
         (
             [0xFF, 0x00, 0x7E, 0x43, 0x0F, 0x81],
             RadioHost::Third,
             5,
             [0xFF, 0x00, 0x7E, 0x40, 0x0A, 0x81],
         ),
-        // A random part of zeros moves its lowest bit, and one byte away from zeros moves nothing.
         (
             [0x00, 0x00, 0x00, 0x01, 0x00, 0x00],
             RadioHost::First,
@@ -106,7 +103,6 @@ fn each_slot_and_count_keeps_the_address_that_its_hosts_bonded() {
             0,
             [0xC0, 0x00, 0x00, 0x00, 0x00, 0x60],
         ),
-        // A random part of ones moves its lowest bit, and one byte away from ones moves nothing.
         (
             [0xFF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF],
             RadioHost::First,

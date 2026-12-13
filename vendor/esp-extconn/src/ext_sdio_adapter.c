@@ -205,20 +205,11 @@ esp_err_t esp_extconn_sdio_init(sdmmc_card_t *card)
     ESP_RETURN_ON_FALSE(host != NULL, ESP_ERR_NO_MEM, TAG, "memory exhausted");
     host->card = card;
 
-    esp_err_t ret = esp_extconn_sdio_start();
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "esp host start failed");
-    } else {
-        ret = esp_extconn_sdio_init_slave_link();
-        if (ret != ESP_OK) {
-            ESP_LOGE(TAG, "esp host init slave link failed");
-        }
-    }
-    if (ret != ESP_OK) {
-        /* A failed start releases its host, so a later start runs the whole start again. */
-        free(host);
-        host = NULL;
-    }
+    esp_err_t ret = ESP_FAIL;
+    ret = esp_extconn_sdio_start();
+    ESP_RETURN_ON_FALSE(ret == ESP_OK, ret, TAG, "esp host start failed");
+    ret = esp_extconn_sdio_init_slave_link();
+    ESP_RETURN_ON_FALSE(ret == ESP_OK, ret, TAG, "esp host init slave link failed");
     return ret;
 }
 
@@ -262,11 +253,9 @@ static int esp_extconn_sdio_write_reg_window(unsigned int reg_addr, uint8_t *val
     reg_addr >>= 2;
     ESP_RETURN_ON_FALSE(reg_addr <= 0x7f, ESP_ERR_INVALID_ARG, TAG, "Invalid parameters");
 
-    /* The window takes the value and its address in one write of 8 bytes. */
-    uint8_t *p_tbuf = heap_caps_malloc(2 * sizeof(uint32_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    uint8_t *p_tbuf = heap_caps_malloc(sizeof(uint32_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     ESP_RETURN_ON_FALSE(p_tbuf != NULL, ESP_ERR_NO_MEM, TAG, "Fatal: Sufficient memory");
 
-    memset(p_tbuf, 0, 2 * sizeof(uint32_t));
     memcpy(p_tbuf, value, 4);
     p_tbuf[4] = (reg_addr & 0x7f);
     p_tbuf[5] = 0xc0;
@@ -279,50 +268,46 @@ static int esp_extconn_sdio_write_reg_window(unsigned int reg_addr, uint8_t *val
 
 static esp_err_t esp_extconn_sdio_init_slave_link(void)
 {
-    esp_err_t ret = ESP_OK;
-    uint32_t *val = NULL;
     uint32_t *t_buf = heap_caps_malloc(sizeof(uint32_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
     ESP_RETURN_ON_FALSE(t_buf != NULL, ESP_ERR_NO_MEM, TAG, "Fatal: Sufficient memory");
 
     // set stitch en
-    /* Each failed step goes to the release of both buffers, so a later start allocates them again. */
-    ret = esp_extconn_sdio_read_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf);
-    if (ret != ESP_OK) {
-        ESP_LOGE(TAG, "read ESP_SLC_CONF1_REG error 0x%X", ret);
-        goto release;
+    esp_err_t err = esp_extconn_sdio_read_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "read ESP_SLC_CONF1_REG error 0x%X", err);
+        return err;
     }
     ESP_LOGI(TAG, "read ESP_SLC_CONF1_REG is 0x%" PRIx32, t_buf[0]);
 
     *t_buf |= SLC_SLC0_RX_STITCH_EN | SLC_SLC0_TX_STITCH_EN;
     ESP_LOGI(TAG, "write ESP_SLC_CONF1_REG = 0x%" PRIx32, t_buf[0]);
-    ESP_GOTO_ON_FALSE(esp_extconn_sdio_write_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, release, TAG, "Write SCLCONF1 failed");
+    ESP_RETURN_ON_FALSE(esp_extconn_sdio_write_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, TAG, "Write SCLCONF1 failed");
 
-    ESP_GOTO_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, release, TAG, "read SCLCONF1 failed");
+    ESP_RETURN_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_CONF1_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, TAG, "read SCLCONF1 failed");
     ESP_LOGI(TAG, "read ESP_SLC_CONF1_REG is 0x%" PRIx32, t_buf[0]);
 
     // set tx packet load en
-    ESP_GOTO_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, release, TAG, "read SLC0_LEN_CONF failed");
+    ESP_RETURN_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, TAG, "read SLC0_LEN_CONF failed");
     ESP_LOGI(TAG, "read ESP_SLC_0_LEN_CONF_REG is 0x%" PRIx32, t_buf[0]);
 
     *t_buf |= SLC_SLC0_TX_PACKET_LOAD_EN;
     ESP_LOGI(TAG, "write ESP_SLC_0_LEN_CONF_REG is 0x%" PRIx32, t_buf[0]);
-    ESP_GOTO_ON_FALSE(esp_extconn_sdio_write_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, release, TAG, "Write SLC0_LEN_CONF failed");
+    ESP_RETURN_ON_FALSE(esp_extconn_sdio_write_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, TAG, "Write SLC0_LEN_CONF failed");
 
-    ESP_GOTO_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, release, TAG, "read SLC0_LEN_CONF failed");
+    ESP_RETURN_ON_FALSE(esp_extconn_sdio_read_reg_window(ESP_SLC_0_LEN_CONF_REG, (uint8_t *)t_buf) == ESP_OK, ESP_FAIL, TAG, "read SLC0_LEN_CONF failed");
     ESP_LOGI(TAG, "read ESP_SLC_0_LEN_CONF_REG is 0x%" PRIx32, t_buf[0]);
 
     // Enable target interrupt
-    val = heap_caps_malloc(sizeof(uint32_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
-    ESP_GOTO_ON_FALSE(val != NULL, ESP_ERR_NO_MEM, release, TAG, "Fatal: Sufficient memory");
+    uint32_t *val = heap_caps_malloc(sizeof(uint32_t), MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL);
+    ESP_RETURN_ON_FALSE(val != NULL, ESP_ERR_NO_MEM, TAG, "Fatal: Sufficient memory");
 
     extconn_sdio_read_bytes(host->card, 1, ESP_SDIO_FUNC1_INT_ENA, (uint8_t *)val, sizeof(uint32_t));
     *val |= SLCHOST_FN1_GPIO_SDIO_INT_ENA;
     extconn_sdio_write_bytes(host->card, 1, ESP_SDIO_FUNC1_INT_ENA, (uint8_t *)val, sizeof(uint32_t));
 
-release:
     free(t_buf);
     free(val);
-    return ret;
+    return ESP_OK;
 }
 
 esp_err_t esp_extconn_sdio_get_buffer_size(uint32_t *buffer_size)

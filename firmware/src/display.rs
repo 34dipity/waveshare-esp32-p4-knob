@@ -1,10 +1,6 @@
 use esp_idf_svc::hal::lcd::{LcdConfig, PixelFormat, VideoTiming};
 use p4knob_bsp::display::LINK;
 
-/// The display link settings of the board's panel.
-///
-/// A reference clock source of zero lets the framework choose the source that the chip revision supports.
-/// The driver crate's own default names a source that the revision 3 driver rejects by stopping the program.
 #[must_use]
 pub fn link_config() -> LcdConfig {
     let side = u32::from(LINK.side);

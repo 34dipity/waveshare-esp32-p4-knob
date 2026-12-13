@@ -17,7 +17,6 @@ const fn reading(at_ms: u64, x: i16, y: i16, z: i16) -> MotionSample {
     }
 }
 
-/// Feeds the readings in order, and gives whether each one counted as motion.
 fn moved(readings: &[MotionSample]) -> Vec<bool> {
     let mut motion = Motion::new(TUNING);
     readings

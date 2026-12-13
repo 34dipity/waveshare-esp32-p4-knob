@@ -5,7 +5,6 @@ use std::io;
 use vendor_trace::{PANEL_SECTIONS, Trace};
 
 const TRACE: &str = include_str!("../../../verification/vendor-trace/traces/co5300.trace");
-/// The opcode that sets the brightness.
 const BRIGHTNESS: u8 = 0x51;
 
 fn trace() -> io::Result<Trace<'static>> {
@@ -27,7 +26,6 @@ fn written(command: &Command) -> String {
         })
 }
 
-/// Writes a reset step as the harness writes it, for a reset line on pin 29 that resets at the low level.
 fn reset_line(step: &ResetStep) -> String {
     match step {
         ResetStep::Line { asserted: true } => "pin 29 low".to_owned(),
@@ -36,7 +34,6 @@ fn reset_line(step: &ResetStep) -> String {
     }
 }
 
-/// Writes a step as the harness writes it.
 fn line(step: &Step) -> String {
     match step {
         Step::Wait { ms } => format!("wait {ms}"),
@@ -50,7 +47,6 @@ fn lines(steps: &[Step]) -> Vec<String> {
     steps.iter().map(line).collect()
 }
 
-/// Drops the scripted answer of a read line.
 fn without_answer(line: &str) -> &str {
     line.split_once(" = ").map_or(line, |(read, _)| read)
 }

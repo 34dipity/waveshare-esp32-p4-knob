@@ -557,7 +557,6 @@ fn an_asset_file_obeys_the_rules_of_a_preserved_file() {
     );
 }
 
-/// No command retrieves an unsaved file of the asset inventory, so a record there would name bytes that nothing checks.
 #[test]
 fn an_asset_record_names_no_unsaved_file() {
     let mut fields = ASSET.to_vec();

@@ -1,10 +1,7 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# A finger path to the left moves one layer on, and a tap on the third ring entry chooses the media layer.
 swipe 366 233 100 233 150
 press boot
 tap 398 233
-# The knob skips to the next track on the media layer.
 turn cw
 wait 100

@@ -7,28 +7,18 @@ use device_runtime::ports::{
 };
 use esp_idf_svc::nvs::{EspDefaultNvs, EspDefaultNvsPartition};
 
-/// The namespace of the device entries in the storage partition.
 const NAMESPACE: &str = "knob";
-/// The entry that holds the bytes of one settings record.
 const SETTINGS: &str = "settings";
-/// The entries that hold the profile record of each slot.
 const PROFILES: [&str; 4] = ["profile0", "profile1", "profile2", "profile3"];
-/// The entry that holds the credentials record of one Wi-Fi network.
 const CREDENTIALS: &str = "credentials";
-/// The entry that holds the record of the radio hosts.
 const RADIO_HOSTS: &str = "radio_hosts";
-/// The entry that holds the record of the broker for Home Assistant.
 const BROKER: &str = "broker";
 
-/// The settings record in the non-volatile storage partition of the framework.
-///
-/// A store whose partition failed to open counts each load and save as failed.
 pub struct NvsStore {
     entries: Option<EspDefaultNvs>,
 }
 
 impl NvsStore {
-    /// Opens the namespace of the device in the default partition.
     #[must_use]
     pub fn open(partition: Option<EspDefaultNvsPartition>) -> Self {
         let entries = partition.and_then(|partition| {
@@ -39,7 +29,6 @@ impl NvsStore {
         Self { entries }
     }
 
-    /// Reports whether the namespace opened.
     #[must_use]
     pub const fn opened(&self) -> bool {
         self.entries.is_some()
@@ -68,15 +57,11 @@ impl SettingsStore for NvsStore {
     }
 }
 
-/// The profile records of the slots in the non-volatile storage partition of the framework.
-///
-/// A store whose partition failed to open counts each load and save as failed.
 pub struct NvsProfiles {
     entries: Option<EspDefaultNvs>,
 }
 
 impl NvsProfiles {
-    /// Opens the namespace of the device in the default partition.
     #[must_use]
     pub fn open(partition: Option<EspDefaultNvsPartition>) -> Self {
         let entries = partition.and_then(|partition| {
@@ -112,15 +97,11 @@ impl ProfileStore for NvsProfiles {
     }
 }
 
-/// The record of the radio hosts in the non-volatile storage partition of the framework.
-///
-/// A store whose partition failed to open loads no hosts and takes no record.
 pub struct NvsHosts {
     entries: Option<EspDefaultNvs>,
 }
 
 impl NvsHosts {
-    /// Opens the namespace of the device in the default partition.
     #[must_use]
     pub fn open(partition: Option<EspDefaultNvsPartition>) -> Self {
         let entries = partition.and_then(|partition| {
@@ -131,7 +112,6 @@ impl NvsHosts {
         Self { entries }
     }
 
-    /// Reads the hosts, or none for a missing entry or a record that the decoder of the core refuses.
     #[must_use]
     pub fn load(&mut self) -> Option<Hosts> {
         let entries = self.entries.as_ref()?;
@@ -150,11 +130,6 @@ impl NvsHosts {
         }
     }
 
-    /// Writes the hosts.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the partition failed to open or took no record.
     pub fn save(&mut self, hosts: &Hosts) -> Result<(), StoreFault> {
         let entries = self.entries.as_ref().ok_or(StoreFault)?;
         let mut record = [0; radio::RECORD_CAPACITY];
@@ -167,16 +142,11 @@ impl NvsHosts {
     }
 }
 
-/// The credentials record of one Wi-Fi network in the non-volatile storage partition of the framework.
-///
-/// A store whose partition failed to open counts each keep and forget as failed.
-/// Its logs name the error of the framework and never a byte of the record.
 pub struct NvsCredentials {
     entries: Option<EspDefaultNvs>,
 }
 
 impl NvsCredentials {
-    /// Opens the namespace of the device in the default partition.
     #[must_use]
     pub fn open(partition: Option<EspDefaultNvsPartition>) -> Self {
         let entries = partition.and_then(|partition| {
@@ -189,7 +159,6 @@ impl NvsCredentials {
 }
 
 impl CredentialsStore for NvsCredentials {
-    /// Reads the entry, and a missing entry counts as no credentials.
     fn load(&self, record: &mut [u8]) -> Result<usize, StoreFault> {
         let entries = self.entries.as_ref().ok_or(StoreFault)?;
         match entries.get_blob(CREDENTIALS, record) {
@@ -210,7 +179,6 @@ impl CredentialsStore for NvsCredentials {
         })
     }
 
-    /// Removes the entry, and a store without the entry has forgotten already.
     fn forget(&self) -> Result<(), StoreFault> {
         let entries = self.entries.as_ref().ok_or(StoreFault)?;
         entries.remove(CREDENTIALS).map(drop).map_err(|error| {
@@ -220,16 +188,11 @@ impl CredentialsStore for NvsCredentials {
     }
 }
 
-/// The record of the broker for Home Assistant in the non-volatile storage partition of the framework.
-///
-/// A store whose partition failed to open counts each keep and forget as failed.
-/// Its logs name the error of the framework and never a byte of the record.
 pub struct NvsBroker {
     entries: Option<EspDefaultNvs>,
 }
 
 impl NvsBroker {
-    /// Opens the namespace of the device in the default partition.
     #[must_use]
     pub fn open(partition: Option<EspDefaultNvsPartition>) -> Self {
         let entries = partition.and_then(|partition| {
@@ -242,7 +205,6 @@ impl NvsBroker {
 }
 
 impl BrokerStore for NvsBroker {
-    /// Reads the entry, and a missing entry counts as no broker.
     fn load(&self, record: &mut [u8]) -> Result<usize, StoreFault> {
         let entries = self.entries.as_ref().ok_or(StoreFault)?;
         match entries.get_blob(BROKER, record) {
@@ -263,7 +225,6 @@ impl BrokerStore for NvsBroker {
         })
     }
 
-    /// Removes the entry, and a store without the entry has forgotten already.
     fn forget(&self) -> Result<(), StoreFault> {
         let entries = self.entries.as_ref().ok_or(StoreFault)?;
         entries.remove(BROKER).map(drop).map_err(|error| {

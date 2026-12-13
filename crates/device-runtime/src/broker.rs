@@ -1,5 +1,3 @@
-//! The task that holds the client of the broker for Home Assistant and publishes the dial through it.
-
 use crate::{
     ports::{BrokerChange, BrokerIo, BrokerStore, Connection, Delivery, Publish},
     state::System,
@@ -14,21 +12,15 @@ use device_core::{
 };
 use embassy_futures::select::{Either4, select4};
 
-/// The most bytes of the discovery payload of the knob, which the caller of `run` lends.
 pub const ANNOUNCE_BYTES: usize = 640;
 
-/// The version that Home Assistant shows for the firmware.
 const FIRMWARE: &str = env!("CARGO_PKG_VERSION");
 
-/// The ports that the broker task owns, with the store that it shares with the serial task and the console task.
 pub struct BrokerPorts<'a, S, C> {
     pub store: &'a S,
     pub client: C,
 }
 
-/// The broker that the store keeps, or none when it gives no record that the decoder of the core accepts.
-///
-/// The record stays in this frame, so no byte of it lives across a wait of the tasks.
 fn kept(store: &impl BrokerStore) -> Option<Broker> {
     let mut record = [0; RECORD_CAPACITY];
     let decoded = store
@@ -40,14 +32,12 @@ fn kept(store: &impl BrokerStore) -> Option<Broker> {
     decoded
 }
 
-/// A topic of the node, written into its own buffer.
 struct Topic {
     bytes: [u8; TOPIC_CAPACITY],
     length: usize,
 }
 
 impl Topic {
-    /// Writes a topic with the writer of the core, or holds none when it outgrows the buffer.
     fn written(write: impl FnOnce(&mut [u8]) -> Result<usize, Room>) -> Self {
         let mut bytes = [0; TOPIC_CAPACITY];
         let length = write(&mut bytes).unwrap_or(0);
@@ -62,9 +52,6 @@ impl Topic {
     }
 }
 
-/// Starts a client for the kept broker and reports whether the store gave one.
-///
-/// The decoded broker lives in this frame alone, so its fields reach the adapter and no wait of the tasks.
 fn start(store: &impl BrokerStore, client: &mut impl BrokerIo, node: &NodeName) -> bool {
     let Some(kept) = kept(store) else {
         return false;
@@ -79,11 +66,9 @@ fn start(store: &impl BrokerStore, client: &mut impl BrokerIo, node: &NodeName) 
     true
 }
 
-/// Says that the knob leaves when the client held a connection, and stops the client.
 fn leave(client: &mut impl BrokerIo, node: &NodeName, was: ClientPhase) {
     if was == ClientPhase::Connected {
         let availability = Topic::written(|out| node.id().availability_topic(out));
-        // A client that lost its connection meanwhile leaves the word to the broker, which publishes `offline` for it.
         let _ = client.publish(&Publish {
             topic: availability.as_str(),
             payload: UNAVAILABLE.as_bytes(),
@@ -94,9 +79,6 @@ fn leave(client: &mut impl BrokerIo, node: &NodeName, was: ClientPhase) {
     client.stop();
 }
 
-/// Publishes the discovery payload and then the availability, so Home Assistant meets the state topics after their configuration.
-///
-/// The broker keeps no discovery payload, so it holds no configuration of a knob that left, and each connection and each start of Home Assistant asks for the payload again.
 fn announce(client: &mut impl BrokerIo, node: &NodeName, out: &mut [u8; ANNOUNCE_BYTES]) {
     let device = Device {
         node: node.id(),
@@ -105,7 +87,6 @@ fn announce(client: &mut impl BrokerIo, node: &NodeName, out: &mut [u8; ANNOUNCE
     };
     let discovery = Topic::written(|topic| node.id().discovery_topic(topic));
     if let Ok(length) = device.discovery_payload(out) {
-        // A client that lost its connection meanwhile announces again at its next connection.
         let _ = client.publish(&Publish {
             topic: discovery.as_str(),
             payload: out.get(..length).unwrap_or_default(),
@@ -122,12 +103,10 @@ fn announce(client: &mut impl BrokerIo, node: &NodeName, out: &mut [u8; ANNOUNCE
     });
 }
 
-/// Publishes one event of the dial at most once, and the broker keeps none, so a lost event never repeats an automation.
 fn publish_event(client: &mut impl BrokerIo, node: &NodeName, event: EventType) {
     let state = Topic::written(|topic| node.id().state_topic(topic));
     let mut payload = [0; EVENT_CAPACITY];
     if let Ok(length) = event.payload(&mut payload) {
-        // A refused event drops, as an event of a full queue does.
         let _ = client.publish(&Publish {
             topic: state.as_str(),
             payload: payload.get(..length).unwrap_or_default(),
@@ -137,11 +116,6 @@ fn publish_event(client: &mut impl BrokerIo, node: &NodeName, event: EventType) 
     }
 }
 
-/// Holds the client of the kept broker while the link is up, announces the dial, and publishes each event of the dial.
-///
-/// The session of the core decides each start, restart, stop, and announcement, and this task carries them out.
-/// The store gives the broker again for each start, so its fields never wait in the task.
-/// An event of the dial publishes while the client holds a connection, and drops otherwise.
 pub async fn broker_task(
     system: &System,
     ports: BrokerPorts<'_, impl BrokerStore, impl BrokerIo>,

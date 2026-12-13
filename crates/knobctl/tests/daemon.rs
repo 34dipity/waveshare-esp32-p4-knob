@@ -67,7 +67,6 @@ fn look(app: Option<&str>, volume: Option<(u8, bool)>) -> Look {
     }
 }
 
-/// A look that names the seconds since the Unix epoch and the local offset in minutes.
 fn timed(seconds: u64, minutes: i16) -> Look {
     Look {
         app: None,
@@ -78,7 +77,6 @@ fn timed(seconds: u64, minutes: i16) -> Look {
     }
 }
 
-/// A look at a time on the clock of the daemon with a load or none.
 fn loaded(at_ms: u64, load: Option<Load>) -> Look {
     Look {
         app: None,
@@ -89,7 +87,6 @@ fn loaded(at_ms: u64, load: Option<Load>) -> Look {
     }
 }
 
-/// The gauges among the deeds.
 fn gauges(deeds: &[Deed]) -> Vec<Load> {
     deeds
         .iter()
@@ -162,7 +159,6 @@ fn a_configuration_takes_a_gauge_interval_from_a_second_to_an_hour_and_two_secon
 
 #[test]
 fn the_readers_take_the_load_and_the_memory_that_this_mac_printed() {
-    // The outputs of `sysctl -n vm.loadavg` and `sysctl -n hw.logicalcpu` on macOS 27.2.1 on 2026-11-20.
     assert_eq!(load_average("{ 21.29 34.92 61.28 }\n"), Some(2129));
     let eighteen = processors("18\n");
     assert_eq!(eighteen.map(NonZeroU32::get), Some(18));
@@ -174,7 +170,6 @@ fn the_readers_take_the_load_and_the_memory_that_this_mac_printed() {
         100,
         "a load past the processors holds at 100"
     );
-    // The output of `sysctl -n kern.memorystatus_level` on macOS 27.2.1 on 2026-11-21, when `memory_pressure -Q` printed a free percentage of 47.
     assert_eq!(free_memory("47\n"), Some(47));
     assert_eq!(memory_pressure(47), 53, "the memory that isn't free");
 }
@@ -206,7 +201,6 @@ fn the_readers_refuse_a_printed_form_without_its_reading() {
     assert_eq!(memory_pressure(100), 0, "all memory free");
 }
 
-/// The seconds and the offsets in minutes of the times among the deeds.
 fn times(deeds: &[Deed]) -> Vec<(u64, i16)> {
     deeds
         .iter()
@@ -380,7 +374,6 @@ fn a_configuration_with_a_slot_outside_the_device_or_a_faulty_command_is_refused
 fn the_readers_take_the_outputs_of_the_macos_tools() {
     assert_eq!(front_asn("ASN:0x0-0x1d01d:\n"), Some("ASN:0x0-0x1d01d:"));
     assert_eq!(front_asn("\n"), None);
-    // The output that `lsappinfo info -only bundleid` printed on macOS 27.2 on 2026-11-16.
     assert_eq!(
         front_app("[ NULL ]  ASN:0x0-0x3b10b0d: (in front) \n    bundleID=\"com.apple.Safari\"\n"),
         Some("com.apple.Safari".to_owned())

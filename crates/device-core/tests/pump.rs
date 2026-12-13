@@ -34,7 +34,6 @@ fn pump() -> ReportPump {
     ReportPump::new(LONGEST_RUN)
 }
 
-/// Takes reports until the pump has none, with a bound that a faulty pump can't exceed.
 fn drain(mut pump: ReportPump) -> (ReportPump, Vec<Report>) {
     let mut sent = Vec::new();
     for _ in 0..1_000 {
@@ -281,12 +280,10 @@ fn every_press_is_followed_at_once_by_the_release_of_its_identifier() {
 const GUI: Modifiers = Modifiers::LEFT_GUI;
 const ALT: Modifiers = Modifiers::LEFT_ALT;
 
-/// The keyboard report with these modifiers and these keys down.
 fn keys(modifiers: Modifiers, keys: &[KeyCode]) -> Report {
     Report::Keyboard(KeyboardReport::chord(modifiers, keys).unwrap_or(KeyboardReport::RELEASED))
 }
 
-/// Queues one stroke of a hold that has to find room.
 fn held(pump: ReportPump, modifiers: Modifiers, key: KeyCode) -> ReportPump {
     let (pump, queued) = pump.held_stroke(modifiers, key);
     assert!(queued, "the stroke of the hold found no room");
@@ -602,19 +599,14 @@ fn no_other_press_leaves_while_the_modifiers_of_a_hold_are_down() {
     assert!(ends > 100, "{ends}");
 }
 
-/// The keys and modifiers that a host holds down after the reports of one link.
 #[derive(Default)]
 struct Host {
-    /// The modifiers that the last keyboard report without a key left down.
     down: Modifiers,
-    /// The press whose key has to go up with the next report.
     pressed: Option<Report>,
-    /// The reports that put modifiers down alone.
     holds: u32,
 }
 
 impl Host {
-    /// Takes one report and fails when it breaks the order of a stroke or of a hold.
     fn take(&mut self, report: Report) {
         if let Some(press) = self.pressed.take() {
             assert_eq!(report.id(), press.id(), "a press lost its release");

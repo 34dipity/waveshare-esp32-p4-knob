@@ -12,6 +12,10 @@ Keep decisions in `device-core`, drawing in `device-ui`, and peripheral effects 
 Keep `unsafe` inside the registered foreign function directory of the firmware workspace.
 Use English for code, documentation, and interface text.
 Use black and white for the interface.
+Prohibit optional comments in project code, tests, and configuration.
+Keep required safety arguments beside unsafe operations in `firmware/src/ffi`, legal notices, and directives that the interpreter or build requires.
+Put usage instructions and design decisions in the project documentation.
+Preserve generated files and publisher sources through their existing workflows.
 
 Run a failing behavioral test before changing a contract.
 Run `mise x -- just check` before delivery.

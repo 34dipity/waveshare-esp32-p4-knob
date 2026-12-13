@@ -21,7 +21,6 @@ fn run(range: core::ops::RangeInclusive<u8>) -> Vec<u8> {
     range.collect()
 }
 
-/// The examples of the Wikipedia article on consistent overhead byte stuffing.
 #[test]
 fn the_published_examples_encode_to_their_published_bytes() {
     let cases: Vec<(Vec<u8>, Vec<u8>)> = Vec::from([
@@ -81,7 +80,6 @@ fn every_encoding_holds_no_zero_and_decodes_to_its_input() {
                 state ^= state << 13;
                 state ^= state >> 17;
                 state ^= state << 5;
-                // Every fourth byte is zero, so runs of every length occur.
                 if state.is_multiple_of(4) {
                     0
                 } else {

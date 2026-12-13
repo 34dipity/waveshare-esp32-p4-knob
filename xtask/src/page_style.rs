@@ -1,9 +1,5 @@
-//! The black and white rule of the simulator page, checked on its sheet, its markup, and its script.
-
-/// The colors that the page may name, black and white in their hexadecimal forms.
 const COLORS: [&str; 4] = ["#000", "#000000", "#fff", "#ffffff"];
 
-/// The words that a declaration of a color-bearing property may hold beside lengths and the two colors.
 const WORDS: [&str; 19] = [
     "black",
     "white",
@@ -26,7 +22,6 @@ const WORDS: [&str; 19] = [
     "from-font",
 ];
 
-/// The properties whose value names a shadow, a filter, or blending, with the value that turns each off.
 const EFFECTS: [(&str, &str); 6] = [
     ("box-shadow", "none"),
     ("text-shadow", "none"),
@@ -36,7 +31,6 @@ const EFFECTS: [(&str, &str); 6] = [
     ("background-blend-mode", "normal"),
 ];
 
-/// The declarations of a style sheet that use a color other than black and white, a gradient, a shadow, partial opacity, a filter, or blending.
 #[must_use]
 pub fn refused_sheet(sheet: &str) -> Vec<String> {
     uncommented(sheet)
@@ -50,7 +44,6 @@ pub fn refused_sheet(sheet: &str) -> Vec<String> {
         .collect()
 }
 
-/// The sheet without its comments.
 fn uncommented(sheet: &str) -> String {
     let mut kept = String::new();
     let mut rest = sheet;
@@ -62,7 +55,6 @@ fn uncommented(sheet: &str) -> String {
     kept
 }
 
-/// Whether one declaration breaks the rule, from its property and value in lower case.
 fn refused(property: &str, value: &str) -> bool {
     let value = value.trim_end_matches("!important").trim();
     if let Some((_, off)) = EFFECTS.iter().find(|(name, _)| *name == property) {
@@ -77,7 +69,6 @@ fn refused(property: &str, value: &str) -> bool {
     colored(property) && value.split([' ', ',']).any(foreign)
 }
 
-/// Whether a property paints a color.
 fn colored(property: &str) -> bool {
     ["color", "fill", "stroke"].contains(&property)
         || [
@@ -94,7 +85,6 @@ fn colored(property: &str) -> bool {
         .any(|prefix| property.starts_with(prefix))
 }
 
-/// Whether one token of a color-bearing value names anything but a length, black, white, or a plain keyword.
 fn foreign(token: &str) -> bool {
     let token = token.trim();
     if token.is_empty() || token.starts_with(|first: char| first.is_ascii_digit() || first == '.') {
@@ -109,7 +99,6 @@ fn foreign(token: &str) -> bool {
     !WORDS.contains(&token)
 }
 
-/// The attributes of the markup that style an element inline or paint an icon with a color other than the text color.
 #[must_use]
 pub fn refused_markup(markup: &str) -> Vec<String> {
     let mut refused = Vec::new();
@@ -136,15 +125,89 @@ pub fn refused_markup(markup: &str) -> Vec<String> {
     refused
 }
 
-/// The statements of the script that set a style, which belongs to the sheet.
+fn literal(expr: Option<&syn::Expr>) -> Option<String> {
+    let syn::Expr::Lit(syn::ExprLit {
+        lit: syn::Lit::Str(text),
+        ..
+    }) = expr?
+    else {
+        return None;
+    };
+    Some(text.value())
+}
+
+fn permitted_attribute(call: &syn::ExprMethodCall) -> bool {
+    match literal(call.args.first()).as_deref() {
+        Some("stroke" | "fill") => matches!(
+            literal(call.args.get(1)).as_deref(),
+            Some("none" | "currentColor")
+        ),
+        Some(
+            "src" | "aria-pressed" | "transform" | "x1" | "x2" | "y1" | "y2" | "cx" | "cy"
+            | "stroke-width" | "visibility",
+        ) => true,
+        _ => false,
+    }
+}
+
+#[derive(Default)]
+struct Adapter(Vec<String>);
+
+impl<'ast> syn::visit::Visit<'ast> for Adapter {
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        let method = call.method.to_string();
+        if matches!(
+            method.as_str(),
+            "style"
+                | "set_inner_html"
+                | "set_outer_html"
+                | "insert_adjacent_html"
+                | "set_attribute_ns"
+                | "set_css_text"
+        ) || (method == "set_attribute" && !permitted_attribute(call))
+        {
+            self.0.push(format!(
+                "line {}: {method}",
+                call.method.span().start().line
+            ));
+        }
+        syn::visit::visit_expr_method_call(self, call);
+    }
+}
+
 #[must_use]
-pub fn refused_script(script: &str) -> Vec<String> {
-    script
-        .lines()
-        .map(str::trim)
-        .filter(|line| {
-            line.contains(".style") || line.contains("cssText") || line.contains("'style'")
-        })
-        .map(str::to_owned)
-        .collect()
+pub fn refused_adapter(source: &str) -> Vec<String> {
+    use syn::visit::Visit;
+    let parsed = match syn::parse_file(source) {
+        Ok(file) => file,
+        Err(fault) => return Vec::from([fault.to_string()]),
+    };
+    let mut checks = Adapter::default();
+    checks.visit_file(&parsed);
+    checks.0
+}
+
+#[must_use]
+pub fn refused_code(markup: &str) -> Vec<String> {
+    const GENERATED: &str = r#"<script type="module" src="/page.js"></script>"#;
+    if !markup.contains(GENERATED) {
+        return Vec::from(["missing generated module".to_owned()]);
+    }
+    let rest = markup.replacen(GENERATED, "", 1).to_ascii_lowercase();
+    let mut refused = Vec::new();
+    for element in rest.split('<').skip(1) {
+        let tag = element.split_once('>').map_or(element, |(tag, _)| tag);
+        let event = tag
+            .split('=')
+            .take(tag.matches('=').count())
+            .filter_map(|part| {
+                part.rsplit(|c: char| c.is_whitespace() || c == '/')
+                    .find(|s| !s.is_empty())
+            })
+            .any(|name| name.starts_with("on"));
+        if tag.starts_with("script") || tag.contains("javascript:") || event {
+            refused.push(tag.to_owned());
+        }
+    }
+    refused
 }

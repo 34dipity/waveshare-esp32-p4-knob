@@ -5,14 +5,9 @@ use device_ui::{
     gallery::Sample,
 };
 
-/// Why a frame gave no image.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenFault {
-    /// The pixels don't fill a square of the given side.
-    Size {
-        side: u32,
-        pixels: usize,
-    },
+    Size { side: u32, pixels: usize },
     Encoding(String),
 }
 
@@ -30,7 +25,6 @@ impl fmt::Display for ScreenFault {
 
 impl std::error::Error for ScreenFault {}
 
-/// Draws a sample on a black frame and returns its luminance bytes in row order.
 #[must_use]
 pub fn render(sample: &Sample) -> Vec<u8> {
     let mut frame = vec![0; PIXELS];
@@ -40,11 +34,6 @@ pub fn render(sample: &Sample) -> Vec<u8> {
     frame
 }
 
-/// Encodes a square of luminance bytes as a grayscale image file.
-///
-/// # Errors
-///
-/// Returns a fault when the pixels don't fill the square or the encoder fails.
 pub fn encode(side: u32, pixels: &[u8]) -> Result<Vec<u8>, ScreenFault> {
     let filled = usize::try_from(side)
         .ok()

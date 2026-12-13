@@ -1,8 +1,7 @@
 use xtask::firmware::{
-    ComponentInputs, FlashFault, RadioComponent, RegistryComponent, Selection, Variant,
-    components_manifest, flash_arguments, forbidden_symbol, framework_output, manifest_file_name,
-    missing_symbols, pin_settings, swapped_buses, swapped_streams, unbound_pins, unhelped_outputs,
-    unmet_setting,
+    ComponentInputs, FlashFault, Selection, Variant, components_manifest, flash_arguments,
+    forbidden_symbol, framework_output, manifest_file_name, missing_symbols, swapped_buses,
+    swapped_streams, unbound_pins, unhelped_outputs, unmet_setting,
 };
 
 #[test]
@@ -64,7 +63,7 @@ let bus = I2cDriver::new(
     &I2cConfig::new().baudrate(Hertz(bus::HERTZ)),
 )?;
 ";
-    assert_eq!(swapped_buses(fine), []);
+    assert_eq!(swapped_buses(fine), Vec::<usize>::new());
     let swapped = fine
         .replacen(
             "wire!(pins.gpio7, BUS_DATA)",
@@ -86,7 +85,7 @@ let bus = I2cDriver::new(
     assert_eq!(swapped_buses(&later), [3]);
     assert_eq!(
         swapped_buses("// I2cDriver::new(i2c, scl, sda, config) in a comment builds nothing.\n"),
-        []
+        Vec::<usize>::new()
     );
 }
 
@@ -102,7 +101,7 @@ let driver = I2sDriver::new_std_tx(
     wire!(pins.gpio10, AUDIO_WORD_SELECT),
 );
 ";
-    assert_eq!(swapped_streams(fine), []);
+    assert_eq!(swapped_streams(fine), Vec::<usize>::new());
     let swapped = fine
         .replacen(
             "wire!(pins.gpio12, AUDIO_BIT_CLOCK)",
@@ -156,7 +155,7 @@ let driver = I2sDriver::new_std_tx(
         swapped_streams(
             "// I2sDriver::new_std_tx(i2s, format, ws, dout, mclk, bclk) in a comment builds nothing.\nuse hal::i2s::{I2sDriver, I2sTx};\n"
         ),
-        []
+        Vec::<usize>::new()
     );
 }
 
@@ -173,11 +172,11 @@ let driver = I2sDriver::new_std_bidir(
     wire!(pins.gpio10, AUDIO_WORD_SELECT),
 );
 ";
-    assert_eq!(swapped_streams(fine), []);
+    assert_eq!(swapped_streams(fine), Vec::<usize>::new());
     let tight = fine.replacen("AUDIO_WORD_SELECT),\n);", "AUDIO_WORD_SELECT)\n);", 1);
     assert_eq!(
         swapped_streams(&tight),
-        [],
+        Vec::<usize>::new(),
         "a call without a trailing comma"
     );
     let crossed = fine
@@ -241,23 +240,6 @@ let drain = PinDriver::output_od(wire!(pins.gpio8, BUS_CLOCK))?;
 }
 
 #[test]
-fn the_required_pin_settings_follow_the_board_wires() {
-    assert_eq!(
-        pin_settings(),
-        [
-            ("CONFIG_ESP_EXT_CONN_SDIO_CLK_PIN", 18),
-            ("CONFIG_ESP_EXT_CONN_SDIO_CMD_PIN", 19),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D0_PIN", 14),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D1_PIN", 15),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D2_PIN", 16),
-            ("CONFIG_ESP_EXT_CONN_SDIO_D3_PIN", 17),
-            ("CONFIG_ESP_EXT_CONN_SLAVE_ENABLE_PIN", 54),
-            ("CONFIG_ESP_EXT_CONN_SLAVE_BOOT_PIN", 6),
-        ]
-    );
-}
-
-#[test]
 fn a_pin_field_inside_the_wire_macro_is_bound() {
     for source in [
         "let bus = I2cDriver::new(bus, wire!(pins.gpio7, BUS_DATA), wire!(pins.gpio8, BUS_CLOCK))?;",
@@ -268,7 +250,7 @@ fn a_pin_field_inside_the_wire_macro_is_bound() {
         "let pins = peripherals.pins;\nlet count = gpio_count();\nlet name = \"gpio\";",
         "",
     ] {
-        assert_eq!(unbound_pins(source), [], "{source}");
+        assert_eq!(unbound_pins(source), Vec::<usize>::new(), "{source}");
     }
 }
 
@@ -311,47 +293,39 @@ fn a_pin_field_outside_the_wire_macro_is_reported_by_its_line() {
 }
 
 const INPUTS: ComponentInputs<'static> = ComponentInputs {
-    vendored_radio: "/repo/vendor/esp-extconn",
-    local: "/repo/firmware/components/knob_usb",
+    local: "/repo/firmware/components",
     bindings: "/repo/firmware/components/bindings.h",
 };
 
 #[test]
-fn the_components_manifest_names_absolute_inputs() -> Result<(), toml::de::Error> {
-    let vendored =
-        components_manifest(RadioComponent::Vendored, &[], &INPUTS).parse::<toml::Table>()?;
-    let radio = &vendored["extra_components"][0];
-    assert_eq!(
-        radio["component_dirs"][0].as_str(),
-        Some("/repo/vendor/esp-extconn")
-    );
-    assert!(radio.get("remote_component").is_none());
-    assert!(radio.get("bindings_header").is_none());
-
-    let registry = components_manifest(RadioComponent::Registry { version: "0.4.0" }, &[], &INPUTS)
-        .parse::<toml::Table>()?;
-    let radio = &registry["extra_components"][0];
-    assert_eq!(
-        radio["remote_component"]["name"].as_str(),
-        Some("espressif/esp-extconn")
-    );
-    assert_eq!(radio["remote_component"]["version"].as_str(), Some("0.4.0"));
-    assert!(radio.get("component_dirs").is_none());
-
-    for manifest in [&vendored, &registry] {
-        let components = manifest["extra_components"].as_array();
-        assert_eq!(components.map(Vec::len), Some(2));
-        let local = &manifest["extra_components"][1];
-        assert_eq!(
-            local["component_dirs"][0].as_str(),
-            Some("/repo/firmware/components/knob_usb")
-        );
-        assert_eq!(
-            local["bindings_header"].as_str(),
-            Some("/repo/firmware/components/bindings.h")
-        );
+fn the_components_manifest_excludes_both_native_radio_drivers() -> Result<(), toml::de::Error> {
+    {
+        let source = components_manifest(&INPUTS);
+        assert!(!source.contains("esp-extconn"), "{source}");
+        let manifest = source.parse::<toml::Table>()?;
+        let components = manifest["extra_components"]
+            .as_array()
+            .map(Vec::as_slice)
+            .unwrap_or_default();
+        assert_eq!(components.len(), 1);
+        let local = &components[components.len() - 1];
+        assert_eq!(local["bindings_header"].as_str(), Some(INPUTS.bindings));
+        assert_eq!(local["component_dirs"][0].as_str(), Some(INPUTS.local));
     }
     Ok(())
+}
+
+#[test]
+fn the_wifi_stack_can_read_the_address_through_the_rust_export() {
+    assert_eq!(forbidden_symbol(["esp_extconn_get_mac"], &[]), None);
+    assert_eq!(
+        forbidden_symbol(["esp_extconn_get_mac_extra"], &[]),
+        Some("esp_extconn_get_mac_extra")
+    );
+    assert_eq!(
+        forbidden_symbol(["esp_extconn_get_mac"], &["esp_extconn_get_mac"]),
+        Some("esp_extconn_get_mac")
+    );
 }
 
 #[test]
@@ -414,8 +388,6 @@ fn the_emulator_variant_stays_out_of_device_selections() {
     assert_eq!(Selection::parse("emulator"), None);
     assert_eq!(Variant::Emulator.name(), "emulator");
     assert_eq!(Variant::Emulator.framework(), Variant::RadioA.framework());
-    assert_eq!(Variant::Emulator.radio(), Variant::RadioA.radio());
-    assert_eq!(Variant::Emulator.registry_components(), []);
 
     let device = Variant::RadioA.sdkconfig_defaults();
     let emulator = Variant::Emulator.sdkconfig_defaults();
@@ -427,16 +399,10 @@ fn the_emulator_variant_stays_out_of_device_selections() {
 }
 
 #[test]
-fn variants_differ_in_framework_release_and_radio_component() {
+fn variants_keep_their_framework_release_and_board_defaults() {
     assert_eq!(Variant::RadioA.framework(), "v5.5.6");
     assert_eq!(Variant::RadioB.framework(), "v5.5.6");
     assert_eq!(Variant::Idf61.framework(), "v6.1");
-    assert_eq!(Variant::RadioA.radio(), RadioComponent::Vendored);
-    assert_eq!(Variant::Idf61.radio(), RadioComponent::Vendored);
-    assert_eq!(
-        Variant::RadioB.radio(),
-        RadioComponent::Registry { version: "0.4.0" }
-    );
     assert!(
         Variant::Idf61
             .sdkconfig_defaults()
@@ -527,40 +493,22 @@ fn every_missing_required_symbol_is_reported_in_order() {
 }
 
 #[test]
-fn the_newer_framework_takes_the_message_client_from_the_registry() -> Result<(), toml::de::Error> {
-    let client = RegistryComponent {
-        name: "espressif/mqtt",
-        version: "1.1.0",
-    };
-    assert_eq!(Variant::RadioA.registry_components(), []);
-    assert_eq!(Variant::RadioB.registry_components(), []);
-    assert_eq!(Variant::Idf61.registry_components(), [client]);
-
-    let manifest =
-        components_manifest(RadioComponent::Vendored, &[client], &INPUTS).parse::<toml::Table>()?;
-    assert_eq!(
-        manifest["extra_components"].as_array().map(Vec::len),
-        Some(3)
-    );
-    let remote = &manifest["extra_components"][1];
-    assert_eq!(
-        remote["remote_component"]["name"].as_str(),
-        Some("espressif/mqtt")
-    );
-    assert_eq!(
-        remote["remote_component"]["version"].as_str(),
-        Some("1.1.0")
-    );
-    assert!(remote.get("component_dirs").is_none());
-    assert!(remote.get("bindings_header").is_none());
-    assert_eq!(
-        manifest["extra_components"][2]["bindings_header"].as_str(),
-        Some("/repo/firmware/components/bindings.h")
-    );
-    Ok(())
+fn all_frameworks_use_the_local_component_directory() {
+    assert!(!components_manifest(&INPUTS).contains("remote_component"));
 }
 
-/// A message of Cargo about a build script of a package, as `--message-format=json` writes one line of it.
+#[test]
+fn the_broker_codec_and_client_live_in_rust() {
+    for name in [
+        "esp_mqtt_client_init",
+        "esp_mqtt_task",
+        "mqtt_msg_connect",
+        "mqtt5_msg_connect",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
+}
+
 fn script_message(reason: &str, package: &str, out_dir: &str) -> String {
     format!(
         r#"{{"reason":"{reason}","package_id":"registry+https://github.com/rust-lang/crates.io-index#{package}","linked_libs":[],"linked_paths":[],"cfgs":["esp_idf_version_major=\"5\""],"env":[],"out_dir":"{out_dir}"}}"#
@@ -588,5 +536,161 @@ fn the_build_of_the_framework_names_its_output_directory_in_the_messages_of_carg
         String::new(),
     ] {
         assert_eq!(framework_output(&line).as_deref(), None, "{line}");
+    }
+}
+
+#[test]
+fn the_link_rejects_native_usb_classes_and_the_retired_device_task() {
+    for entry in [
+        "tusb_init",
+        "tud_hid_n_report",
+        "cdcd_init",
+        "midid_init",
+        "hidd_open",
+        "knob_usb_start",
+        "dcd_edpt_xfer",
+    ] {
+        assert_eq!(forbidden_symbol(["usb_new_phy", entry], &[]), Some(entry));
+    }
+    assert_eq!(
+        forbidden_symbol(["usb_new_phy", "esp_intr_alloc"], &[]),
+        None
+    );
+}
+
+#[test]
+fn bluetooth_input_symbols_remain_available_without_the_usb_stack() {
+    let radio = [
+        "hidd_conn_send_data",
+        "hidd_check_config_done",
+        "hidd_l2cif_data_ind",
+    ];
+    assert_eq!(forbidden_symbol(radio, &[]), None);
+}
+
+#[test]
+fn each_device_image_uses_the_read_only_card_and_rust_radio_driver() {
+    for symbol in [
+        "ff_diskio_register_sdmmc",
+        "esp_vfs_fat_sdmmc_mount",
+        "f_mount",
+        "f_mkfs",
+        "knob_card_check",
+        "esp_extconn_init",
+        "esp_extconn_trans_bt_init",
+        "esp_sip_write_mem",
+        "__wrap_esp_extconn_boot",
+        "__wrap_sd_pwr_ctrl_new_on_chip_ldo",
+    ] {
+        assert_eq!(
+            forbidden_symbol(["sdmmc_host_init", symbol], &[]),
+            Some(symbol)
+        );
+    }
+    assert_eq!(
+        forbidden_symbol(
+            [
+                "sdmmc_read_sectors",
+                "sdmmc_io_wait_int",
+                "esp_sip_txd_post",
+                "sd_pwr_ctrl_new_on_chip_ldo"
+            ],
+            &[]
+        ),
+        None
+    );
+}
+
+#[test]
+fn the_motor_interrupt_runs_from_internal_instruction_memory() {
+    use xtask::firmware::motor_interrupt;
+    assert!(motor_interrupt([("p4knob_repair_clock", ".iram0.text")]));
+    for section in [".flash.text", ".dram0.data", ".iram0.data", ""] {
+        assert!(!motor_interrupt([("p4knob_repair_clock", section)]));
+    }
+    assert!(!motor_interrupt([(
+        "p4knob_repair_clock_extra",
+        ".iram0.text"
+    )]));
+    assert!(!motor_interrupt([]));
+}
+#[test]
+fn both_images_exclude_the_retired_guard() {
+    for name in [
+        "knob_guard_init",
+        "knob_guard_hold",
+        "knob_guard_release",
+        "knob_guard_repairs",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
+}
+
+#[test]
+fn the_clock_interrupt_never_calls_into_flash_even_on_an_overflow() {
+    use xtask::firmware::leaf_interrupt;
+    let ret = [0x82, 0x80];
+    assert!(leaf_interrupt(&ret));
+    assert!(leaf_interrupt(&[
+        1, 0, 0x13, 0x05, 0xef, 0, 0x67, 0x80, 0, 0
+    ]));
+    for op in [
+        &[0x97, 0x30, 0x1a, 0xf8, 0xe7, 0x80, 0xc0, 0x78][..],
+        &[0xef, 0, 0, 0],
+        &[1, 0x20],
+        &[0x82, 0x90],
+        &[0x02, 0x85],
+        &[0x67, 0, 0, 0],
+        &[0x82],
+        &[0xe7, 0x80],
+        &[],
+    ] {
+        assert!(!leaf_interrupt(op), "{op:x?}");
+    }
+}
+
+#[test]
+fn final_images_exclude_native_time_clients() {
+    for name in [
+        "esp_sntp_init",
+        "esp_netif_sntp_sync_wait",
+        "sntp_sync_time",
+        "sntp_request",
+    ] {
+        assert_eq!(forbidden_symbol([name], &[]), Some(name));
+    }
+    assert_eq!(
+        forbidden_symbol(["lwip_socket", "esp_timer_start_once"], &[]),
+        None
+    );
+}
+
+#[test]
+fn raw_gpio_configuration_and_split_builders_cannot_skip_the_output_helper() {
+    for (source, expected) in [
+        (
+            "esp!(unsafe { sys::gpio_config(&config) })?;",
+            Vec::from([1]),
+        ),
+        (
+            "unsafe {\n sys::gpio_set_direction\n(pin, mode)\n}",
+            Vec::from([2]),
+        ),
+        ("let configure = sys::gpio_config;", Vec::from([1])),
+        (
+            "unsafe { esp_idf_svc::sys::gpio_reset_pin(pin) };",
+            Vec::from([1]),
+        ),
+        ("let pin = PinDriver :: output\n (enable)?;", Vec::from([1])),
+        (
+            "let pin = PinDriver::input_output_od(pin)?;",
+            Vec::from([1]),
+        ),
+        ("let text = \"sys::gpio_config(&config)\";", Vec::new()),
+        ("let config = sys::gpio_config_t::default();", Vec::new()),
+        ("let enabled = output(enable, RADIO_ENABLE)?;", Vec::new()),
+        ("sys::gpio_set_level(pin, 0);", Vec::new()),
+    ] {
+        assert_eq!(unhelped_outputs(source), expected, "{source}");
     }
 }

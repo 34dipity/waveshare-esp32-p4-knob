@@ -1,11 +1,9 @@
 #pragma once
 
-/* The trace holds pin, wait, and bus lines alone, so log lines go nowhere. */
 #define ESP_LOG_NONE 0
 #define ESP_LOG_INFO 3
 #define ESP_LOG_DEBUG 4
 
-/* No level is on, so a driver that asks for the level writes nothing. */
 #define LOG_LOCAL_LEVEL ESP_LOG_NONE
 
 #define ESP_LOGE(tag, format, ...) ((void)(tag))

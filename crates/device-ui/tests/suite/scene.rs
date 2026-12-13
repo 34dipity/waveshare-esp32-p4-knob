@@ -29,7 +29,6 @@ fn pixels(profile: &Profile, view: View, volume: Option<u8>) -> Vec<u16> {
     pixels_on(profile, view, volume, Radios::BOTH)
 }
 
-/// The panel pixels of a view on a board with these radio parts.
 fn pixels_on(profile: &Profile, view: View, volume: Option<u8>, radios: Radios) -> Vec<u16> {
     let mut frame = Frame::new();
     let mut canvas = frame.canvas();
@@ -52,7 +51,6 @@ fn pixels_on(profile: &Profile, view: View, volume: Option<u8>, radios: Radios) 
             audio: AudioCounters::START,
             microphones: MicrophoneReading::START,
             program: ProgramReading::UNREAD,
-            // Kept credentials let the wireless list offer the row Wi-Fi.
             wifi: WifiReading {
                 station: Station::Joining { failures: 0 },
                 ..WifiReading::START
@@ -136,7 +134,6 @@ fn a_host_volume_shows_on_a_layer_that_turns_the_volume_alone() {
     );
 }
 
-/// Every view that a profile shows, with each value of each setting on the system list.
 fn views(profile: &Profile) -> Vec<(View, Settings)> {
     let mut views = Vec::new();
     for layer in 0..profile.layer_count() {
@@ -185,7 +182,6 @@ fn views(profile: &Profile) -> Vec<(View, Settings)> {
     views
 }
 
-/// The readouts with the widest words that each tool shows.
 const WIDEST_READOUTS: [Readout; 6] = [
     Readout::Clock(None),
     Readout::Countdown {
@@ -223,7 +219,6 @@ const WIDEST_READOUTS: [Readout; 6] = [
     },
 ];
 
-/// The answers with the widest words: three samples at the low end of the range and a setup that failed.
 const WIDEST_BUS: BusAnswers = BusAnswers {
     power: Answer::Read(PowerRegisters {
         identity: 0xDB,
@@ -242,7 +237,6 @@ const WIDEST_BUS: BusAnswers = BusAnswers {
     }),
 };
 
-/// The counters with the widest words: each past the largest that a line shows in full.
 const WIDEST_USB: UsbCounters = UsbCounters {
     ready: true,
     taken: u32::MAX,
@@ -251,14 +245,12 @@ const WIDEST_USB: UsbCounters = UsbCounters {
     midi_dropped: u32::MAX,
 };
 
-/// The counters of the host link with the widest words.
 const WIDEST_LINK: LinkCounters = LinkCounters {
     frames: u32::MAX,
     refused: u32::MAX,
     departures: u32::MAX,
 };
 
-/// The counters of the sounds with the widest words, behind the path with the longest word.
 const WIDEST_AUDIO: AudioCounters = AudioCounters {
     path: Some(CodecPath::Running),
     sounds: u32::MAX,
@@ -266,13 +258,11 @@ const WIDEST_AUDIO: AudioCounters = AudioCounters {
     dropped: u32::MAX,
 };
 
-/// The reading of the microphones with the widest words: the deepest level on both sides.
 const WIDEST_MICROPHONES: MicrophoneReading = MicrophoneReading {
     path: Some(CodecPath::Running),
     peaks: [Some(1), Some(1)],
 };
 
-/// The reading of the program with the widest words: the longest list of failed parts and each counter past the largest that a line shows in full.
 const WIDEST_PROGRAM: ProgramReading = ProgramReading {
     start: Some(ProgramStart {
         usb: true,
@@ -287,28 +277,23 @@ const WIDEST_PROGRAM: ProgramReading = ProgramReading {
     stack_free: Some(u32::MAX),
 };
 
-/// The reading of the Wi-Fi link with the widest words: a station that waits after the most failures and a synchronization that failed.
 const WIDEST_WIFI: WifiReading = WifiReading {
     station: Station::Waiting { failures: u16::MAX },
     time: TimeSync::Failed,
 };
 
-/// The phase of the broker client with the longest words on the Wi-Fi sheet.
 const WIDEST_BROKER: ClientPhase = ClientPhase::Parked;
 
-/// The shelf with the widest words: a profile with the longest name of wide letters in each slot.
 const WIDEST_SHELF: Shelf = Shelf {
     names: [Name::new("MMMMMMMMMMMM"); SLOTS],
     in_use: 0,
 };
 
-/// The card answer with the widest words: the largest size and free space that a card can state.
 const WIDEST_CARD: Option<CardAnswer> = Some(CardAnswer::Ready {
     size: u64::MAX,
     free: u64::MAX,
 });
 
-/// The battery with the widest words: a full charge and a charger that does nothing.
 const FULL_AND_IDLE: Battery = match StateOfCharge::new(100) {
     Some(level) => Battery::Present {
         level,
@@ -317,12 +302,10 @@ const FULL_AND_IDLE: Battery = match StateOfCharge::new(100) {
     None => unreachable!(),
 };
 
-/// Whether the screen of a view loses the end of a text.
 fn cuts(profile: &Profile, view: View, settings: Settings) -> bool {
     cuts_with(profile, view, settings, WIDEST_PROGRAM)
 }
 
-/// Whether the screen of a view loses the end of a text under a reading of the program.
 fn cuts_with(profile: &Profile, view: View, settings: Settings, program: ProgramReading) -> bool {
     let mut frame = Frame::new();
     let mut canvas = frame.canvas();
@@ -352,7 +335,6 @@ fn cuts_with(profile: &Profile, view: View, settings: Settings, program: Program
     canvas.cut()
 }
 
-/// Whether the dial or the gauges sheet loses the end of a text under the labels that a host gave.
 fn cuts_by_host(view: View, gauges: HostGauges) -> bool {
     let mut frame = Frame::new();
     let mut canvas = frame.canvas();

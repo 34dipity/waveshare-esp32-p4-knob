@@ -13,21 +13,13 @@ use crate::{
     record::{self, CHECKSUM_BYTES, HEADER_BYTES, Reader, RecordFault, Writer},
 };
 
-/// The first bytes of every profile record.
 pub const MAGIC: [u8; 4] = *b"P4KP";
-/// The layout that this code writes and reads.
 pub const FORMAT: u8 = 1;
-/// The profile slots that a device keeps, which the host link names by index.
 pub const SLOTS: usize = 4;
 
-/// The slot that a change of profile selects, from the filled slots and the active slot, or none for no change.
-///
-/// The next and the previous change skip empty slots and wrap.
-/// A change that names an empty slot, a slot past the last one, or the active slot selects nothing.
 #[must_use]
 pub fn chosen(filled: [bool; SLOTS], active: u8, change: ProfileChange) -> Option<u8> {
     let full = |slot: u8| filled.get(usize::from(slot)).copied().unwrap_or(false);
-    // The slots from the one after the active slot to the one before it, in the order of the change.
     let others = (1..SLOTS as u8).map(|offset| match change {
         ProfileChange::Previous => (active + SLOTS as u8 - offset) % SLOTS as u8,
         ProfileChange::Next | ProfileChange::To(_) => (active + offset) % SLOTS as u8,
@@ -47,7 +39,6 @@ const MACRO_BYTES: usize = 1 + Macro::STEPS * (1 + KEYBOARD_BYTES);
 const KEY_BYTES: usize = NAME_BYTES + 1 + 1 + KEYBOARD_BYTES;
 const PAGE_BYTES: usize = NAME_BYTES + 1 + Page::KEYS * KEY_BYTES;
 
-/// The length of the longest profile record.
 pub const RECORD_CAPACITY: usize = HEADER_BYTES
     + NAME_BYTES
     + 2
@@ -62,7 +53,6 @@ const FLAG_INVERTED: u8 = 0b001;
 const FLAG_HAPTIC: u8 = 0b010;
 const FLAG_TEMPORARY: u8 = 0b100;
 const FLAG_ACCELERATES: u8 = 0b1000;
-// The flags hold distinct bits, so their sum is their union.
 const FLAGS: u8 = FLAG_INVERTED + FLAG_HAPTIC + FLAG_TEMPORARY + FLAG_ACCELERATES;
 
 const ACTION_NONE: u8 = 0;
@@ -87,11 +77,6 @@ const CHANGE_NEXT: u8 = 0;
 const CHANGE_PREVIOUS: u8 = 1;
 const CHANGE_TO: u8 = 2;
 
-/// Writes the profile as one record and returns its length.
-///
-/// # Errors
-///
-/// Returns [`RecordFault::Room`] when the output is shorter than the record.
 pub fn encode(profile: &Profile, out: &mut [u8]) -> Result<usize, RecordFault> {
     record::write(out, MAGIC, FORMAT, |writer| {
         write_name(writer, profile.name());
@@ -247,11 +232,6 @@ fn write_keyboard(writer: &mut Writer<'_>, report: KeyboardReport) {
     }
 }
 
-/// Reads one profile record and checks every field.
-///
-/// # Errors
-///
-/// Returns the first fault of the envelope, then of the fields in record order, then of the references.
 pub fn decode(bytes: &[u8]) -> Result<Profile, RecordFault> {
     let mut reader = record::open(bytes, MAGIC, FORMAT)?;
     let name = read_name(&mut reader)?;

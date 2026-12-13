@@ -23,131 +23,80 @@ use crate::{
     tools::{Alarm, Readout, Tool, Tools, WallTime},
 };
 
-/// The spacing of two steps in one direction below which an accelerating layer sends more strokes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Acceleration {
-    /// Steps closer than this send twice the strokes.
     pub fast_us: u32,
-    /// Steps closer than this send four times the strokes.
     pub fastest_us: u32,
 }
 
-/// The limits that the decoders and the report pump work with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Tuning {
     pub knob: KnobTiming,
     pub gestures: GestureTiming,
     pub panel: Panel,
     pub keys: KeyTiming,
-    /// The most equal strokes that wait for the link in a row.
     pub longest_run: u8,
-    /// How long a temporary layer stays without input before the home layer returns.
     pub layer_return_us: u32,
     pub acceleration: Acceleration,
 }
 
-/// One input to the device.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
     Knob(KnobSample),
-    /// One reading of the capacitive controller, with its position on the panel.
-    ///
-    /// The core turns the position into the upright space of the content by the kept rotation.
     Contact(ContactSample),
-    /// The capacitive controller stopped answering, so the contact has no known state.
     ContactLost(Micros),
     Keys(KeySample),
-    /// Time passed without another input.
     Tick(Micros),
-    /// A host can take reports, and no report of an earlier link is pending.
     LinkUp,
-    /// No host can take reports.
     LinkDown,
-    /// The link sent the report of the last transition that asked to send one.
-    ///
-    /// The adapter answers each report once, and it answers none after `LinkDown`.
     Sent,
-    /// A host selected the profile that this transition and the later ones take.
     Selected,
-    /// A host or the real-time clock gave the seconds since the Unix epoch and the local offset in minutes at an instant.
     Time {
         seconds: u64,
         offset_minutes: i16,
         at: Micros,
     },
-    /// A network gave the seconds since the Unix epoch in universal time at an instant, without a local offset.
     NetworkTime {
         seconds: u64,
         at: Micros,
     },
-    /// The device moved after a still period.
     Motion(Micros),
-    /// A host showed a dial in place of the view of the layer, in place of any dial that it showed before.
     DialOpened(Dial),
-    /// A host changed the value of the dial that it shows.
     DialSet(i16),
-    /// A host closed the dial that it shows.
     DialClosed,
-    /// The program on the host left the serial channel.
     HostLeft,
-    /// What the device holds for the rows that wait for it changed.
     Holdings(Holdings),
 }
 
-/// What the panel shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum View {
-    /// One layer of the profile, by its index.
     Layer(u8),
-    /// The ring menu of the layers with one entry highlighted.
     Menu { chosen: u8 },
-    /// The system list with one row highlighted.
     System { chosen: SystemRow },
-    /// The display list with one setting highlighted.
     Display { chosen: Setting },
-    /// The values that one setting offers, with one of them highlighted.
     Values { setting: Setting, chosen: u8 },
-    /// One page of soft keys with one cell highlighted, from the first key to the sixth cell.
     Keys { page: u8, chosen: u8 },
-    /// The tool list with one row highlighted.
     Tools { chosen: ToolRow },
-    /// The timers list with one tool highlighted.
     Timers { chosen: Tool },
-    /// One tool with what it shows.
     Tool(Readout),
-    /// The dial of a host, which shows in place of the view of the layer.
     Dial(Dial),
-    /// The battery that the power manager states, which the scene of the runtime carries.
     Battery,
-    /// The settings list with one row highlighted.
     Settings { chosen: SettingsRow },
-    /// The device list with one row highlighted.
     Device { chosen: DeviceRow },
-    /// The diagnostics list with one page highlighted.
     Diagnostics { chosen: Sheet },
-    /// One page of answers.
     Sheet(Sheet),
-    /// The wireless list with one row highlighted.
     Wireless { chosen: WirelessRow },
-    /// The Bluetooth list with one row highlighted.
     Bluetooth { chosen: BluetoothRow },
 }
 
-/// How brightly the panel shows the view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Light {
-    /// The kept brightness.
     Full,
-    /// A quarter of the kept brightness, after the time to dim.
     Dim,
-    /// No pixel lit, after the time to turn off.
     Off,
 }
 
 impl Light {
-    /// The brightness of the panel under the light and the settings, or none when no pixel lights.
-    ///
-    /// The dim light takes a quarter of the kept brightness and lights at least one percent.
     #[must_use]
     pub fn brightness(self, settings: Settings) -> Option<Percent> {
         let kept = settings.brightness();
@@ -159,135 +108,102 @@ impl Light {
     }
 }
 
-/// What the adapters have to do after one transition.
-///
-/// Each kind arises once at most, so no transition can exceed the record.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Effects {
-    /// Tick the vibration motor once with this strength.
     pub haptic: Option<Haptics>,
-    /// The transition ended in this view and began in another.
     pub view: Option<View>,
-    /// Send this report and answer with [`Event::Sent`].
     pub send: Option<Report>,
-    /// The transition ended with these settings in effect and began with others.
     pub settings: Option<Settings>,
-    /// A key kept these settings, so the store has to hold them.
     pub kept: Option<Settings>,
-    /// Ask the host over the host link to run the command of this number.
     pub host: Option<u16>,
-    /// Send these MIDI messages, which travel together.
     pub midi: Option<Midi>,
-    /// A countdown, a phase, or the alarm ended, so the motor plays its signal.
     pub signal: bool,
-    /// The light that the panel takes from this transition.
     pub light: Option<Light>,
-    /// The offset that the frame takes from this transition.
     pub shift: Option<Shift>,
-    /// The card slot has to answer, because its page opened or a key on the page asked again.
     pub card: bool,
-    /// The sound that the speaker owes.
-    ///
-    /// An end cues its signal whatever the sound setting, and a tick cues the loudness in effect.
     pub cue: Option<Cue>,
-    /// The radio has to pair a new host in the place of the chosen one.
     pub pair: bool,
-    /// A network gave this wall time, so the real-time clock has to keep it as it keeps a host time.
     pub clock: Option<WallTime>,
-    /// Tell the host of its dial about a detent or a press.
     pub dial: Option<DialEvent>,
-    /// The `PWR` key closed the dial of the host, so the host has to hear it after any detent or press of the same transition.
     pub dial_closed: bool,
-    /// Publish this event type of the dial to Home Assistant through the broker.
     pub assistant: Option<EventType>,
-    /// Select another profile slot by this change, as a selection from a host does.
     pub select: Option<ProfileChange>,
 }
 
-/// The next state with the effects of one event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Transition {
     pub state: App,
     pub effects: Effects,
 }
 
-/// The screen that takes the inputs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Screen {
-    /// The view of the active layer.
     Layer,
-    /// The ring menu with one layer highlighted.
-    Menu { chosen: u8 },
-    /// The system list with one row highlighted.
-    System { chosen: SystemRow },
-    /// The display list with one setting highlighted.
-    Display { chosen: Setting },
-    /// The values of one setting with one value highlighted.
-    ///
-    /// A highlight that has moved previews its value.
+    Menu {
+        chosen: u8,
+    },
+    System {
+        chosen: SystemRow,
+    },
+    Display {
+        chosen: Setting,
+    },
     Values {
         setting: Setting,
         chosen: u8,
         moved: bool,
     },
-    /// One page of soft keys with one cell highlighted.
-    Keys { page: u8, chosen: u8 },
-    /// The tool list with one row highlighted.
-    Tools { chosen: ToolRow },
-    /// The timers list with one tool highlighted.
-    Timers { chosen: Tool },
-    /// The view of one tool.
+    Keys {
+        page: u8,
+        chosen: u8,
+    },
+    Tools {
+        chosen: ToolRow,
+    },
+    Timers {
+        chosen: Tool,
+    },
     Tool(Tool),
-    /// The view of the battery.
     Battery,
-    /// The settings list with one row highlighted.
-    Settings { chosen: SettingsRow },
-    /// The device list with one row highlighted.
-    Device { chosen: DeviceRow },
-    /// The diagnostics list with one page highlighted.
-    Diagnostics { chosen: Sheet },
-    /// One page of answers.
+    Settings {
+        chosen: SettingsRow,
+    },
+    Device {
+        chosen: DeviceRow,
+    },
+    Diagnostics {
+        chosen: Sheet,
+    },
     Sheet(Sheet),
-    /// The wireless list with one row highlighted.
-    Wireless { chosen: WirelessRow },
-    /// The Bluetooth list with one row highlighted.
-    Bluetooth { chosen: BluetoothRow },
+    Wireless {
+        chosen: WirelessRow,
+    },
+    Bluetooth {
+        chosen: BluetoothRow,
+    },
 }
 
-/// Where a change of screen leads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Destination {
-    /// The layer that a change reaches from the active layer.
     Changed(LayerChange),
-    /// One layer by its index.
     Layer(u8),
-    /// The home layer under the screen of that time.
     Home,
-    /// The ring menu with the active layer highlighted.
     Menu,
-    /// One screen over the active layer.
     Screen(Screen),
 }
 
-/// The sixth cell of a page of soft keys, which holds the change of page.
 const MORE: u8 = (layout::GRID_CELLS - 1) as u8;
 const SECOND_US: u64 = 1_000_000;
 
-/// The place of the chosen row among the rows of a list, or the first place for a row that the list lacks.
 fn place_of<T: PartialEq>(rows: &[T], chosen: &T) -> usize {
     rows.iter().position(|row| row == chosen).unwrap_or(0)
 }
 
-/// What an input asks of the adapters beside its view and its report.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 struct Asked {
-    /// The motor has to tick.
     tick: bool,
-    /// A key kept the highlighted value.
     keep: bool,
-    /// A key on the card page asked the slot again.
     card: bool,
-    /// A key on the pair row asked the radio to pair.
     pair: bool,
 }
 
@@ -306,14 +222,9 @@ impl Asked {
 enum Link {
     Down,
     Idle,
-    /// A report left and its acknowledgement hasn't arrived.
     Busy,
 }
 
-/// The device's decisions between its inputs and its adapters.
-///
-/// One report is in flight at a time, and a lost link forgets the reports that wait.
-/// A link that comes up first releases every report identifier, so no press from before the loss stays down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct App {
     tuning: Tuning,
@@ -323,52 +234,33 @@ pub struct App {
     keys: SideKeys,
     pump: ReportPump,
     link: Link,
-    /// The active layer binds an action that reaches its target without a host that takes reports.
     layer_works_alone: bool,
-    /// What the device holds for the rows that wait for it.
     holdings: Holdings,
     quiet_us: u32,
     previous_at: Option<Micros>,
-    /// The forward time since the last step and its direction.
     since_step_us: u32,
     last_step: Option<KnobStep>,
-    /// A timestamp moved backward since the last step, so the time since that step is unknown.
     disturbed: bool,
     screen: Screen,
-    /// The settings that apply outside a preview.
     kept: Settings,
-    /// The host action that the current transition asked for.
     host: Option<u16>,
-    /// The event type of the dial that the current transition publishes to Home Assistant.
     assistant: Option<EventType>,
-    /// The change of profile slot that the current transition asked for.
     select: Option<ProfileChange>,
-    /// The MIDI messages that the current transition asked for.
     midi: Option<Midi>,
     tools: Tools,
-    /// A countdown, a phase, or the alarm ended during the current transition.
     signaled: bool,
     light: Light,
-    /// The time since the last input or end, which decides the light.
     idle_us: u64,
-    /// A finger that woke the dark panel rests, so its samples reach no gesture until it lifts.
     waking: bool,
-    /// A motion lit the dark panel, so the next input wakes it alone, until the panel dims again.
     stirred: bool,
-    /// The time that passed forward since the start, which names the offset of the frame.
     forward_us: u64,
-    /// The radio parts that the board holds, which the system list and the wireless list follow.
     radios: Radios,
-    /// The dial that a host shows in place of the view of the layer.
     dial: Option<Dial>,
-    /// The detent or the press that the current transition owes the host of the dial.
     dial_event: Option<DialEvent>,
-    /// The `PWR` key closed the dial during the current transition.
     dial_closed: bool,
 }
 
 impl App {
-    /// Starts in the given layer with the given settings and without a link.
     #[must_use]
     pub const fn new(tuning: Tuning, layer: u8, settings: Settings) -> Self {
         Self {
@@ -409,19 +301,16 @@ impl App {
         }
     }
 
-    /// The same state on a board that holds these radio parts.
     #[must_use]
     pub const fn with_radios(self, radios: Radios) -> Self {
         Self { radios, ..self }
     }
 
-    /// The radio parts that the board holds, which the system list and the wireless list follow.
     #[must_use]
     pub const fn radios(self) -> Radios {
         self.radios
     }
 
-    /// Takes one event under the given profile.
     #[must_use]
     pub fn transition(mut self, profile: &Profile, event: Event) -> Transition {
         let began_in = self.view();
@@ -576,7 +465,6 @@ impl App {
         let temporary = profile
             .layer(self.layer)
             .is_some_and(|layer| layer.is_temporary());
-        // A temporary layer stays under the dial of a host, as it stays under every other screen.
         if temporary
             && self.screen == Screen::Layer
             && self.dial.is_none()
@@ -593,9 +481,7 @@ impl App {
             }
             send = report;
         }
-        // Steps on the alarm view keep nothing, so leaving the view by any path keeps the set time once.
         asked.keep |= began_on == Screen::Tool(Tool::Alarm) && self.screen != began_on;
-        // The card page asks the slot when it opens by any path, so its first frame shows a fresh answer.
         asked.card |= self.screen == Screen::Sheet(Sheet::Card) && began_on != self.screen;
         let settings = self.settings();
         let strength = settings.haptics();
@@ -640,16 +526,12 @@ impl App {
         }
     }
 
-    /// Notes an input, and reports whether it woke a dark panel, which takes the input alone.
     const fn woken(&mut self, dark: bool) -> bool {
         self.idle_us = 0;
         self.stirred = false;
         dark
     }
 
-    /// Takes a contact sample, and reports whether a finger that woke the dark panel holds it.
-    ///
-    /// A contact on a dark panel starts the hold and closes every gesture, and the lift ends the hold.
     fn held(&mut self, dark: bool, touching: bool) -> bool {
         if dark && touching && !self.waking {
             self.waking = true;
@@ -663,7 +545,6 @@ impl App {
         held
     }
 
-    /// The light that the time since the last input or end asks for under the kept settings.
     fn lit(&self) -> Light {
         let dim_us = u64::from(self.kept.dim_after_s()) * SECOND_US;
         let off_us = u64::from(self.kept.sleep_after_s()) * SECOND_US;
@@ -676,9 +557,6 @@ impl App {
         }
     }
 
-    /// Takes an input as the end of the showing when an end showed before the input, and reports whether it did.
-    ///
-    /// The input that ends the showing does nothing else, so an input meant for the end changes no tool and sends nothing.
     const fn dismissed(&mut self, showing: bool) -> bool {
         if showing {
             self.tools.acknowledge();
@@ -687,7 +565,6 @@ impl App {
         showing
     }
 
-    /// Adds the forward time since the previous timestamp to the quiet period.
     fn pass(&mut self, at: Micros) {
         let previous = self.previous_at.replace(at);
         if previous.is_some_and(|previous| at < previous) {
@@ -702,15 +579,10 @@ impl App {
         if self.tools.advance(at, self.kept.alarm()) {
             self.signaled = true;
             self.idle_us = 0;
-            // The end lights the panel itself, so the next input ends the showing instead of a wake.
             self.stirred = false;
         }
     }
 
-    /// Changes the screen, and closes the gestures of the earlier screen first.
-    ///
-    /// A destination that changes nothing closes no gesture.
-    /// The destination resolves again after the settle, so a tap that the settle completes keeps its own change of layer.
     fn go(&mut self, profile: &Profile, to: Destination) {
         if self.resolve(profile, to) != (self.layer, self.screen) {
             self.settle(profile);
@@ -730,9 +602,6 @@ impl App {
         }
     }
 
-    /// The gestures that the present screen separates from a plain tap.
-    ///
-    /// The end of a tool takes a plain tap at once.
     fn expect(&self, profile: &Profile) -> Expect {
         if self.tools.ended().is_some() {
             return Expect {
@@ -770,7 +639,6 @@ impl App {
         }
     }
 
-    /// Chooses what the present screen highlights, as the `BOOT` key does.
     fn confirm(&mut self, profile: &Profile) -> Asked {
         let mut asked = Asked::default();
         let to = match self.screen {
@@ -898,10 +766,6 @@ impl App {
         asked
     }
 
-    /// Leaves the present screen without a choice, as the `PWR` key does.
-    ///
-    /// The layer view leads to the system list, whose first row the list highlights each time.
-    /// The dial of a host closes first, and the host hears of the close.
     fn back(&mut self, profile: &Profile) {
         if self.screen == Screen::Layer && self.dial.is_some() {
             self.dial_closed = true;
@@ -969,7 +833,6 @@ impl App {
         self.go(profile, Destination::Screen(to));
     }
 
-    /// The list that holds a tool, with the tool highlighted: the tool list, or the timers list for a tool that runs and pauses.
     fn list_of_tool(tool: Tool) -> Screen {
         if ToolRow::ALL.contains(&ToolRow::Tool(tool)) {
             Screen::Tools {
@@ -980,7 +843,6 @@ impl App {
         }
     }
 
-    /// The list that holds a setting, with the setting highlighted.
     const fn list_of(setting: Setting) -> Screen {
         match setting.home() {
             Home::Display => Screen::Display { chosen: setting },
@@ -993,7 +855,6 @@ impl App {
         }
     }
 
-    /// Moves the highlight of a list by one row and reports whether it moved.
     fn scroll(&mut self, profile: &Profile, forward: bool) -> bool {
         self.quiet_us = 0;
         self.last_step = None;
@@ -1049,7 +910,6 @@ impl App {
             }
             Screen::Sheet(_) => return false,
             Screen::Tool(Tool::Alarm) => {
-                // A step under a resting finger moves by an hour, and the finger completes no gesture after it.
                 let held = self.gestures.holds();
                 if held {
                     self.gestures = self.gestures.consume();
@@ -1071,7 +931,6 @@ impl App {
         true
     }
 
-    /// Moves the highlight of the key grid to the next cell that holds a key, and reports whether it moved.
     fn walk(&mut self, profile: &Profile, forward: bool) -> bool {
         self.quiet_us = 0;
         self.last_step = None;
@@ -1101,9 +960,6 @@ impl App {
         true
     }
 
-    /// Presses one cell of a page of soft keys.
-    ///
-    /// A key takes the highlight and runs its action, and the sixth cell opens the next page of a profile that holds one.
     fn press(&mut self, profile: &Profile, page: u8, cell: u8) -> Asked {
         self.quiet_us = 0;
         let Some(held) = profile.page(page) else {
@@ -1119,8 +975,6 @@ impl App {
                 self.run(profile, action);
                 Asked::tick(true)
             }
-            // Each page holds a key in its first cell, and the layout and the walk offer the sixth cell with more than one page alone.
-            // A cell without a key reaches the press as the change of page.
             None => {
                 let next = page.wrapping_add(1) % profile.page_count();
                 self.go(
@@ -1135,7 +989,6 @@ impl App {
         }
     }
 
-    /// Replaces a row, a page, or a cell that the profile no longer holds.
     fn repair(&mut self, profile: &Profile) {
         let to = match self.screen {
             Screen::System { chosen } => {
@@ -1163,7 +1016,6 @@ impl App {
                     (None, None) => Screen::Layer,
                 }
             }
-            // A row that waits for a holding leaves its list when the holding goes, so the highlight moves to the first row.
             Screen::Tools { chosen } => {
                 let rows = ToolRows::of(self.holdings);
                 match rows.as_slice().first() {
@@ -1199,7 +1051,6 @@ impl App {
         self.go(profile, Destination::Screen(to));
     }
 
-    /// Takes a tap on a list of `count` rows around the row at `chosen`.
     fn touch(&mut self, profile: &Profile, gesture: Gesture, count: usize, chosen: usize) -> Asked {
         self.quiet_us = 0;
         let Gesture::Tap(point) = gesture else {
@@ -1219,7 +1070,6 @@ impl App {
             .map_or(Action::None, |layer| layer.action(trigger))
     }
 
-    /// Runs the binding of one step and reports whether the layer asks for a tick.
     fn turn(&mut self, profile: &Profile, step: KnobStep) -> bool {
         let Some(layer) = profile.layer(self.layer) else {
             return false;
@@ -1258,7 +1108,6 @@ impl App {
             encoding,
         }) = action
         {
-            // One control change carries the count of the strokes, so a quick step sends no more messages than a slow one.
             let count = i16::from(feel.strokes_per_step().saturating_mul(factor).min(most));
             if let Some(value) = encoding.value(if clockwise { count } else { -count }) {
                 self.midi = self.midi.or(Some(Midi::One(Message::ControlChange {
@@ -1290,10 +1139,6 @@ impl App {
         feel.haptic()
     }
 
-    /// Opens, replaces, or closes the dial of a host.
-    ///
-    /// The dial takes the place of the layer view, so a dial that opens or closes there closes the gestures of the earlier view first.
-    /// A tap that waited for a second tap then runs its binding on the layer view, and the quiet period of a temporary layer starts again.
     fn place_dial(&mut self, profile: &Profile, dial: Option<Dial>) {
         if dial.is_some() != self.dial.is_some() {
             if self.screen == Screen::Layer {
@@ -1305,9 +1150,6 @@ impl App {
         self.dial = dial;
     }
 
-    /// Turns the dial by one detent, owes the host the detent with the value after it, and reports whether the value moved.
-    ///
-    /// A finger that rests through the step completes no tap when it lifts, as on the layer view.
     fn turn_dial(&mut self, dial: Dial, step: KnobStep) -> bool {
         if self.gestures.holds() {
             self.gestures = self.gestures.consume();
@@ -1324,7 +1166,6 @@ impl App {
         moved
     }
 
-    /// Owes the host a press of the dial at its value, which ticks the motor like the press of a soft key.
     fn press_dial(&mut self, dial: Dial) -> Asked {
         self.quiet_us = 0;
         self.dial_event = Some(DialEvent::Tapped {
@@ -1333,7 +1174,6 @@ impl App {
         Asked::tick(true)
     }
 
-    /// Takes a completed gesture on the present screen, or as the end of the showing of an end.
     fn complete(&mut self, profile: &Profile, gesture: Option<Gesture>, showing: bool) -> Asked {
         let Some(gesture) = gesture else {
             return Asked::default();
@@ -1341,7 +1181,6 @@ impl App {
         if self.dismissed(showing) {
             return Asked::default();
         }
-        // A pull from the top opens the system list from the layer view, and it is a swipe down on every other screen.
         let gesture = match (self.screen, gesture) {
             (Screen::Layer, Gesture::PullDown) if self.dial.is_none() => {
                 self.quiet_us = 0;
@@ -1351,7 +1190,6 @@ impl App {
             (_, Gesture::PullDown) => Gesture::Swipe(Swipe::Down),
             (_, gesture) => gesture,
         };
-        // A horizontal swipe outside the layer view leaves the screen as the `PWR` key does, like the back gesture of a phone.
         if self.screen != Screen::Layer
             && matches!(gesture, Gesture::Swipe(Swipe::Left | Swipe::Right))
         {
@@ -1366,7 +1204,6 @@ impl App {
                     self.quiet_us = 0;
                     Asked::default()
                 }
-                // The clock in place of the layer takes no gesture, because no host takes what the layer would send.
                 (None, _) if self.clock_in_place_of_layer() => Asked::default(),
                 (None, _) => {
                     self.act(profile, gesture);
@@ -1467,7 +1304,6 @@ impl App {
         }
     }
 
-    /// Runs what a gesture on the layer view stands for.
     fn act(&mut self, profile: &Profile, gesture: Gesture) {
         let trigger = match gesture {
             Gesture::LongPress(_) => {
@@ -1484,18 +1320,12 @@ impl App {
         self.fire(profile, trigger);
     }
 
-    /// Closes the gestures of the present screen before the view changes.
-    ///
-    /// A tap that waited for a second tap runs its binding on the screen where it began.
-    /// A finger that still rests completes nothing on the next screen.
-    /// The layer view alone lets a tap wait, so a settled tap asks for no tick and keeps no value.
     fn settle(&mut self, profile: &Profile) {
         let (gestures, gesture) = self.gestures.settle();
         self.gestures = gestures;
         let _layer_tap = self.complete(profile, gesture, false);
     }
 
-    /// Moves the highlight of the ring menu by one entry and wraps at both ends.
     fn browse(&mut self, profile: &Profile, chosen: u8, step: KnobStep) {
         let count = profile.layer_count().max(1);
         let chosen = match step {
@@ -1537,7 +1367,6 @@ impl App {
                     .layer(self.layer)
                     .map_or(Channel::FIRST, |layer| layer.channel());
                 let midi = match action {
-                    // The profile admits a relative control change on knob steps alone, which `turn` sends with their count.
                     MidiAction::Relative { .. } => None,
                     MidiAction::Control { controller, value } => {
                         Some(Midi::One(Message::ControlChange {
@@ -1563,7 +1392,6 @@ impl App {
         }
     }
 
-    /// Whether a host takes the reports of the device.
     fn report_host(&self) -> ReportHost {
         if self.link == Link::Down {
             ReportHost::Absent
@@ -1572,16 +1400,12 @@ impl App {
         }
     }
 
-    /// Whether a layer of the profile binds an action that reaches its target without a host that takes reports.
     fn works_alone(profile: &Profile, layer: u8) -> bool {
         profile
             .layer(layer)
             .is_some_and(|layer| layer.works_without_report_host())
     }
 
-    /// Whether the layer view shows the clock in place of its layer.
-    ///
-    /// No host takes the reports of the layer, no host dial shows, and the layer binds nothing that works without a host.
     fn clock_in_place_of_layer(&self) -> bool {
         self.screen == Screen::Layer
             && self.dial.is_none()
@@ -1589,9 +1413,6 @@ impl App {
             && !self.layer_works_alone
     }
 
-    /// Strokes the opening key of a hold, or its moving key once the pump holds its modifiers.
-    ///
-    /// The pump keeps the hold, so a stroke that found no room leaves the next step to open again.
     fn hold(&mut self, hold: Hold) {
         if self.link == Link::Down || !self.gestures.holds() {
             return;
@@ -1604,26 +1425,27 @@ impl App {
         self.pump = self.pump.held_stroke(hold.modifiers(), key).0;
     }
 
-    /// Queues one stroke, or drops it while no host can take reports.
     fn stroke(&mut self, press: Report) {
         if self.link != Link::Down {
             self.pump = self.pump.stroke(press);
         }
     }
 
-    /// What the device holds for the rows that wait for it, as the last holdings event gave it.
+    #[must_use]
+    pub fn holdings_event(self, observed: Holdings) -> Option<Event> {
+        (self.holdings != observed).then_some(Event::Holdings(observed))
+    }
+
     #[must_use]
     pub const fn holdings(self) -> Holdings {
         self.holdings
     }
 
-    /// The index of the active layer.
     #[must_use]
     pub const fn layer(self) -> u8 {
         self.layer
     }
 
-    /// What the panel shows in this state.
     #[must_use]
     pub fn view(self) -> View {
         if let Some(tool) = self.tools.ended() {
@@ -1654,7 +1476,6 @@ impl App {
         }
     }
 
-    /// The settings in effect, with the value that a highlight previews.
     #[must_use]
     pub fn settings(self) -> Settings {
         match self.screen {
@@ -1682,19 +1503,16 @@ impl App {
         }
     }
 
-    /// Whether the microphones page shows on a lit panel, so the input path has to run.
     #[must_use]
     pub fn listening(self) -> bool {
         self.view() == View::Sheet(Sheet::Microphones) && self.light != Light::Off
     }
 
-    /// How brightly the panel shows the view.
     #[must_use]
     pub const fn light(self) -> Light {
         self.light
     }
 
-    /// The offset of the frame after the forward time of the core.
     #[must_use]
     pub fn shift(self) -> Shift {
         Shift::after(self.forward_us)
@@ -1705,7 +1523,6 @@ impl App {
         self.tuning
     }
 
-    /// How many strokes the report pump dropped for lack of room.
     #[must_use]
     pub const fn dropped(self) -> u32 {
         self.pump.dropped()

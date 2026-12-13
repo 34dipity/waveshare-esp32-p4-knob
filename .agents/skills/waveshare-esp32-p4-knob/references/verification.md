@@ -4,7 +4,8 @@
 
 Run `mise x -- just check` for formatting, strict Clippy, host tests, the documentation gate, and the coverage table comparison.
 The formatting check covers the root workspace and the firmware workspace.
-The same command runs the driver trace comparison, the component cases, the pin binding check, the peripheral registry gate, the simulator argument check, the flash recipe check, and workflow linting.
+The command compares driver traces and checks the Rust transports, pin assignments, and peripheral registry.
+It also checks simulator arguments, the flash recipe, and workflow syntax.
 The fast gate has to pass on a fresh checkout, as the hosted check workflow runs it.
 That workflow also runs the dependency gate and the receipt gate on each pull request, and it builds no firmware.
 The gate runs the tests before its trace comparison retrieves the unsaved sources, so the test of a missing compiler retrieves them first.
@@ -61,9 +62,25 @@ The input codec harness gives the driver the labels of the saved device definiti
 It gives both processing modules of the driver no operation, because no step of the life runs them.
 Its open sequence ends with a read whose value the start sequence writes back, and the two runs show the written value follow the read one.
 
-## Component cases
+## Transport tests
 
-`verification/component-cases` holds a case program for each C component of the firmware that a host can run.
+The Rust tests replace 45 host cases for the former C components.
+The board tests cover serial sessions, report delivery, partial writes, card mounts, slot release, and radio startup failures.
+The runtime tests use the composite USB device to check both bus speeds and the shared report descriptor.
+The serial queue test missed a packet that the USB driver had already received.
+A program that opened the line again could read the previous program's command.
+The [driver](https://docs.rs/embassy-usb-synopsys-otg/0.5.0/src/embassy_usb_synopsys_otg/lib.rs.html) arms one packet at a time for a read of the negotiated packet size.
+The control handler discards a pending packet before it acknowledges an opening of the line.
+A change to the other control signal leaves unread data intact.
+Tests reopen the line after a close, a suspend, a configuration change, a bus reset, and a loss of power.
+Another test leaves one chunk too little room in the queue and checks that the packet arrives intact after space becomes available.
+The firmware gate checks the location and instructions of the timer interrupt.
+Device tests still have to measure the bus, the clock, and the motor.
+
+### Earlier component cases
+
+The following observations describe the test programs before the Rust migration.
+At that point, `verification/component-cases` held a case program for each C component of the firmware that a host could run.
 The fast gate compiles each program with its stubs and the source of its component, runs it under the address and undefined behavior sanitizers, and counts its passed cases.
 A program without cases, with a case twice, or with any other line fails the gate.
 The program of the USB component includes the source of the component, so its cases reach the queue, the counters, and one round of the device task.
@@ -213,13 +230,14 @@ No host test opens the window.
 ## Firmware gate
 
 Run `mise x -- just firmware` to build the bring-up image and the image of the `knob` program for every variant.
-The checks of the next four sentences read the bring-up image, and the `knob` program has to pass the image checks and link no forbidden symbol.
+The gate checks both images and the two linked programs.
 The command checks each merged image for the flash size, the chip, the lowest accepted revision, and the framework release.
 It also requires the bootloader to end before the partition table.
-It checks the generated configuration for the host radio, both Bluetooth input transports, and the coprocessor pins of the board crate.
-It also requires the main stack of the board crate there, because the future of the device tasks lives on that stack.
-It lists every entry point that the program fails to link for the radio, both Bluetooth input transports, USB, the display link, the card, audio, updates, and the message client.
-It rejects a program that links a Bluetooth controller symbol or a symbol of the second I2C driver generation.
+It checks the configuration of the radio, both Bluetooth input transports, and the main stack of the bring-up program.
+It compares the compiler inputs with the registered framework components and the linked file symbols with the approved sources.
+Both programs must link the low-level transport functions and carry the expected radio image by SHA-256.
+The gate rejects retired transport symbols, the local Bluetooth controller, and the second generation of the I2C driver.
+The `knob` program must place the motor guard in internal instruction memory and make no external calls from its handler.
 The image check reads the app of each merged image through the update check of the core.
 The update check also requires 1 to 16 segments, a set highest revision of 300 or more, the descriptor magic, and texts of printable ASCII.
 The firmware gate passed with that check over the bring-up and `knob` images of the three variants on 2026-11-20.
@@ -259,19 +277,22 @@ It also fails unless the 100 ms timer fires within 100 ms of its deadline.
 It also requires the framework's report map parser to find the keyboard input and output, consumer control, and pointer reports of the shared report descriptor.
 It requires the display link to take the board's reference clock source, because the framework stops the program on a source that the chip revision lacks.
 It requires an outcome of the start of the coprocessor and records it on its result line, and a start that stops the program fails the run.
-The emulated chip holds no coprocessor, so its start fails with `ESP_ERR_TIMEOUT` after about 26 seconds, as the [toolchain record](../../../../docs/verification/toolchain-spike.md#coprocessor-start-without-a-coprocessor) states.
+The emulated chip has no coprocessor, so each start reaches `ESP_ERR_TIMEOUT` after about 26 seconds.
+The [toolchain record](../../../../docs/verification/toolchain-spike.md#coprocessor-start-without-a-coprocessor) describes the first measurement.
 The probe starts the coprocessor twice, and a retry after a failed start has to meet the outcome of the first.
 That rule refused the publisher's component, whose failed start kept regulator channel 4, so its retry failed at once with `ESP_FAIL`.
-The vendored component now hands the channel and the bus host back, and both starts meet `ESP_ERR_TIMEOUT`.
-An independent review found that a bus start of the component that failed after it allocated its static host kept that host.
-Each later start would then have failed with `ESP_ERR_INVALID_STATE` until a restart, while the radio and Wi-Fi adapters kept retrying.
-The violated contract was the promise of the link adapter that a failed start leaves the next call to start again.
-The emulated chip fails each start before the bus start of the component, so the probe never reached that path, and no device has reached it either.
+The Rust worker releases its slot and transfer buffers on failure.
+The caller waits for the failed worker to exit before a new attempt.
+The host tests cover failures after the bus opens because the emulated chip never reaches the transfer stage.
 The probe checks the card slot between the two starts and once more after the second, and each check has to report its answer.
 A check after a failed second start has to meet the answer of the check before it.
 The card check between the starts kept channel 4 for the card, so the second start failed at its claim with `ESP_ERR_INVALID_ARG` and the run failed.
-The shared claim of the supply component let the second start meet `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
-A crash line or a bootloader error fails the run with that line.
+Sharing the supply let the second start reach `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
+A crash, a bootloader error, a task watchdog report, or a radio allocation failure fails the run.
+The [display clock initialization](https://github.com/espressif/esp-idf/blob/v5.5.6/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c) waits for clock lock in steps of 1 ms.
+At 100 Hz, [the conversion to ticks](https://github.com/espressif/esp-idf/blob/v5.5.6/components/freertos/FreeRTOS-Kernel/include/freertos/projdefs.h) rounded each wait down to zero.
+The missing clock kept the second core busy and triggered the watchdog while the other core kept reporting progress.
+The emulator uses 1,000 Hz so the idle task can run during each wait.
 A failed verdict also names how the emulator ended, by its status or by a stop of the probe, and the last five lines of its error stream.
 A stand-in emulator that named the machine and then reported a missing chip image failed the probe with that ending.
 Its fault read `probe never started; the emulator ended with exit status: 1`, followed by the line about the missing image.
@@ -280,7 +301,11 @@ The emulated chip models no radio, USB port, display link, or external RAM.
 The probe covers startup, timers, and code that runs before a peripheral has to answer.
 Read the framework source for every driver default on a new peripheral path, because a rejected value can stop the program before any hardware answers.
 The command then runs the `knob` program on the emulated chip.
-It fails unless the transcript shows the start of the program and a future of `run` within the bound of the board crate.
+Each start must report the size of the future of `run` and the size of the shared `System` once.
+Their sum must fit the board limit of 8,192 bytes.
+The compiler checks the same sum for each firmware target.
+An earlier probe accepted 4,097 bytes under a test limit of 4,096 because it counted the future alone.
+Its test had no case with an excess in the sum or a missing measurement after a restart.
 It fails unless the start line states that both channels of the stream started, because the stream driver checks its format and its wires at that start.
 It fails unless three status statements show a read count of the sampler that grows from each one to the following one.
 Each status statement also gives the fewest free bytes of the main stack, and the probe reports the last one.
@@ -288,8 +313,9 @@ It also fails unless the wait count of the tasks grows from the first statement 
 The read count shows that the timer callback runs, and the wait count shows that the thread polls the tasks.
 The run of the `knob` program carries its serial port over the standard streams of the emulator and types three console lines.
 It also requires the outcome of the first start of the radio and a statement after it whose wait count grew.
-The emulated chip holds no coprocessor, so the radio reported `failed: ESP_ERR_TIMEOUT`, and the tasks kept running after it.
-Stubs of the radio checks failed their tests on an assertion before the run took them.
+The radio worker waits for the slot to respond before it allocates the transfer buffers.
+An earlier allocation exhausted memory before the slot could answer.
+The previous check accepted a repeated failure even when the program never reached the bus.
 It types a join after the first status statement, `wifi status` after the kept reply, and `wifi forget` after the status reply.
 It fails unless the transcript holds the kept reply with the lengths of the typed credentials, a status reply, and the forgotten reply.
 It also fails when a line of the transcript shows the typed passphrase.
@@ -691,6 +717,8 @@ They reject a stream that never started, ahead of a future over its bound.
 The haptics tests reject a drive with other input levels than the hardware reference states.
 The pin tests reject an output wire without a first level, a first level other than the inactive or reset level, and a first level for an input.
 The binding gate rejects an output pin that the firmware builds outside the output helper.
+A pin check once missed the direct call to `gpio_config` because it matched driver constructors by line.
+The gate now checks Rust tokens for direct pin setup and split calls to the output builders.
 It also rejects a bus driver whose first pin argument binds no data wire or whose second one binds no clock wire.
 It rejects an output builder of the stream driver with another order than the bit clock, the data out, the master clock, and the word select.
 It rejects a pair builder with another order than the bit clock, the data in, the data out, the master clock, and the word select.
@@ -838,7 +866,7 @@ The host text tests build the profile of a written text with all four instrument
 They refuse each field outside its range, an unknown encoding, and a relative change on a double tap.
 Five temporary changes failed them, among them a channel written or read as the first and two encodings in each other's place.
 The runtime cases send the packet of a relative step and the pair of a note, and they drop a pair that finds room for one packet.
-The component cases queue a pair whole, send the note-off of a half-written pair next, and drop a set without room or without a host.
+The board tests queue a pair whole, send the Note Off of a partial pair on the next write, and drop a set without room or without a host.
 They also discard a set of an earlier link and refuse a set of no packet, of three packets, and past a full queue.
 Five temporary changes of the component failed them, among them a dropped half-written pair and a held set across a down.
 A replay of the built-in profile logs every output but `midi`, because that profile binds no instrument action, and a replay of a mixer profile logs one packet.
@@ -936,6 +964,12 @@ The client tests also hand a broker to the tasks, ask the tasks to forget it, an
 A scripted channel shows that a broker request takes its own refusal and drops a refusal of the credentials and the answer of the other request.
 A client that takes a kept answer for the credentials alone failed the case through the tasks.
 The socket test greets the tasks through a local socket and shows that a new program hears nothing of the earlier one.
+A program can close the socket after it sends an update request and before it reads the reply.
+The earlier test closed the socket after reading the reply.
+A write to a closed socket then stopped the simulator with a broken pipe.
+The socket now ends the session, discards the incomplete update, and accepts another program.
+A second test fills the socket while the reader pauses.
+The simulator resumes at the first unsent byte on a later pass, so the input loop can keep running.
 Three temporary changes failed those tests: a shifted letter usage, a socket that passes the earlier bytes, and a client that takes any answer.
 The `wifi` tests of `knobctl` read the passphrase from a first line that ends with a line feed, with a carriage return and a line feed, or with the input.
 They keep the spaces at both ends of the passphrase and leave the input unread for an open network and a forget.
@@ -989,7 +1023,7 @@ The violated contract was the delivery rule of the board crate, which takes the 
 The link tests drive that rule with counts alone, and no host check ran the component, so no check saw a report outlive its link.
 Each report carries the count of downs that its sender read since then, and the device task discards a report with another count before the next host arrives.
 A discard changes no counter, because its sender already reads the changed count of downs, and a count would fall on the delivery after it.
-The component cases reject a report of an earlier link that waits in the queue, reaches a host, or changes a counter.
+The board tests reject a report of an earlier link that waits in the queue, reaches a host, or changes a counter.
 They cover a departure, a suspend, and a return within one round of the device task.
 Four temporary changes failed the cases.
 They were a component without the comparison, a discard that counts a failure, the comparison at the send alone, and the discard alone.
@@ -1047,6 +1081,56 @@ They were also a drifted trace and a harness without a required section.
 ## Bounded verification
 
 The [development reference](development.md#bounded-verification) describes the image, the inventory, and the four suites.
+The project now checks nine proof harnesses, six fuzz targets, and twelve interpreter targets.
+The mutation suite covers changes and complete transition files across five packages.
+
+Reversing the host comparison in `app_task` made the panel draw on each idle tick.
+Long waits kept each frame until the 2 GiB container ran out of memory.
+`cargo-mutants` counted the process exit as a detection, but the container rejected the run.
+Each runtime test now limits pending frame data to 64 MiB.
+The bench reports a full queue before adding a frame to the log and frees space when the test collects the frames.
+A separate test checks idle ticks as hosts connect and disconnect.
+
+A mutation replaced multiplication with addition in the audio frame size.
+The two channels each carry two bytes, so both calculations gave four bytes.
+The board now uses the size of the stereo sample array.
+A test packs and unpacks a stream with room for zero through fifteen bytes and checks that an incomplete frame changes no sample.
+
+### Proof bounds
+
+The [board harnesses](../../../../crates/p4knob-bsp/src/proofs.rs) check reconnection and the shared supply.
+The reconnection harness compares three arbitrary 32-bit generations.
+It checks a queued or armed report across a reset or departure and a late completion while the serial line changes connections.
+Its [unwinding bound](https://model-checking.github.io/kani/tutorial-loop-unwinding.html) is 3, with four reachability conditions.
+The serial queue harness starts with one arbitrary byte.
+It checks that a departure or line closure clears the byte and that the reopened line rejects incoming and outgoing bytes from the earlier connection.
+It uses a bound of 3 with two conditions.
+A combined run exceeded the 2 GiB memory limit, so the queue and report proofs run in separate containers.
+The supply harness tries five claims or releases on either slot with independent driver failures.
+Its bound is 6, with four conditions.
+
+The [core harnesses](../../../../crates/device-core/src/proofs.rs) test routing and activation with a bound of 3.
+Routing covers every 32-bit generation, both link states, and two changes with two reachability conditions.
+Activation checks every 32-bit length, progress up to a valid length, verification, and connection status with four conditions.
+The knob harness checks either contact and arbitrary timing thresholds over five closed samples.
+Time moves back between the second and third samples.
+Its bound is 6, with two conditions.
+
+The encoding and minute harnesses use a bound of 2.
+The encoder takes every signed 16-bit count in each encoding with two conditions.
+The minute harness takes every valid start minute and every signed 16-bit change with one condition.
+The settings harness covers every valid combination of settings with a bound of 25 and one condition.
+
+The migration run reached all 22 conditions.
+Kani reported 31 unreachable checks.
+Of the 31 checks, 30 covered arithmetic in `core` and `heapless`.
+The remaining check concerns the endpoint mask for a pending report in `Usb::abandon`.
+The serial queue harness has no pending report.
+The reconnection harness exercises the mask with an armed report.
+The power proof models driver outcomes and leaves voltage measurements to the board.
+The reconnection proofs cover the stated transitions and leave longer sequences to the runtime tests.
+
+### Earlier verification runs
 The recorded pass ran on 2026-11-17 in the image `sha256:f6956a73834e81b0561186d11a1bfaf937aa9a3bce610cd5f646d640f99db66d`.
 That image holds Kani 0.68.0, cargo-mutants 27.1.0, cargo-fuzz 0.13.2, and Miri on `nightly-2026-08-21`.
 The pass ran on the 64-bit Arm architecture of the development host, and no other architecture has run the suites.
@@ -1251,6 +1335,16 @@ The issue of the owed selection names a case that fails before the change, while
 
 Separate published requirements, executed software checks, and measurements from the delivered unit.
 Keep unrun, failed, inconclusive, and physically unverified checks distinct.
+
+### Rust transport migration
+
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) describe earlier firmware.
+The radio failed on two of 44 first starts across the two runs with a double reset.
+Repeat the startup and consecutive write tests on the board before closing either fault.
+Host checks and the emulator can't measure the physical bus.
+
+### Earlier device checks
+
 Before publication, the steps of the hosted check workflow ran in `ubuntu:24.04` containers from a fresh clone.
 Under amd64 emulation, two command tests saw a missing program as exit status 127, and both passed in a native arm64 container.
 The trace gate then failed on a leak of the panel harness, and it passed once the harness kept its panels.
@@ -1604,5 +1698,8 @@ The emulated size rose to 5,008 bytes, and the free main stack read 47,292 bytes
 The confirmation of the image kept the emulated size at 5,008 bytes, and the free main stack read 46,876 bytes.
 Later work brought the emulated size to 5,608 bytes before the bounded copy of a frame.
 The bounded copy brought the emulated size to 5,672 bytes, and the free main stack read 44,712 bytes.
+The emulator reported 5,768 bytes for the task future and 1,160 for the shared state before and after a radio restart.
+The sum of 6,928 bytes left 1,264 bytes under the limit.
+The compiler rejected a test buffer of 8,192 bytes when it added the shared state.
 The [device record](../../../../docs/acceptance/device-measurements.toml) holds observations from a device session and starts without any.
 The [first device session](../../../../docs/usage/first-flash.md) page orders the open checks of this section into the steps of one session.

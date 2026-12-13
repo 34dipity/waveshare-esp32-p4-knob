@@ -1,11 +1,8 @@
-# The link comes up and the panel starts.
 link up
 wait 600
-# The boot key opens the ring menu, three steps highlight the zoom layer, and the boot key chooses it.
 press boot
 turn cw 3
 press boot
-# The knob zooms in once and out once.
 turn cw
 turn ccw
 wait 100

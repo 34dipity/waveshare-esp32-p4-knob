@@ -20,7 +20,6 @@ fn port(number: u16) -> NonZeroU16 {
     NonZeroU16::new(number).unwrap_or(NonZeroU16::MIN)
 }
 
-/// The record of a broker, or the fault of its encoder.
 fn encoded(broker: &Broker) -> Result<Vec<u8>, RecordFault> {
     let mut out = [0; RECORD_CAPACITY];
     let length = broker::encode(broker, &mut out)?;
@@ -128,7 +127,6 @@ fn a_user_and_a_password_take_1_to_64_characters_from_32_to_126() {
     }
 }
 
-/// A host of the most bytes, whose two labels each stay within a label.
 fn longest_host() -> String {
     format!("{}.{}", "h".repeat(31), "h".repeat(32))
 }
@@ -176,7 +174,6 @@ fn a_broker_record_keeps_each_field_through_its_encoder_and_decoder() -> Result<
     Ok(())
 }
 
-/// Wraps the parts of a body into a broker record with a valid envelope.
 fn sealed(parts: &[&[u8]]) -> Vec<u8> {
     let body = parts.concat();
     let mut record = Vec::from(MAGIC);

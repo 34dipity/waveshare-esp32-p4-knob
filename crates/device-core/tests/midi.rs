@@ -31,7 +31,6 @@ fn each_number_type_takes_its_range_alone() {
     assert_eq!(Velocity::new(128), None);
 }
 
-/// The count that a host reads from a value, written apart from the encoder.
 fn read(encoding: Encoding, value: u8) -> i16 {
     let value = i16::from(value);
     match encoding {

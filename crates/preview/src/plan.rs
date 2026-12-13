@@ -10,7 +10,6 @@ use std::{
     path::{Path, PathBuf},
 };
 
-/// The options of the simulator, each of which takes a value.
 pub const OPTIONS: [&str; 8] = [
     "--replay",
     "--frames",
@@ -22,7 +21,6 @@ pub const OPTIONS: [&str; 8] = [
     "--browser",
 ];
 
-/// How a person calls the simulator.
 pub const HELP: &str = "\
 Usage: sim [--replay SCRIPT] [--frames COUNT] [--serial SOCKET] [--card DIRECTORY]
        sim --browser ADDRESS [--replay SCRIPT] [--serial SOCKET] [--card DIRECTORY]
@@ -40,7 +38,6 @@ With a file to write, no window opens.
   --log FILE       write each brightness, frame digest, motor drive, report, and stored record with its time
   --help, -h       print this text";
 
-/// The files that one replay writes without a window.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Export {
     pub script: PathBuf,
@@ -49,7 +46,6 @@ pub struct Export {
     pub log: Option<PathBuf>,
 }
 
-/// Why a recording gave no file of an export.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ExportFault {
     Frame(NoFrame),
@@ -68,11 +64,6 @@ impl fmt::Display for ExportFault {
 impl std::error::Error for ExportFault {}
 
 impl Export {
-    /// States each file of the export with its bytes, in the order image, frame, and log.
-    ///
-    /// # Errors
-    ///
-    /// Returns a fault when a file needs a frame and the recording holds none, and no file counts then.
     pub fn files(&self, recording: &Recording) -> Result<Vec<(&Path, Vec<u8>)>, ExportFault> {
         let frame = || recording.frame().map_err(ExportFault::Frame);
         let mut files = Vec::new();
@@ -90,23 +81,16 @@ impl Export {
     }
 }
 
-/// What one run of the simulator does, as its arguments state it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Plan {
-    /// Prints how to call the program.
     Help,
-    /// Replays a script and writes files without a window.
     Export(Export),
-    /// Shows the panel in a window, after an optional script.
     Window {
         script: Option<PathBuf>,
         frames: Option<NonZeroU32>,
-        /// The local socket that stands in for the serial port of the device.
         serial: Option<PathBuf>,
-        /// The directory that stands for a card in the card slot.
         card: Option<PathBuf>,
     },
-    /// Serves the panel to a browser at a loopback address, after an optional script.
     Browser {
         address: SocketAddr,
         script: Option<PathBuf>,
@@ -115,22 +99,14 @@ pub enum Plan {
     },
 }
 
-/// Why a list of arguments states no plan.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PlanFault {
-    /// No option has this name.
     Unknown(String),
-    /// The option lacks its value.
     Missing(&'static str),
-    /// The option appears twice.
     Repeated(&'static str),
-    /// The value of the option is no whole number from one.
     Malformed(&'static str),
-    /// The option writes a file, and no script gives it a replay.
     NeedsScript(&'static str),
-    /// An option of the window came with a file to write, and such a run opens no window.
     NeedsWindow(&'static str),
-    /// The address of the browser names no loopback address and port, so another machine could reach it.
     Loopback,
 }
 
@@ -155,11 +131,6 @@ impl fmt::Display for PlanFault {
 impl std::error::Error for PlanFault {}
 
 impl Plan {
-    /// Reads every argument into one plan, so the order of the options changes nothing.
-    ///
-    /// # Errors
-    ///
-    /// Returns the first reason why the arguments state no plan.
     pub fn parse(arguments: impl IntoIterator<Item = OsString>) -> Result<Self, PlanFault> {
         let arguments: Vec<OsString> = arguments.into_iter().collect();
         if arguments
@@ -245,7 +216,6 @@ impl Plan {
     }
 }
 
-/// The value of each option that takes one.
 #[derive(Default)]
 struct Values {
     replay: Option<OsString>,
@@ -259,7 +229,6 @@ struct Values {
 }
 
 impl Values {
-    /// The place of an option's value, with the name of the option for a fault.
     fn slot(&mut self, name: &str) -> Option<(&'static str, &mut Option<OsString>)> {
         match name {
             "--replay" => Some(("--replay", &mut self.replay)),
@@ -275,7 +244,6 @@ impl Values {
     }
 }
 
-/// Reads a whole number from one that holds digits alone.
 fn whole(text: &OsString) -> Option<NonZeroU32> {
     let text = text.to_str()?;
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {

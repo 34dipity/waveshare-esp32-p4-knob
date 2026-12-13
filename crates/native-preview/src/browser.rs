@@ -9,10 +9,8 @@ use device_preview::{
 };
 use std::{io, net::SocketAddr, path::Path, pin::pin, thread, time::Duration, time::Instant};
 
-/// The time between two updates of the bench, which bounds the delay of an input and a frame.
 const UPDATE: Duration = Duration::from_millis(16);
 
-/// Plays the inputs of the page on the bench.
 fn input(bench: &mut Bench<'_>, wheel: &mut Wheel, inputs: Vec<Input>) -> io::Result<()> {
     for input in inputs {
         match input {
@@ -27,10 +25,6 @@ fn input(bench: &mut Bench<'_>, wheel: &mut Wheel, inputs: Vec<Input>) -> io::Re
     Ok(())
 }
 
-/// Serves the panel to a browser after the steps of a script, and prints each output as a log line.
-///
-/// The loop is the loop of the window, with the server in place of the window, so the bench clock follows the wall clock.
-/// A profile write ends the run, and the loop starts the tasks again with the stored profiles, as the device does.
 pub fn serve(
     address: SocketAddr,
     steps: &[Step],
@@ -42,7 +36,7 @@ pub fn serve(
         rig.card.insert(directory.to_path_buf());
     }
     let mut socket = serial.map(SerialSocket::bind).transpose()?;
-    let mut server = Server::bind(address)?;
+    let mut server = Server::bind(address, native_preview::page::build()?)?;
     println!("knob simulator serves http://{}/", server.address());
     let mut steps = steps;
     loop {
@@ -83,7 +77,6 @@ pub fn serve(
             thread::sleep(UPDATE);
         }
         println!("knob restarts after a profile write");
-        // The USB port of the device leaves the host at a restart, so the program has to open the port again.
         if let Some(socket) = socket.as_mut() {
             socket.drop_program();
         }

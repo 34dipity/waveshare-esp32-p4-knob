@@ -1,18 +1,13 @@
 macro_rules! icons {
     ($($name:ident = $code:literal),+ $(,)?) => {
-        /// A drawing that names a layer, a key, or a row, in the order of the icon table.
-        ///
-        /// A stored record keeps an icon as its code, so a new icon takes a new code and changes no other.
         #[derive(Debug, Clone, Copy, PartialEq, Eq)]
         pub enum Icon {
             $($name),+
         }
 
         impl Icon {
-            /// Every icon in table order.
             pub const ALL: [Self; [$(Self::$name),+].len()] = [$(Self::$name),+];
 
-            /// The name that the icon table gives the drawing.
             #[must_use]
             pub const fn name(self) -> &'static str {
                 match self {
@@ -20,7 +15,6 @@ macro_rules! icons {
                 }
             }
 
-            /// The code that a stored record keeps for the icon.
             #[must_use]
             pub const fn code(self) -> u8 {
                 match self {
@@ -28,7 +22,6 @@ macro_rules! icons {
                 }
             }
 
-            /// The icon of a stored code.
             #[must_use]
             pub const fn from_code(code: u8) -> Option<Self> {
                 match code {

@@ -4,14 +4,10 @@ use ab_glyph::{Font, FontRef, Point, PxScale, ScaleFont, VariableFont, point};
 use ab_glyph_rasterizer::Rasterizer;
 use svgtypes::{SimplePathSegment, SimplifyingPathParser};
 
-/// The first character of every text table.
 pub const FIRST_CHARACTER: char = ' ';
-/// The last character of every text table.
 pub const LAST_CHARACTER: char = '~';
-/// The fractions of a pixel that an advance counts.
 pub const ADVANCE_UNITS: u16 = 64;
 
-/// One size and weight of text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Style {
     pub name: &'static str,
@@ -19,7 +15,6 @@ pub struct Style {
     pub weight: u16,
 }
 
-/// The text styles of the interface from the smallest to the largest.
 pub const STYLES: [Style; 4] = [
     Style {
         name: "CAPTION",
@@ -43,41 +38,30 @@ pub const STYLES: [Style; 4] = [
     },
 ];
 
-/// The sides of the square icon tables in pixels.
 pub const ICON_SIZES: [u16; 2] = [56, 112];
-/// The first bytes of the text table.
 pub const TEXT_MAGIC: [u8; 4] = *b"P4KT";
-/// The first bytes of the icon table.
 pub const ICON_MAGIC: [u8; 4] = *b"P4KI";
 const VIEW_BOX: &str = "viewBox=\"0 -960 960 960\"";
 const VIEW_BOX_SIDE: f32 = 960.0;
 
-/// The coverage of one character with its place beside the pen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Symbol {
-    /// How far the pen moves, in 1/64 pixel.
     pub advance: u16,
     pub width: u16,
     pub height: u16,
-    /// The columns from the pen to the left edge of the coverage.
     pub left: i16,
-    /// The rows from the baseline to the top edge of the coverage, which is negative above the baseline.
     pub top: i16,
     pub coverage: Vec<u8>,
 }
 
-/// Every character of one style.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Face {
     pub style: Style,
-    /// The rows from the baseline to the top of a line.
     pub ascent: i16,
-    /// The rows from the baseline to the bottom of a line.
     pub descent: i16,
     pub symbols: Vec<Symbol>,
 }
 
-/// Why the pinned files give no coverage tables.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AssetFault {
     Font(String),
@@ -106,7 +90,6 @@ pub enum AssetFault {
     Drift {
         file: String,
     },
-    /// The rendered parts fit no table.
     Layout(String),
 }
 
@@ -150,9 +133,6 @@ impl fmt::Display for AssetFault {
 
 impl std::error::Error for AssetFault {}
 
-/// Rounds a coverage between 0 and 1 to the nearest of 256 levels.
-///
-/// The rasterizer returns floating point coverage, and this rule alone turns it into table bytes.
 #[must_use]
 pub fn level(coverage: f32) -> u8 {
     if coverage.is_nan() {
@@ -162,11 +142,6 @@ pub fn level(coverage: f32) -> u8 {
     }
 }
 
-/// Checks that every digit moves the pen by the same distance.
-///
-/// # Errors
-///
-/// Returns the first two digits whose advances differ.
 pub fn tabular(style: &'static str, advances: &[(char, u16)]) -> Result<(), AssetFault> {
     let Some(first) = advances.first().copied() else {
         return Ok(());
@@ -181,11 +156,6 @@ pub fn tabular(style: &'static str, advances: &[(char, u16)]) -> Result<(), Asse
     }
 }
 
-/// Renders the given characters of one style from a font file.
-///
-/// # Errors
-///
-/// Returns a fault for an unreadable font, a character without an outline, and digits with unequal advances.
 pub fn face(
     font: &[u8],
     style: Style,
@@ -254,11 +224,6 @@ pub fn face(
     })
 }
 
-/// Renders the single path of an icon file into a square of the given side.
-///
-/// # Errors
-///
-/// Returns a fault for another view box, a file without a path, and path data that draws nothing or holds an unknown command.
 pub fn icon(name: &str, svg: &str, size: u16) -> Result<Vec<u8>, AssetFault> {
     if !svg.contains(VIEW_BOX) {
         return Err(AssetFault::ViewBox {
@@ -323,11 +288,6 @@ pub fn icon(name: &str, svg: &str, size: u16) -> Result<Vec<u8>, AssetFault> {
     Ok(coverage)
 }
 
-/// Turns an icon file name into the name of its variant.
-///
-/// # Errors
-///
-/// Returns a fault for a name that isn't lowercase words joined by underscores.
 pub fn variant(name: &str) -> Result<String, AssetFault> {
     let word = |word: &str| {
         !word.is_empty()
@@ -349,11 +309,6 @@ pub fn variant(name: &str) -> Result<String, AssetFault> {
         .collect())
 }
 
-/// Compares a generated file with the committed one.
-///
-/// # Errors
-///
-/// Returns a fault that names the file when the committed bytes are absent or differ.
 pub fn drift(file: &str, generated: &[u8], committed: Option<&[u8]>) -> Result<(), AssetFault> {
     if committed == Some(generated) {
         Ok(())
@@ -364,11 +319,6 @@ pub fn drift(file: &str, generated: &[u8], committed: Option<&[u8]>) -> Result<(
     }
 }
 
-/// Lays the faces out as the text table that the interface crate reads at compile time.
-///
-/// # Errors
-///
-/// Returns a fault when the faces are absent, hold different characters, or exceed a field of the table.
 pub fn text_table(faces: &[Face]) -> Result<Vec<u8>, AssetFault> {
     let layout = |detail: &str| AssetFault::Layout(detail.to_owned());
     let characters = faces
@@ -406,11 +356,6 @@ pub fn text_table(faces: &[Face]) -> Result<Vec<u8>, AssetFault> {
     Ok(table)
 }
 
-/// Lays the icons out as the icon table that the interface crate reads at compile time.
-///
-/// # Errors
-///
-/// Returns a fault when the icons are absent or an icon lacks the coverage of a size.
 pub fn icon_table(sizes: &[u16], icons: &[(String, Vec<Vec<u8>>)]) -> Result<Vec<u8>, AssetFault> {
     if icons.is_empty() {
         return Err(AssetFault::Layout("no icon".to_owned()));

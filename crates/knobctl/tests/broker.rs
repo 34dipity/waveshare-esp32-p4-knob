@@ -3,10 +3,8 @@ use device_core::broker::{AddressFault, Broker, Host, HostFault, PortFault, Secr
 use knobctl::broker::{BrokerFault, Request, request};
 use std::io::{self, BufRead, Read};
 
-/// A password that exists in these tests alone.
 const PASSWORD: &[u8] = b"synthetic broker 7?";
 
-/// An input that fails at its first read, so a request that reads no password shows that it left the input alone.
 struct Broken;
 
 impl Read for Broken {

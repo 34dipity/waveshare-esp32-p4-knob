@@ -7,7 +7,6 @@ use device_core::{
     wifi::{Credentials, Lengths, Passphrase, PassphraseFault, Ssid, SsidFault, Station},
 };
 
-/// The join of a protected network, or none for a fixture that the core refuses.
 fn protected(name: &str, passphrase: &str) -> Option<Command> {
     Some(Command::WifiJoin(Credentials::protected(
         Ssid::new(name.as_bytes()).ok()?,
@@ -15,14 +14,12 @@ fn protected(name: &str, passphrase: &str) -> Option<Command> {
     )))
 }
 
-/// The join of an open network, or none for a fixture that the core refuses.
 fn open(name: &str) -> Option<Command> {
     Some(Command::WifiJoin(Credentials::open(
         Ssid::new(name.as_bytes()).ok()?,
     )))
 }
 
-/// Checks that a line parses as the join of a fixture that the core accepts.
 fn parses_as(line: &str, join: Option<Command>, note: &str) {
     assert!(join.is_some(), "the fixture of {note} is valid");
     assert_eq!(Command::parse(line).ok(), join, "{note}");
@@ -96,7 +93,6 @@ fn a_join_refuses_a_name_or_a_passphrase_that_the_core_refuses() {
     );
 }
 
-/// The keep of a broker, or none for a fixture that the core refuses.
 fn kept_broker(
     host: &str,
     port: u16,

@@ -6,7 +6,6 @@
 #include "esp_lcd_io_i2c.h"
 #include "esp_lcd_types.h"
 
-/* The preserved framework source defines these five functions. */
 esp_err_t esp_lcd_panel_io_rx_param(esp_lcd_panel_io_handle_t io, int lcd_cmd, void *param, size_t param_size);
 esp_err_t esp_lcd_panel_io_tx_param(esp_lcd_panel_io_handle_t io, int lcd_cmd, const void *param,
                                     size_t param_size);

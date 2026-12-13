@@ -1,34 +1,33 @@
-//! The client of the broker for Home Assistant behind the Message Queuing Telemetry Transport (MQTT) client of the framework, which a thread of its own drives.
-
 use crate::order::offer;
 use core::future::pending;
-use device_core::mqtt::{Status, UNAVAILABLE};
+use device_core::mqtt::UNAVAILABLE;
 use device_runtime::ports::{BrokerChange, BrokerFault, BrokerIo, Connection, Delivery, Publish};
+use device_sockets::{
+    broker::{self, Event, Worker},
+    broker_wire::Connect,
+};
 use embassy_time::Timer;
 use esp_idf_svc::{
     hal::{cpu::Core, task::thread::ThreadSpawnConfiguration},
-    mqtt::client::{EspMqttClient, EventPayload, LwtConfiguration, MqttClientConfiguration, QoS},
+    sys::{self, EspError},
 };
 use p4knob_bsp::order::{Held as HeldOrder, Placed};
 use std::{
+    net::TcpStream,
     sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TryRecvError, sync_channel},
     thread,
     time::Duration,
 };
 
-/// The stack of the broker thread, which subscribes and publishes through the client of the framework.
 const STACK_BYTES: usize = 8_192;
-/// The orders, the reports of the client, and the changes that wait between the port and the thread at most.
 const QUEUE: usize = 8;
-/// The time between two reads of the changes of the thread, which bounds the delay of a change of the client.
 const POLL_MILLISECONDS: u64 = 50;
-/// The longest wait of the thread for an order before it reads the reports of the client.
 const WAIT: Duration = Duration::from_millis(50);
 
-/// What a start hands the thread: the fields of the broker and the topics of the knob, without a debug form.
 struct Start {
     number: u32,
-    url: String,
+    host: String,
+    port: u16,
     client: String,
     user: Option<String>,
     password: Option<String>,
@@ -36,65 +35,40 @@ struct Start {
     status: String,
 }
 
-/// One call of the port, in the order of the calls.
+impl Drop for Start {
+    fn drop(&mut self) {
+        if let Some(password) = self.password.take() {
+            password.into_bytes().fill(0);
+        }
+    }
+}
+
 enum Order {
     Start(Start),
     Stop,
     Publish {
         topic: String,
         payload: Vec<u8>,
-        qos: QoS,
+        once: bool,
         retain: bool,
     },
 }
 
-/// What the callback of a client reports to the thread, with the number of the start of that client.
-#[derive(Clone, Copy)]
-enum Heard {
-    Connected(u32),
-    Disconnected(u32),
-    Assistant(u32, Status),
-}
-
-impl Heard {
-    const fn number(self) -> u32 {
-        match self {
-            Self::Connected(number) | Self::Disconnected(number) | Self::Assistant(number, _) => {
-                number
-            }
-        }
-    }
-}
-
-/// The client of the framework that the thread holds, with the number of its start, the status topic, and the topic of its `will` message.
 struct Held {
-    client: EspMqttClient<'static>,
-    number: u32,
-    status: String,
-    will: String,
-    /// The client reported a connection and no end since.
-    connected: bool,
+    start: Start,
+    client: Worker<TcpStream>,
 }
 
-/// The client of the broker, which a thread of its own starts, stops, and drives.
-///
-/// Each change carries the number of its start, and the port drops a change of an earlier start or of a start before a stop.
-/// A start or a stop that the full queue refused waits in the port and goes to the thread at a later read of the changes.
-/// A port whose thread failed to start refuses each message and reports nothing.
 pub struct EspBroker {
     chip: [u8; 6],
     orders: Option<SyncSender<Order>>,
     changes: Option<Receiver<(u32, BrokerChange)>>,
-    /// The number of the last start or stop.
     number: u32,
-    /// The client of the last start reported a connection and no end since.
     connected: bool,
-    /// The last start or stop that the full queue refused.
     held: HeldOrder<Order>,
 }
 
 impl EspBroker {
-    /// Starts the broker thread for a board whose chip holds this address.
     #[must_use]
     pub fn start(chip: [u8; 6]) -> Self {
         let (orders, taken) = sync_channel(QUEUE);
@@ -129,7 +103,26 @@ impl EspBroker {
         }
     }
 
-    /// Hands a start or a stop to the thread, and holds it while the queue is full.
+    pub fn diagnostic(url: &str) -> Result<Self, EspError> {
+        let config = broker::diagnostic(url)
+            .ok_or_else(EspError::from_infallible::<{ sys::ESP_ERR_INVALID_ARG }>)?;
+        let mut worker = Self::start([0; 6]);
+        if worker.orders.is_none() {
+            return Err(EspError::from_infallible::<{ sys::ESP_ERR_NO_MEM }>());
+        }
+        let client = format!("probe{:x}", crate::time::now().0);
+        BrokerIo::start(
+            &mut worker,
+            &Connection {
+                broker: config.reveal(),
+                client: &client,
+                will: "",
+                status: "",
+            },
+        );
+        Ok(worker)
+    }
+
     fn control(&mut self, order: Order) {
         let orders = self.orders.as_ref();
         match self.held.order(order, |order| offer(orders, order)) {
@@ -139,7 +132,6 @@ impl EspBroker {
         }
     }
 
-    /// Offers the held start or stop to the thread again.
     fn retry(&mut self) {
         let orders = self.orders.as_ref();
         match self.held.retry(|order| offer(orders, order)) {
@@ -168,7 +160,8 @@ impl BrokerIo for EspBroker {
         );
         self.control(Order::Start(Start {
             number: self.number,
-            url: format!("mqtt://{}:{}", fields.host, fields.port),
+            host: fields.host.to_owned(),
+            port: fields.port,
             client: connection.client.to_owned(),
             user: fields.user.map(str::to_owned),
             password: fields.password.map(str::to_owned),
@@ -187,17 +180,14 @@ impl BrokerIo for EspBroker {
         if !self.connected {
             return Err(BrokerFault);
         }
-        let qos = match message.delivery {
-            Delivery::AtMostOnce => QoS::AtMostOnce,
-            Delivery::AtLeastOnce => QoS::AtLeastOnce,
-        };
+
         self.orders
             .as_ref()
             .ok_or(BrokerFault)?
             .try_send(Order::Publish {
                 topic: message.topic.to_owned(),
                 payload: message.payload.to_vec(),
-                qos,
+                once: message.delivery == Delivery::AtLeastOnce,
                 retain: message.retain,
             })
             .map_err(|_| BrokerFault)
@@ -218,7 +208,6 @@ impl BrokerIo for EspBroker {
                     }
                     return change;
                 }
-                // A change of an earlier start or of a start before a stop never counts.
                 Ok(_) => {}
                 Err(TryRecvError::Empty) => Timer::after_millis(POLL_MILLISECONDS).await,
                 Err(TryRecvError::Disconnected) => return pending().await,
@@ -227,149 +216,94 @@ impl BrokerIo for EspBroker {
     }
 }
 
-/// Carries out each order as it arrives and passes the reports of the client of the last start to the port.
-///
-/// The thread subscribes to the status topic at each connection before it reports the connection, so the subscription waits on this thread and never on the tasks.
+fn now() -> Duration {
+    Duration::from_micros(crate::time::now().0)
+}
+
+impl Held {
+    fn report(&self, changes: &SyncSender<(u32, BrokerChange)>, change: BrokerChange) {
+        if self.start.status.is_empty() {
+            println!("mqtt {change:?}");
+        } else {
+            let _ = changes.send((self.start.number, change));
+        }
+    }
+
+    fn poll(&mut self, changes: &SyncSender<(u32, BrokerChange)>) {
+        let start = &self.start;
+        let at = now();
+        let change = match self.client.poll(at, || {
+            broker::connect(
+                &start.host,
+                start.port,
+                &Connect {
+                    client: &start.client,
+                    will_topic: &start.will,
+                    will_payload: UNAVAILABLE.as_bytes(),
+                    user: start.user.as_deref(),
+                    password: start.password.as_deref(),
+                    keep_alive: 120,
+                },
+                &start.status,
+                at,
+            )
+        }) {
+            Ok(Some(Event::Connected)) => BrokerChange::Connected,
+            Ok(Some(Event::Assistant(status))) => BrokerChange::Assistant(status),
+            Ok(None) => return,
+            Err(error) => {
+                log::warn!("broker connection failed: {error}");
+                BrokerChange::Disconnected
+            }
+        };
+        self.report(changes, change);
+    }
+}
+
+fn end(held: Option<Held>) {
+    if let Some(active) = held
+        && let Err(error) = active.client.stop(now())
+    {
+        log::warn!("broker disconnect failed: {error}");
+    }
+}
+
 fn serve(orders: &Receiver<Order>, changes: &SyncSender<(u32, BrokerChange)>) {
-    let (reporter, heard) = sync_channel(QUEUE);
     let mut held: Option<Held> = None;
     loop {
         match orders.recv_timeout(WAIT) {
             Ok(Order::Start(start)) => {
-                // The client before ends first, so two clients never hold the node at once.
                 end(held.take());
-                held = connect(start, &reporter);
+                held = Some(Held {
+                    start,
+                    client: Worker::default(),
+                });
             }
             Ok(Order::Stop) => end(held.take()),
             Ok(Order::Publish {
                 topic,
                 payload,
-                qos,
+                once,
                 retain,
             }) => {
-                if let Some(Held { client, .. }) = held.as_mut()
-                    && let Err(error) = client.publish(&topic, qos, retain, &payload)
+                if let Some(current) = held.as_mut()
+                    && let Err(error) =
+                        current
+                            .client
+                            .publish(&topic, &payload, once, retain, now())
                 {
-                    log::warn!("broker client took no message: {error}");
+                    log::warn!("broker publish failed: {error}");
+                    current.report(changes, BrokerChange::Disconnected);
                 }
             }
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => {
-                end(held.take());
+                end(held);
                 return;
             }
         }
-        while let Ok(report) = heard.try_recv() {
-            let Some(current) = held.as_mut() else {
-                continue;
-            };
-            // A report of a client that a later start or a stop ended never counts.
-            if Heard::number(report) != current.number {
-                continue;
-            }
-            let change = match report {
-                Heard::Connected(number) => {
-                    current.connected = true;
-                    if let Err(error) = current.client.subscribe(&current.status, QoS::AtMostOnce) {
-                        log::warn!("broker client took no subscription: {error}");
-                    }
-                    (number, BrokerChange::Connected)
-                }
-                Heard::Disconnected(number) => {
-                    current.connected = false;
-                    (number, BrokerChange::Disconnected)
-                }
-                Heard::Assistant(number, status) => (number, BrokerChange::Assistant(status)),
-            };
-            if changes.try_send(change).is_err() {
-                log::warn!("broker port took no change");
-            }
-        }
-    }
-}
-
-/// Drops a client, after the retained `offline` of its `will` message while it holds a connection.
-///
-/// The drop ends the connection with a clean disconnect, on which the broker discards the `will` message.
-fn end(held: Option<Held>) {
-    let Some(mut held) = held else {
-        return;
-    };
-    if held.connected
-        && let Err(error) =
-            held.client
-                .publish(&held.will, QoS::AtLeastOnce, true, UNAVAILABLE.as_bytes())
-    {
-        log::warn!("broker client took no last word: {error}");
-    }
-}
-
-/// Starts a client of the framework whose broker publishes a retained `offline` for it, and wipes the copy of the password once the framework holds its own.
-fn connect(start: Start, reporter: &SyncSender<Heard>) -> Option<Held> {
-    let Start {
-        number,
-        url,
-        client,
-        user,
-        password,
-        will,
-        status,
-    } = start;
-    let made = {
-        let configuration = MqttClientConfiguration {
-            client_id: Some(&client),
-            username: user.as_deref(),
-            password: password.as_deref(),
-            lwt: Some(LwtConfiguration {
-                topic: &will,
-                payload: UNAVAILABLE.as_bytes(),
-                qos: QoS::AtLeastOnce,
-                retain: true,
-            }),
-            ..MqttClientConfiguration::default()
-        };
-        let reports = reporter.clone();
-        let topic = status.clone();
-        EspMqttClient::new_cb(&url, &configuration, move |event| {
-            let report = match event.payload() {
-                EventPayload::Connected(_) => Some(Heard::Connected(number)),
-                EventPayload::Disconnected => Some(Heard::Disconnected(number)),
-                EventPayload::Received {
-                    topic: Some(received),
-                    data,
-                    ..
-                } if received == topic => {
-                    Status::parse(data).map(|status| Heard::Assistant(number, status))
-                }
-                EventPayload::BeforeConnect
-                | EventPayload::Subscribed(_)
-                | EventPayload::Unsubscribed(_)
-                | EventPayload::Published(_)
-                | EventPayload::Received { .. }
-                | EventPayload::Deleted(_)
-                | EventPayload::Error(_) => None,
-            };
-            if let Some(report) = report
-                && reports.try_send(report).is_err()
-            {
-                log::warn!("broker thread took no report of the client");
-            }
-        })
-    };
-    if let Some(password) = password {
-        password.into_bytes().fill(0);
-    }
-    match made {
-        Ok(client) => Some(Held {
-            client,
-            number,
-            status,
-            will,
-            connected: false,
-        }),
-        Err(error) => {
-            log::warn!("broker client failed to start: {error}");
-            None
+        if let Some(current) = held.as_mut() {
+            current.poll(changes);
         }
     }
 }

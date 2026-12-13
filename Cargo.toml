@@ -9,6 +9,7 @@ members = [
   "crates/es7210",
   "crates/device-core",
   "crates/device-runtime",
+  "crates/device-sockets",
   "crates/device-ui",
   "crates/host-link",
   "crates/knobctl",
@@ -16,6 +17,7 @@ members = [
   "crates/p4knob-bsp",
   "crates/pcf85063",
   "crates/preview",
+  "crates/preview-page",
   "crates/vendor-trace",
   "xtask",
 ]
@@ -51,3 +53,20 @@ let_underscore_future = "deny"
 [profile.release]
 lto = "thin"
 overflow-checks = true
+
+[profile.mutation]
+inherits = "test"
+debug = 0
+incremental = true
+
+[profile.mutation.package.device-core]
+opt-level = 2
+
+[profile.mutation.package.device-preview]
+opt-level = 2
+
+[profile.mutation.package.device-runtime]
+opt-level = 1
+
+[profile.mutation.package.device-ui]
+opt-level = 3

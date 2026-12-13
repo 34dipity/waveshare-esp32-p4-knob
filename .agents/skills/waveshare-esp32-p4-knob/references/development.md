@@ -18,7 +18,7 @@ The [decision records](../../../../docs/adr) define the architecture that later 
 `crates/device-core` is a `no_std` crate without dependencies, and every device decision belongs there.
 Its knob decoder turns timestamped switch samples into steps.
 Its report model owns the report descriptor, the report identifiers, and the report encoders for every link.
-The USB component receives the descriptor from the core at start, and the Bluetooth profile and the emulator probe read the same bytes.
+The USB stack, Bluetooth profile, and emulator probe read the same descriptor from the core.
 `xtask` derives the probe's expected reports from the core's layouts.
 `App::transition` takes one event and returns the next state with one effect record.
 The record holds at most one report to send, one haptic tick with its strength, one signal of an end, one view to show, and one light of the panel.
@@ -206,7 +206,7 @@ It also owns the sample periods and the limits that the decoders of the core tak
 It stops the build when two wires share a pin or two devices share a bus address.
 Its `wire!` takes a pin field of the framework crates and stops the build unless the field is the pin of the named wire.
 Its sampling module holds the settle rule and the clock rule that the firmware adapters apply.
-Its stack module holds the main stack of the firmware, 64 KiB, and the bound of the future of `run`, an eighth of that stack.
+The stack module sets the main stack to 64 KiB and limits the task future and shared state to 8 KiB in total.
 The rest of the stack holds the decode of a written profile record, which the serial task runs under the future.
 The firmware gate requires the generated configuration to carry that main stack.
 Its haptics module holds the levels of the two motor driver inputs for spin, brake, and coast.
@@ -369,10 +369,14 @@ The thread skips a report whose wait ran out, unless the input profile already h
 The link rule of the board crate then shows a down and an up while the thread holds the link.
 The port counts each fall of the level that the thread reports, so one rule decides the changes of both report links.
 The thread tries a failed start of the coprocessor again after 30 s and doubles the wait up to 600 s.
-The component takes the firmware of the coprocessor once in each run, so those tries can only help a run that never transferred it.
+A failed worker releases its transfer buffers and its slot before another start.
+The caller joins the worker before the link leaves the starting state.
 A failed first start in a run that power or the reset line began restarts the program once, as `p4knob_bsp::radio::restart_after_failed_start` decides.
-A device failed about a third of its first starts with a time-out of the card bus.
-Neither a bus of 20 MHz nor a longer reset of the coprocessor changed that share.
+Before the double reset, the radio started on the first attempt in 63 of 100 trials.
+A 20 MHz bus and a longer reset pulse gave no clear improvement.
+With the double reset, earlier firmware started the radio on the first attempt in 42 of 44 trials.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) predate the Rust transport.
+The two startup failures and the watchdog reset during consecutive writes still need measurements on the board.
 A run that a restart or a fault began keeps the tries, so a coprocessor that never answers restarts the board once, as the emulator shows.
 The store keeps the record of the hosts in the entry `radio_hosts` of the namespace `knob`.
 The port states that the board holds the Bluetooth part once its thread started with the radio parts.
@@ -380,19 +384,22 @@ The firmware keeps the credentials record in the entry `credentials` of the name
 A store whose partition failed to open refuses each keep and forget, and its logs name the error of the framework and never a byte of the record.
 It refuses each load too, and the network task counts a refused load or a missing entry as no credentials.
 The firmware keeps the broker record in the entry `broker` of the same namespace, and its store refuses and logs as the credentials store does.
-The broker adapter starts a thread of its own, which creates the client of the framework for each start and carries out the calls of the port in their order.
-A start or a stop that the full queue of the thread refused waits in the port, and the port offers it again at each read of its changes.
-The thread subscribes to the status topic at each connection before it reports the connection, so the subscription waits on that thread and never on the tasks.
-The broker publishes a retained `offline` at least once for a client of the framework that leaves without a word, and the client connects again on its own.
-The thread publishes that retained `offline` itself before it drops a client that reported a connection, because the clean disconnect of a drop makes the broker discard the `will` message.
-The thread wipes its copy of the password once the framework holds its own, and the adapter logs the lengths of the broker fields alone.
-The program turns off the log tag `esp-tls`, whose error lines name a host that the framework can't resolve.
+The broker adapter runs the Rust client of `device-sockets` on a separate thread.
+The diagnostic and the program share the client and its packet codec.
+The diagnostic accepts `mqtt://` addresses and rejects `mqtts://` without opening a plain connection.
+A full queue defers a start or stop until the port polls for changes.
+The program subscribes to the status topic on each connection and announces the connection after the broker acknowledges the subscription.
+The client requests a keep-alive interval of 120 s and sends a ping every 60 s.
+It tracks up to eight outstanding publications that need a reply and retries a failed connection after 10 s.
+The broker publishes the retained `offline` message on connection loss.
+On a clean stop, the client publishes `offline` before disconnecting.
+The worker clears its copy of the password when it drops the connection settings.
 The adapter names the node from the base address of the chip in the fuses, and from zeros when the fuses hold none.
 The settings files turn on neither flash encryption nor storage encryption, so the partition holds the record as plain bytes.
 The Wi-Fi port takes `RadioWifi` of `wifi.rs`, which starts a thread of its own on the second core after the USB port started.
 The port states that the board holds the Wi-Fi part once that thread started with the radio parts.
 A missing system event loop or a failed spawn leaves the row `Wi-Fi` off the wireless list.
-The thread holds the enable line of the coprocessor, starts the coprocessor at the first join, and starts it again at each later join after a failed start.
+The thread requests the shared radio link at the first join and retries on a later join after a failed start.
 A failed start fails its join, so the waits of the station pace the starts and the program keeps running.
 The thread starts the `EspWifi` of the vendored `esp-idf-svc` and joins with the station settings of `ffi/station.rs`.
 A leave waits up to 5 s for the driver to report the left network, because the blocking driver of the vendored crate waits without a limit.
@@ -402,19 +409,23 @@ The thread checks a joined link every 500 ms, and the port reads the changes of 
 A leave that the full queue of the thread refused waits in the port as its number alone, and the port offers it again at each read of its changes.
 A later join that enters the queue replaces that leave, because the thread leaves the network before each join.
 A refused join still fails at once with its passphrase dropped, and the held leave stays.
-The network time port takes `SntpTime` of `network_time.rs`, which starts the time protocol client of the framework for each ask.
-It waits up to 30 s for the answer on the thread of the device tasks.
+The program and the diagnostic use the Rust time client of `device-sockets`.
+A worker sends a datagram to a connected peer and checks that the reply echoes the request timestamp.
+The task polls for a reply for up to 30 s and drops the receiver on a network change.
+Each request has its own reply channel.
 The `knob` program caps the log target `esp_idf_svc::wifi` at the information level and the tag `wifi` at the warning level, because their lower levels write the network name.
 The console port takes `StdioConsole` of `console.rs`, whose thread copies the standard input of the framework to the port and sleeps 10 ms on an empty input.
 The receive buffer of the serial port holds 128 bytes, so a pasted line of up to 128 bytes keeps every byte while the thread sleeps.
 The port reads the queue every 20 ms on the thread of the device tasks and writes each reply to the standard output.
-The update port takes `OtaSlots` of `update.rs`, which writes the free one of the two update slots through the update API of the vendored `esp-idf-svc`.
+The asynchronous `UpdateIo` port sends orders to a worker that owns the free update slot.
+The worker uses the update API of the vendored `esp-idf-svc` to write the image in order, verify it, and choose the boot slot.
+It checks the serial connection again before activation.
 Both slots of 7 MiB end inside the first 16 MiB of the flash, because the cache maps flash through 24-bit addresses.
 A device refused the end of an update into a slot at `0xd10000`, where `spi_flash_mmap` failed past 16 MiB.
 The image check of the gate refuses a slot that ends past that window.
 The update thread logs the error of the framework behind each failed order, because the host link names it with the one refusal `Store`.
-An update of the update API borrows its one instance, so a thread of the adapter keeps both in its frame.
-Each call of the port hands the thread one order and waits for its outcome, so the device tasks wait for each flash write.
+The worker holds the update session for the lifetime of the borrowed slot.
+The serial task waits asynchronously for the result of each order while the other tasks continue.
 The adapter opens each update for sequential writes, so the framework erases each sector of the slot when the writes reach it.
 The device image runs its code and read-only data from PSRAM, so a flash write keeps the cache of external memory on and the pixel stream keeps its frame.
 A device that ran the code from flash flashed the panel blue during each write, as [the decision](../../../../docs/adr/run-the-program-from-psram.md) records.
@@ -482,14 +493,16 @@ A changed sound setting reaches the audio task ahead of the sound of the same tr
 A task that loses its peripheral starts it again after one second, and no task waits for the peripheral of another one.
 A test bounds the future of `run` and the shared state of the tasks together at an eighth of the main stack that the board crate states.
 The caller of `run` builds the shared state and lends it, so the future holds a reference in its place, and the `knob` program keeps it in the frame beside the future.
-The emulator probe rejects a future over that bound on the emulated chip.
+Each firmware build checks the sum at compile time.
+The emulator probe checks both sizes on each start, including the start after a radio failure.
 The [verification reference](verification.md) records the size of the future after each change that grew it.
 The `knob` program of the firmware takes the peripherals once and runs `run` with the built-in profile on the main task.
 Its board module binds each pin through `wire!` and builds the ports.
 The module keeps the enable line of the coprocessor at its inactive level until its adapter exists.
-The Wi-Fi adapter holds that line now, and the component drives it from the first start of the coprocessor on.
+The shared radio adapter drives the enable line during reset and startup.
 It builds the amplifier line off ahead of the stream and hands that line to the bus adapter.
-The frame of the screens lives on the heap, so the main stack holds the future of the tasks alone.
+The main stack holds the task future and its shared state.
+The screen buffer lives on the heap.
 The clock of the firmware reads the framework's timer through the clock rule of the board crate, so it never moves backward.
 That clock repeats one instant when the timer steps back and then runs on with the timer.
 The adapter reads the timer inside the critical section of the rule.
@@ -503,8 +516,9 @@ Each wait takes a new reading after each wake and arms again until the clock rea
 Every wait of the firmware measures its time through that clock, because the instants of `embassy-time` and of the standard library follow the raw timer.
 An instant of `embassy-time` panics when the timer falls below an earlier instant, and a deadline that a step moved back ends its wait early after the repair.
 The lint configuration of the firmware refuses both raw instants outside the clock module.
-The system time of the framework follows the same timer, so the network time port takes the time that the client set from its callback.
-The port adds the clock time since that callback, and the lint configuration refuses the system time of the standard library too.
+The network time worker records the local clock reading when it receives a valid answer.
+The port adds elapsed time since that reading.
+Clippy also rejects the system clock of the standard library in the firmware.
 Clippy reads the nearest configuration of a crate, so the firmware configuration keeps every disallowed type and method of the root configuration.
 The fast gate refuses a firmware configuration that lacks one of those rules and names each missing rule.
 One timer callback reads both knob switches every 500 µs and both side keys every 10 ms, and it stamps each sample with that clock.
@@ -538,6 +552,10 @@ The link has one frame, so the copier writes into the frame that the stream read
 The framework sends a command and a read over the command channel at low power speed.
 A command waits for room in the command queue of the link without a time limit, and that path checks nothing about the stream.
 One start of the coprocessor serves both radio adapters: a start after a successful one returns at once, and a start during another one waits for it.
+The board, diagnostic program, and emulator probe pass both radio pins to `RadioLink::bind`.
+The output helper drives the enable line and boot strap low.
+The same drivers stay in place across retries.
+The board crate times two reset pulses with a second in download mode between them.
 The controller port takes the adapter of `bus.rs`, which holds the shared bus and the reset line of the capacitive controller.
 Each write and each read runs as one bus transfer to the address of the controller in the board crate, and it waits at most 20 ms.
 The board module builds the bus once with the first generation of the bus driver, because the firmware gate forbids the second one.
@@ -569,47 +587,40 @@ One more assertion requires at least six master clock cycles in a bit clock, whi
 The motor port takes the adapter of `motor.rs`, which drives both inputs of the motor driver with the drive levels of the board crate.
 It drives the second input first, so a change from brake to coast passes no reverse drive.
 The adapter spins the motor only after the timer guard confirms that it runs, so a guard that failed to start leaves the motor silent.
-The guard lives in the C component `knob_guard`, which derives from the guard of the publisher's vibration service.
-A spin holds the guard, and a coast releases it after a tail of 200 ms, so a tick within that tail keeps the guard running.
-The guard checks the system timer counters every 500 µs and restores one that moved back by the elapsed cycles of the processor.
-A function of the guard module reads the count of those repairs without the proof of the guard.
-The counter of the component lives in static storage, so it holds zero before any start.
-It logs how often it restored a counter when its tail ends.
+The Rust interrupt handler in `firmware/src/ffi/guard.rs` samples both system timer counters every 500 µs.
+The board crate uses elapsed processor cycles to correct a counter that moved back.
+The timer needs a valid clock sample before the motor can start.
+An earlier check accepted the lock even if the sample had no counter.
+Tests now reject zero and out-of-range scales before the timer starts and exercise a retry with a valid scale.
+The handler runs in internal instruction memory and calls no external functions.
+The guard runs during each spin and for 200 ms after the motor stops.
+The stop callback checks the most recent deadline, so an earlier callback can't stop a later spin.
+The diagnostics read the cumulative repair count.
 Every output pin takes its first level from the board crate through the helper of `output.rs`, and each line starts inactive or in reset.
-The host link port takes the USB adapter of `link.rs`, which reads the USB component every 500 µs while a report waits for its delivery.
-While it watches the link, the wait between two reads that found no change doubles from 500 µs up to 8 ms, as `p4knob_bsp::link::Backoff` decides.
-The link counts as up once the device task counted the down of the configuration that a host set, while the bus runs without a suspend.
-The stack marks the device configured before the callback that counts that down, so the component holds the readiness back until the callback ran.
-A bus reset ends the readiness in the event hook of the stack, which runs in the interrupt of the bus before the device task clears the configuration.
-A departure ends it too, while a suspend leaves it to the stack, so a reset at the end of a suspend still ends it.
-The stack closes every endpoint at the start of a reset and raises the event only at its end, 10 to 50 ms later.
-The stack refuses a report of that window, so the device task holds a refused report and offers it again at each later round while it still counts.
-The end of the reset ends the readiness, and the held report drops with the one down of the reset.
-A host that clears a halt of the input endpoint leaves the claim of that endpoint set, and the stack then refuses every report.
-The device task alone claims that endpoint, inside each send, so it releases a claim of the ready endpoint before each report.
-A refusal ends no readiness and counts nowhere, because no reset or configuration has to follow it.
-A report that the stack keeps refusing waits for the delivery limit of the sender, which abandons it.
-The component stamps the endpoint only with a report that the stack accepted.
-The link rule of the board crate turns the readiness and the count of downs into changes one by one.
-A departure and a return between two reads show as a down and an up.
-A send queues one report and completes when the count of taken reports grows, and the delivery rule of the board crate decides that outcome.
-A down, a failed report, or a port that stopped being ready before the host took the report ends the send as lost, and the link then reports a down.
-A report that the host doesn't take within one second counts as lost too, so a host that never polls the input endpoint can't hold the report task.
-The adapter abandons each report that it counts as lost, because the host can still take a report that waited past the limit.
-The component counts the abandonments, so the late outcome of an abandoned report counts nowhere.
-A report queued before an abandonment never leaves, so a host that never polls costs one second for each report and fills no queue.
-The USB component empties its report queue on the device task when the host leaves, suspends, or configures the bus.
-A bus reset clears the configuration and the report in the endpoint without a callback of the stack, so each configuration counts a down.
-The count of downs on the USB sheet includes each configuration, so a first plug-in shows one down.
-A completion or a failure of a report counts only while the link of that report holds, because a report in the endpoint survives a suspend.
-Each report carries the count of downs that its sender read, because a report can enter the queue after that reset.
-The device task discards a report with an earlier count before the next host arrives, and no counter changes, so no report of an earlier link reaches a later host.
-A port that fails to start leaves a link that stays down, and the tasks keep running.
-The host serial port takes the adapter of `serial.rs`, which reads and writes the serial interface of the same USB component.
-Its reads back off from 500 µs up to 8 ms while no byte and no departure arrives, and a full queue takes a new try every 500 µs.
-The device task of the component moves the bytes of that interface between the bus and two queues of 64-byte chunks.
-Every call of the stack stays on that task as a result.
+The USB task runs `embassy-usb` with `embassy-usb-synopsys-otg`.
+It awaits a 1 ms timer between polls.
+A [thread sleep](https://github.com/espressif/esp-idf/blob/v5.5.6/components/newlib/src/time.c) shorter than the 10 ms kernel tick occupied the processor instead of yielding.
+The adapter configures the physical interface, controller registers, and interrupts.
+The runtime builds the composite device with human interface, serial and musical instrument interfaces at both bus speeds.
+The board crate tracks configuration, suspension, endpoint tokens, and serial sessions.
+A reset, departure, suspension or new configuration cancels the pending report.
+The interrupt blocks the port on a reset, suspension, or departure.
+The device task clears pending endpoint data before reuse.
+A return after a departure between two polls still produces a down event followed by an up event.
+
+The report sender polls every 500 µs while a transfer waits.
+A write fills the endpoint buffer and arms a token.
+The interrupt completes the matching token when the controller reports the outcome.
+The adapter abandons a report after one second, so a late completion can't acknowledge another report.
+A port that fails to start leaves the link down while the remaining tasks run.
+
+The serial adapter polls at intervals from 500 µs to 8 ms and retries a full queue every 500 µs.
+Each queue holds 64-byte chunks.
+The task reserves enough space for a complete incoming packet before reading it.
 A program that drops its line state or a bus that goes down counts as a departure, which empties both queues and the buffers of the interface.
+A reset interrupt can block the port between a line check and a read of the departure count.
+The adapter reads both values under one lock.
+The update worker requires the same open connection before it opens a slot and before it activates a verified image.
 Each chunk carries the count of departures at its production, and the device task discards an outgoing chunk of an earlier program before the bus takes it.
 A write that finds no program or too little room for every chunk fails whole, so the bus never takes part of a frame.
 The adapter reports a departure once before the bytes of the next program, and a reply after a departure that the reader hasn't reported fails.
@@ -662,11 +673,11 @@ A broker keep encodes and wipes its record in the same way and replies with the 
 A store fault of a broker replies `console broker store refused`.
 `broker status` replies `console broker state=` with `unset`, `waiting`, `connecting`, or `connected`.
 Each reply is one line that starts with `console`, names lengths in place of the bytes of credentials, and leaves an empty line without a reply.
-The serial task drives the `UpdateIo` port through the transfer of the core, with the chip revision that the port reports.
-It begins the slot when a host opens an update, writes each chunk that the transfer took, and finishes the slot once the image is whole.
-The slot takes no byte of an image before its first bytes pass the update check.
-A new opening and a departure abandon an open update, and so do a refused write and a refused finish of the slot.
-A finished update asks the board to start the new image after its confirmation, and the simulator starts nothing, so its run goes on.
+The serial task enforces the 7 MiB slot limit and checks that the image prefix supports the chip revision before writing.
+It awaits each write before acknowledging the chunk.
+Opening another image, losing the connection or failing a write abandons the incomplete transfer.
+The worker activates a verified image while the original serial session remains current.
+The board restarts after confirmation, and the simulator continues the run.
 It passes a volume and a wall time of the host to the core task without a reply.
 It hands the core task a dial that the constructor of the core accepts before it confirms the dial, and it refuses another dial with reason 10.
 It passes a value and a close of the dial to the core task without a reply.
@@ -692,27 +703,20 @@ The core names the answer for the output path, which the bus task gives and the 
 The audio task keeps the last answer and counts what became of each sound in the shared state.
 The core task reads those counters on the same tick too and signals a scene for them only while the sheet `Audio` shows.
 The display task names the profile of each slot for the sheet `Profiles` from the slots that the run holds.
-The USB component queues each set of packets with the count of downs at its arrival and discards a set of an earlier link.
-It refuses a set while no host holds the instrument interface, by a flag that the device task sets at each round and clears at each down.
-It counts such a refused set as dropped, and it counts a set that the full queue refuses the same way.
-Its device task drops a set of an earlier link, a set without a host on the interface, and a set without room for its first packet.
-It counts each of them as dropped.
-A set whose first packet left keeps its remaining packets for the next round, so a note-off follows its note-on.
-The card port takes the adapter of `card.rs`, which holds the six card wires and passes their numbers and regulator channel 4 to the C component `knob_card`.
-The component claims the channel once and mounts a card on slot 0 with a 4-bit bus at high speed, without formatting, as the saved board device definition states.
-A mounted card that still answers stays, a mounted card that stopped answering leaves before the next mount, and a volume without its information leaves.
-The framework answers a failure of its own when a card answered without a file system that mounts, and any other failure counts as no card.
-The coprocessor link runs on slot 1 of the same host and claims the same channel.
-The framework gives that channel to a single claim, because the claim may adjust its voltage.
-The C component `knob_supply` wraps the claim and the release of the channel at link time, so the first claim takes the channel and each later claim shares its handle.
-The channel goes back to the framework at the last release, and the card component keeps its claim for the whole run.
-A failed start of the coprocessor stops slot 1 alone and keeps the host running for the card slot.
-The C component `knob_coprocessor` wraps the boot and the firmware load of the coprocessor component at link time.
-A start that reached the firmware load makes each later start fail with `ESP_ERR_INVALID_STATE`, because the coprocessor component gives back neither its receive task nor the state of the link.
-A start that failed at its boot hands its slot and its claim back, so a later start runs again.
-A bus start of the component that fails after it allocated its host also releases that host, so a later start doesn't meet a stale host.
-Each wrapping function calls the original through the name that the wrap resolves, so a program without the wraps fails to link.
-The image check of the task runner requires the four wrapping functions in each program.
+The board crate associates each group of musical instrument packets with the current USB connection.
+When a write accepts part of a group, the next write starts with the unsent packets, including any pending Note Off.
+A disconnect discards the unsent packets before another host can receive them.
+
+The card worker reads slot 0 on a four-bit bus.
+The Rust reader checks partition bounds and reads the allocation table and root directory on FAT12, FAT16, and FAT32 volumes.
+The reader distinguishes an unformatted card from a slot that gives no answer.
+The disk interface exposes capacity and sector reads.
+It provides no write or format operation.
+The radio uses slot 1 on the same controller.
+The first user claims `LDO_VO4`, and the last release returns the channel.
+Failure on one slot leaves the other slot available.
+The Rust radio worker loads the coprocessor image, initializes the radio and exchanges packets for both wireless stacks.
+It releases the queue lock before a bus transfer and spends a send credit after a successful write.
 A departure of the program resets the frame decoder, and a reply or a host action that finds no program goes nowhere.
 
 ## Host program
@@ -783,7 +787,9 @@ A program that connects arrives on the serial fake, its bytes reach the serial t
 A new program hears no byte from before its arrival, and a profile write starts the tasks again with the stored profiles and drops the program.
 `--card DIRECTORY` lets a directory stand for a card of 8,000,000,000 bytes in the card slot of the window.
 Each check takes the bytes of the files under the directory from that size, and the slot answers that no card answered without the option.
-An event script holds one command on each line, and a line that starts with `#` is a comment.
+An event script holds one command per line.
+The parser accepts lines that start with `#` in external scripts.
+The fast gate rejects comments in project scripts and preserves the literal input of `console`.
 `wait` lets milliseconds pass, `turn` turns the knob by detents, and `press` presses the `boot` or the `power` key.
 `link` raises or drops the host link, and `touch`, `lift`, `tap`, and `swipe` move a finger over panel pixels.
 `battery` sets a connected battery at a percentage with `charging`, `charged`, `discharging`, or `idle`, or no battery with `absent`.
@@ -800,12 +806,12 @@ The network of the bench answers each join while its access point is up, and it 
 `gauges` gives one to four gauges as pairs of a label word of up to eight bytes and a percentage.
 `broker` raises the broker of the network with `up` or drops it with its connection with `down`.
 `assistant` lets Home Assistant publish `online` or `offline` on the broker.
-The fake client connects at once to a raised broker and again whenever the broker comes back, as the client of the framework does.
+The fake client connects when the broker comes online and reconnects after an outage.
 The chip of the bench names the node `p4knob-0a1b2c`.
 The bench holds both radio parts.
 The preparation of a case takes the Bluetooth part off with `RadioHosts::remove` or the Wi-Fi part with `Network::remove_radio`.
 The fake of the radio drops a change of a host other than the chosen one, as the port contract asks.
-The fake of the instrument port refuses each set while no USB host holds the link of the bench, as the USB component does.
+The instrument port of the bench refuses a group while the USB link has no host.
 The fake of the program reads at the period of the sampler and gives no free stack, because the host holds no main task to measure.
 A script line with an unknown command, a missing or surplus argument, or a number outside its range fails with its line number.
 A replay gives a log with one line for each output, which starts with the bench time in microseconds.
@@ -861,7 +867,13 @@ mise x -- just check
 `mise x -- just check` runs formatting, strict Clippy, the tests, the documentation gate, and the table and trace comparisons.
 It also runs the pin binding check, the peripheral registry gate, the simulator argument check, and the workflow linters.
 `mise x -- just sim` opens the simulator window, and `mise x -- just sim --help` lists its options.
-`mise x -- just sim --browser 127.0.0.1:8466` runs the same loop behind a server on that loopback address, and a browser opens `http://127.0.0.1:8466/`.
+The desktop simulator uses `winit` to receive window events and `softbuffer` to present frames.
+`mise x -- just sim --browser 127.0.0.1:8466` runs the same loop behind a server on that loopback address.
+Open `http://127.0.0.1:8466/` to use the browser simulator.
+The server builds `preview-page` for `wasm32-unknown-unknown` and uses the pinned `wasm-bindgen` command to generate the JavaScript bindings.
+The generator runs with `--target deno` because the pinned version starts the module on import.
+The generated code uses browser APIs and runs without Deno.
+The Rust module sends input in order and updates the frame, controls, and output log.
 The page draws the device as a ring around the round panel with the side keys beside it, and lists each output line, as the [browser decision record](../../../../docs/adr/show-the-simulator-in-a-browser-through-a-loopback-server.md) states.
 A drag around the ring turns the knob by one detent for each 18 degrees, and the wheel over the device turns it too.
 The 18 degrees stay a judgment until a device session counts the detents.
@@ -869,8 +881,9 @@ A press, a hold, or a drag on the panel reaches it as a contact, and a ring unde
 Buttons in the disclosure `More inputs` give each turn, `Tap`, and `Swipe` without a path gesture, as [success criterion 2.5.1](https://www.w3.org/TR/WCAG22/#pointer-gestures) asks of path-based gestures.
 The character keys act only while the device has focus, as [success criterion 2.1.4](https://www.w3.org/TR/WCAG22/#character-key-shortcuts) permits, and the output list takes the [`log` role](https://www.w3.org/TR/wai-aria-1.2/#log).
 The server takes `--replay`, `--serial`, and `--card` as the window does, refuses another host name, and takes an input only with the header `X-Knob-Input`.
-The fast gate refuses a style of the page other than black and white in its sheet, its markup, or its script.
-No browser test runs in the fast gate, so a browser session checks the page after a change of its markup or its script.
+The fast gate checks the black and white palette and rejects handwritten scripts and inline event handlers.
+It builds the WebAssembly module and tests the bindings and input rules without a browser.
+A graphical check requires a separate browser session.
 `mise x -- just sim-arguments` runs the simulator argument check alone.
 `mise x -- just traces` writes the driver traces again after a driver record, a stub, or a harness changes.
 `mise x -- just peripherals` runs the peripheral registry gate alone.
@@ -893,21 +906,32 @@ The Rust bindings derive the C level from the profile, and a profile with debug 
 A change of the profile gives the build script of the bindings a new output directory and leaves the earlier one in place.
 The gate reads the bootloader and the generated settings from the directory that Cargo names in its `build-script-executed` message for `esp-idf-sys`, so a stale directory changes no outcome.
 The speed guide of the framework release `v5.5.6`, `docs/en/api-guides/performance/speed.rst`, names `-O2` among the settings that speed up most code.
-The `radio-a` variant uses framework release `v5.5.6` with the vendored `esp-extconn` component.
-The `radio-b` variant uses the same release with registry release 0.4.0 of the component.
-That release still writes the register window of the link past its buffer and keeps a buffer after a failed start, which the vendored copy repairs.
-The `idf61` variant uses framework release `v6.1` with the vendored component and the newlib C library.
+The `radio-a` and `radio-b` variants use framework release `v5.5.6`.
+The `idf61` variant uses release `v6.1` with the newlib C library.
+The build script extracts the radio image of `esp-extconn` 0.3.3 for `radio-a`, `idf61`, and the emulator.
+It extracts the image of release 0.4.0 for `radio-b`.
+The firmware gate checks the SHA-256 digest of the radio image in each device program.
 `xtask` passes the toolchain name to Cargo and sets `RUSTUP_TOOLCHAIN`, because a child process otherwise inherits the host toolchain.
 Each variant builds in its own directory under `firmware/target`.
 `xtask` writes the component manifest of each variant with absolute paths, because the framework build resolves relative paths from its own crate.
-The manifest names `firmware/components` as one directory of components, so the build finds `knob_usb` and `knob_guard` there.
-The manifest name carries a digest of every component file, because the framework build tracks no component source and would otherwise reuse a stale C build.
+The `radio_host` component configures the framework for a separate radio.
+The component manifest name includes a digest of the inputs to force a rebuild after a change.
+The fast gate checks the transitive dependency graph for each product and identifies each build script and native link.
+The firmware gate checks the [compiler commands](https://cmake.org/cmake/help/latest/variable/CMAKE_EXPORT_COMPILE_COMMANDS.html) for the bootloader and the program.
+Each command must name the source file in its entry.
+The gate sorts paths relative to `components` and `out`, with the root label and a line ending for each entry.
+It compares the SHA-256 digest of the list with the one for the target.
+Review the source changes before updating a digest in `xtask/src/native.rs`.
+It compares file symbols in each executable with the compiler inputs and the registered runtime and wireless files.
 `mise x -- just firmware-clippy` runs strict Clippy on the firmware for every variant.
 `mise x -- just flash <port>` writes the merged image of the `knob` program of `radio-a` to the device on a serial port, and a second argument names another variant.
 The firmware keeps `unsafe` inside `firmware/src/ffi`, where each module states why it needs a foreign call.
-`verification/unsafe.toml` records each such module with its reason and the foreign functions that it calls.
-The fast gate rejects `unsafe` outside that directory, a module there without the lint expectation and its reason, and a module without a record.
-It also rejects a call that the record of its module lacks and a recorded function that the module no longer calls.
+The registry in `verification/unsafe.toml` names each module, its reason, its foreign functions, and its callbacks.
+The fast gate checks unsafe operations, foreign calls, callbacks, and interrupt registration.
+Use `sys::` paths for calls and function pointers so the gate can identify the binding.
+The gate rejects imports that hide a foreign function or rename the module.
+Each unsafe block and implementation requires one safety argument on the preceding line.
+The image gate verifies the location of the clock repair handler and rejects calls from the handler.
 
 ## Emulator probe
 
@@ -925,9 +949,11 @@ The command writes the serial transcript to `target/firmware/probe.log` and stop
 It then runs the `knob` program on the emulated chip and writes its transcript to `target/firmware/knob-probe.log`.
 The probe program starts the coprocessor on a thread of its own and prints whether the start succeeded, failed, or still waits after 40 seconds.
 A firmware radio start runs on a task of its own away from the device tasks.
-On the emulated chip, a start without an answer kept its core busy for about 26 seconds.
+A start without an answer takes about 26 seconds on the emulated chip.
+The [emulator checks](verification.md#emulator-probe) reject allocation failures and watchdog reports even when the other tasks progress.
 The program prints its start with both raw side key levels and the outcome of each start: the USB port, the timer guard, the store, and the stream.
-It also prints the size of the future of `run` and three status statements 1.5 seconds apart.
+The program reports the sizes of the future of `run` and its shared state in bytes.
+It then prints three status statements 1.5 seconds apart.
 A status statement counts the reads of the sampler, the waits of the tasks, the drives of the panel reset line, and the lost samples.
 It also names `idle_permille`, the thousandths of the time since the statement before that each core spent in its idle task.
 The board defaults keep run time statistics with the 64-bit counter of the timer, and the rule of `p4knob_bsp::load` turns two readings into the share.
@@ -949,10 +975,10 @@ The sheet `Program` counts the starts.
 `mise x -- just assistant-session` runs the production tasks on the bench beside a broker and Home Assistant in local containers.
 The containers take Eclipse Mosquitto 2.1.4 and Home Assistant 2026.11.2 by their digests and publish their ports on the loopback address alone.
 The broker takes the synthetic users of the knob and of Home Assistant, and no anonymous client.
-A relay stands for the client of the framework and connects to the kept broker with the fields of each start of the fake client.
-Its connect asks the broker to publish a retained `offline` at quality of service 1 when the connection ends without a word.
-It forwards each publish, and it reports each connection and each status of Home Assistant to the broker host of the rig.
-The relay writes the packets of version 3.1.1 itself, so the session checks the runtime, the broker, and Home Assistant together, and not the client of the framework.
+The relay and firmware share the Rust client and packet codec of `device-sockets`.
+The relay connects to the broker with the fields from the runtime.
+It requests a retained `offline` message at quality of service 1 on connection loss.
+It forwards publications and reports connection and Home Assistant status changes to the bench.
 The session makes the first user of a fresh Home Assistant through its onboarding interface.
 It adds the broker integration through the configuration flow, whose broker step in release 2026.11.2 refuses a form without the section `other_settings`.
 The section holds `set_client_cert`, `set_ca_cert`, and `transport`.
@@ -962,10 +988,17 @@ At its end, the session removes both containers and their network, and a failed 
 ## Vendored sources
 
 `vendor/esp-idf-hal` and `vendor/esp-idf-svc` hold the crates.io archives of both crates with the changes that `UPSTREAM.toml` names.
-`vendor/esp-extconn` holds the publisher's copy of the component with the changes that `UPSTREAM.toml` names.
+The preserved `vendor/esp-extconn` tree supplies the firmware and calibration headers.
+The build uses Rust for the host driver and compiles no C source from that tree.
 The documentation gate compares every vendored tree with its archive or its recorded digests.
 It rejects a changed file that `modified_files` omits, a listed file that equals upstream, a missing file, and an extra file.
+The project prohibits optional comments in authored files, including tests, configuration, and simulator fixtures.
+The gate recognizes legal notices, required directives, and safety arguments for the registered foreign functions.
 `.ocomment.toml` excludes vendored and preserved trees from comment rewriting.
+The documentation gate compares comments in local Rust patches with the source archives in order.
+It rejects local explanations, duplicate comments, and new documentation attributes.
+The project rule covers each `UPSTREAM.toml` record.
+The radio tree must match the original files by digest.
 
 ## Bounded verification
 
@@ -991,11 +1024,12 @@ A container started without that variable compares nothing and says so.
 A failed command writes the receipt of a failure, so an earlier pass over the same digests stops holding, and a run that stops early writes nothing.
 A suite covers each package that its commands build, with the path dependencies in every dependency table of each package.
 A package brings its manifest, its build script `build.rs`, and the Rust files under its `src` directory.
-The proofs, the mutations, and the interpreter build the core, and the fuzz suite builds the fuzz package with the core and the host link crate that its manifest names.
-The mutation suite and the campaign add every Rust file under `crates/device-core/tests`, because every test of the core judges each mutant.
-The interpreter adds the core test of each name in the inventory, and the fuzz suite adds the file of each target in the inventory.
-A suite adds the lockfile of its workspace once one of its packages takes a dependency without a path.
-The fuzz suite covers `fuzz/Cargo.lock` for that reason, and the core suites cover no lockfile.
+The proof and interpreter commands select packages by name, with `device-core` as the default.
+The mutation suite and the campaign cover the source and test trees of all five packages.
+The interpreter adds each selected test and its nested modules.
+The fuzz suite builds the fuzz package and adds the file of each target.
+Each suite covers workspace build settings, files embedded with literal paths, and the workspace lockfile for external dependencies.
+The fuzz workspace uses `fuzz/Cargo.lock`.
 The digest takes the paths in byte order.
 For each path it takes the length of the path, the path, the length of the file, and the bytes of the file.
 Each length takes eight little-endian bytes.
@@ -1005,17 +1039,20 @@ It refuses a missing receipt, a receipt without a pass, and a receipt whose inve
 It also refuses a receipt of another suite, other tool versions, and another count of containers than the inventory gives the suite.
 The fast gate doesn't run it, so an edit of a covered file leaves `mise x -- just check` green and the receipt stale.
 The hosted check workflow runs it after the fast gate, so a pull request with a stale receipt fails there.
-The mutation suite tests the mutants on the core lines that changed since `mutation_base`, which names the commit of the last campaign.
-Before its one container, the runner refuses untracked core sources and writes `git diff` from that commit to `target/mutants/base.diff`.
-cargo-mutants takes that file with `--in-diff`, so an empty diff tests nothing, and an edit of tests alone selects no mutant.
+The mutation suite tests changed lines since `mutation_base` in the core, board, runtime, socket, and host packages.
+It also tests each complete source file in `transition_files` for input, connection, and update transitions.
+The runner rejects untracked mutation sources.
+It writes the changed lines and the full transition files to `target/mutants/base.diff`.
+The 16 shards use `--in-diff`, so a change to a test still exercises the transitions.
+A timeout leaves the result open.
 `mise x -- just campaign` tests every mutant of the mutation files in the shards that the inventory names, and each shard keeps its outcomes under `target/mutants`.
-It refuses a tree whose core package, lockfile, or inventory differs from `HEAD`, and its receipt names that commit.
+The campaign checks that the inventory and covered files match `HEAD` and records the commit.
 `mise x -- just check-assurance` accepts a campaign receipt whose commit equals `mutation_base` and lies in the history of the checkout.
 It also compares the receipt with the SHA-256 of the inventory at that commit and with the tool versions of the present inventory.
 After a campaign passes, `mutation_base` takes its commit, and the other four suites run again over the new inventory.
 A campaign runs on `main` after a merge, because a squash merge leaves the commits of a branch outside the history of `main`.
 The [hosted check decision record](../../../../docs/adr/run-the-fast-gate-on-hosted-runners-and-the-heavy-suites-on-local-machines.md) states which checks run on hosted runners.
-The [mutation decision record](../../../../docs/adr/mutate-the-core-lines-that-changed-since-the-last-full-campaign.md) states why a diff selects the mutants of a change.
+The [mutation decision record](../../../../docs/adr/mutate-device-transitions-across-packages.md) explains the scope and the split by package.
 Each mutation run copies the checkout without its ignored files, because a copy with the build trees took nine minutes of each shard.
 An exact harness name takes the path of the proof module.
 Each fuzz run starts from an empty corpus under `/tmp` in its container, so its run count and seed bound it.
@@ -1024,11 +1061,12 @@ The profile target also applies its input as edits to the body of the built-in d
 Raw bytes reached no accepted profile within the run count, so its round trip check never ran without those edits.
 Under the interpreter, the rotation walk of the settings tests visits every seventh coordinate and the last one.
 The whole walk takes the interpreter more than twelve minutes, and the native test still visits every pixel.
-The proofs live in `crates/device-core/src/proofs.rs` under the `kani` configuration, so the normal build never compiles them.
+The proof modules in `device-core` and `p4knob-bsp` compile under the `kani` configuration.
+The harnesses exercise clock rollback, stale input, slot release, and image activation with explicit loop bounds.
 The fuzz targets live in the `fuzz` workspace, whose lockfile the dependency check covers.
-The fast gate rejects a harness, a fuzz target, or a mutation file that the inventory and the checkout don't both name, and a missing core test.
-The mutation files name every source file of the core except the proof module, so a new source file of the core enters the inventory before the gate passes.
-A new source file enters the next diff once Git tracks it.
+The fast gate compares the inventory with the proof harnesses, fuzz targets, mutation files, and selected interpreter tests.
+Each mutation package includes every Rust source file under `src` except its proof module.
+Git must track a source file before it enters the mutation diff.
 A temporary mutation outside cargo-mutants restores its file afterward.
 A comparison with the index or with a hash taken before the change confirms the restore.
 

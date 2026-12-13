@@ -8,5 +8,4 @@
 /mutants.out*/
 /.mise.local.toml
 
-# The agent instructions belong to the project, and the document gate requires them.
 !/AGENTS.md

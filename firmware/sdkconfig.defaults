@@ -1,62 +1,36 @@
-# Board memory and flash, from the saved board defaults.
 CONFIG_ESPTOOLPY_FLASHMODE_QIO=y
 CONFIG_ESPTOOLPY_FLASHSIZE_32MB=y
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_HEX=y
 CONFIG_SPIRAM_SPEED_200M=y
-# The program and its read-only data run from PSRAM, so a write of the flash keeps the cache that the pixel stream reads through.
 CONFIG_SPIRAM_XIP_FROM_PSRAM=y
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
 
-# Delivered units carry revision 3.0 or newer silicon.
 CONFIG_ESP32P4_REV_MIN_300=y
 
-# An updated image that resets before it confirms itself gives way to the image before it.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
-# The descriptor names the program alone, because the framework fills a commit once at its first configuration.
-# Each program prints the commit of its build from the mark that the firmware gate hands it.
 CONFIG_APP_PROJECT_VER_FROM_CONFIG=y
 CONFIG_APP_PROJECT_VER="knob"
 
-# The status statements read the run time of the idle task of each core in microseconds of the timer.
+CONFIG_GPTIMER_ISR_CACHE_SAFE=y
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 CONFIG_FREERTOS_RUN_TIME_COUNTER_TYPE_U64=y
 CONFIG_FREERTOS_RUN_TIME_STATS_USING_ESP_TIMER=y
 
-# The framework speed guide names -O2 among the settings that speed up most code, and the app fills about a third of its slot.
-# These lines override the level that the Rust bindings derive from the release profile, which keeps its debug information.
 CONFIG_COMPILER_OPTIMIZATION_DEBUG=n
 CONFIG_COMPILER_OPTIMIZATION_SIZE=n
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 
-# Rust tasks need more stack than the framework defaults.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=65536
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=4096
 CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=4096
 CONFIG_PTHREAD_TASK_STACK_SIZE_DEFAULT=8192
 
-# Coprocessor link, from the saved transport configuration.
-CONFIG_ESP_EXT_CONN_ENABLE=y
-CONFIG_ESP_EXT_CONN_WIFI_ENABLE=y
-CONFIG_ESP_EXT_CONN_BT_ENABLE=y
-CONFIG_ESP_EXT_CONN_VIA_SDIO=y
-CONFIG_ESP_EXT_CONN_SLAVE_ENABLE_PIN=54
-CONFIG_ESP_EXT_CONN_SLAVE_BOOT_PIN=6
-CONFIG_ESP_EXT_CONN_SLAVE_ENABLE_LVL=1
-CONFIG_ESP_EXT_CONN_SDIO_SLOT=1
-CONFIG_ESP_EXT_CONN_SDIO_CLK_PIN=18
-CONFIG_ESP_EXT_CONN_SDIO_CMD_PIN=19
-CONFIG_ESP_EXT_CONN_SDIO_D0_PIN=14
-CONFIG_ESP_EXT_CONN_SDIO_D1_PIN=15
-CONFIG_ESP_EXT_CONN_SDIO_D2_PIN=16
-CONFIG_ESP_EXT_CONN_SDIO_D3_PIN=17
-CONFIG_ESP_EXT_CONN_RECV_TASK_STACK=4096
 CONFIG_ESP_HOST_WIFI_ENABLED=y
 CONFIG_ESP_WIFI_CONTROLLER_TARGET="esp32"
 
-# Bluedroid runs on this chip and the coprocessor carries the controller.
 CONFIG_BT_ENABLED=y
 CONFIG_BT_BLUEDROID_ENABLED=y
 CONFIG_BT_CONTROLLER_DISABLED=y
