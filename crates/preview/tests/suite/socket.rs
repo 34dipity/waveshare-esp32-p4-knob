@@ -98,3 +98,44 @@ fn a_lost_reply_abandons_the_update_and_the_next_program_gets_its_own_reply() ->
     fs::remove_file(&path)?;
     Ok(())
 }
+
+#[test]
+fn a_full_socket_leaves_the_loop_free_and_resumes_at_the_unsent_byte() -> io::Result<()> {
+    bench!(rig, bench, DESK);
+    let path = socket_path("slow-reader");
+    let mut socket = SerialSocket::bind(&path)?;
+    let mut program = UnixStream::connect(&path)?;
+    program.set_read_timeout(Some(Duration::from_secs(1)))?;
+    socket.pass(&mut bench)?;
+    bench.serial.extend((0..=250).cycle().take(4 * 1024 * 1024));
+
+    let mut guard = program.try_clone()?;
+    let length = bench.serial.len();
+    let (sent, returned) = std::sync::mpsc::channel();
+    let watchdog = std::thread::spawn(move || {
+        let timely = returned.recv_timeout(Duration::from_secs(2)).is_ok();
+        if !timely {
+            let _ = guard.read_exact(&mut vec![0; length]);
+        }
+        timely
+    });
+    socket.pass(&mut bench)?;
+    socket.pass(&mut bench)?;
+    let _ = sent.send(());
+    assert!(
+        watchdog.join().unwrap_or(false),
+        "a blocked writer stopped the simulator"
+    );
+
+    let mut received = vec![0; bench.serial.len()];
+    let mut pending = received.as_mut_slice();
+    while !pending.is_empty() {
+        socket.pass(&mut bench)?;
+        let n = program.read(pending)?;
+        assert!(n > 0);
+        pending = pending.split_at_mut(n).1;
+    }
+    assert!(received == bench.serial);
+    fs::remove_file(&path)?;
+    Ok(())
+}
