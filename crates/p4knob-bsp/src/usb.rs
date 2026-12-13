@@ -1,7 +1,8 @@
 //! Connection state shared by the three USB interfaces.
 
 use device_core::hid::Payload;
-use heapless::Deque;
+use device_core::midi::Packets;
+use heapless::{Deque, Vec};
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct Counts {
@@ -23,6 +24,8 @@ pub enum Event {
 pub struct Usb {
     counts: Counts,
     next: u32,
+    midi: Deque<Vec<[u8; 4], { Packets::MOST }>, 16>,
+    dropped: u32,
     waiting: Deque<Transfer, 16>,
     active: Option<u32>,
     configured: bool,
@@ -43,6 +46,8 @@ impl Usb {
             }
         }
         self.abandon();
+        self.dropped = self.dropped.wrapping_add(self.midi.len() as u32);
+        self.midi.clear();
         // A reset invalidates the endpoint immediately and the next configuration counts the loss.
         if !matches!(event, Event::Reset) {
             self.counts.downs = self.counts.downs.wrapping_add(1);
@@ -59,15 +64,31 @@ impl Usb {
 }
 
 impl Usb {
-    pub fn queue_midi(&mut self, _packets: &[[u8; 4]], _downs: u32) -> bool {
+    pub fn queue_midi(&mut self, packets: &[[u8; 4]], downs: u32) -> bool {
+        if self.ready()
+            && self.counts.downs == downs
+            && !packets.is_empty()
+            && let Ok(set) = Vec::from_slice(packets)
+            && self.midi.push_back(set).is_ok()
+        {
+            return true;
+        }
+        self.dropped = self.dropped.wrapping_add(1);
         false
     }
+
     pub fn midi_packets(&self) -> &[[u8; 4]] {
-        &[]
+        self.midi.front().map_or(&[], |set| set.as_slice())
     }
-    pub fn midi_written(&mut self, _downs: u32, _sent: usize) {}
+
+    pub fn midi_written(&mut self, downs: u32, sent: usize) {
+        if downs == self.counts.downs && sent == self.midi_packets().len() {
+            self.midi.pop_front();
+        }
+    }
+
     pub fn midi_dropped(&self) -> u32 {
-        0
+        self.dropped
     }
 }
 
