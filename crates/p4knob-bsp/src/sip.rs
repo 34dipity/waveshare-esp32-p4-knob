@@ -194,13 +194,36 @@ impl Session {
 }
 
 #[derive(Default)]
-pub struct Hci;
+pub struct Hci {
+    waiting: bool,
+    sequence: u32,
+}
+
 impl Hci {
-    pub fn receive(_bytes: &mut [u8]) -> Result<&mut [u8], Fault> {
-        Err(Fault::Size)
+    pub fn receive(bytes: &mut [u8]) -> Result<&mut [u8], Fault> {
+        if !(9..=1034).contains(&bytes.len()) || word(bytes)? as usize != bytes.len() {
+            return Err(Fault::Size);
+        }
+        Ok(&mut bytes[8..])
     }
-    pub fn encode(&mut self, _hci: &[u8], _buffer: &mut [u8]) -> Result<Option<usize>, Fault> {
-        Ok(None)
+
+    pub fn encode(&mut self, hci: &[u8], buffer: &mut [u8]) -> Result<Option<usize>, Fault> {
+        if self.waiting {
+            return Ok(None);
+        }
+        let len = hci.len() + 8;
+        if !(9..=1034).contains(&len) || len.next_multiple_of(4) > buffer.len() {
+            return Err(Fault::Size);
+        }
+        buffer[..4].copy_from_slice(&(len as u32).to_le_bytes());
+        buffer[4..8].copy_from_slice(&self.sequence.to_le_bytes());
+        buffer[8..len].copy_from_slice(hci);
+        self.waiting = true;
+        self.sequence = self.sequence.wrapping_add(1);
+        Ok(Some(len))
     }
-    pub fn grant(&mut self) {}
+
+    pub fn grant(&mut self) {
+        self.waiting = false;
+    }
 }
