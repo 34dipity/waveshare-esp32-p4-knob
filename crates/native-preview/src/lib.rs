@@ -73,10 +73,25 @@ pub enum Input {
     Close,
 }
 
-pub fn shortcut(_code: KeyCode, _repeat: bool) -> Option<Input> {
-    None
+#[must_use]
+pub fn shortcut(code: KeyCode, repeat: bool) -> Option<Input> {
+    Some(match code {
+        KeyCode::ArrowRight => Input::Turn(Turn::Clockwise),
+        KeyCode::ArrowLeft => Input::Turn(Turn::Counterclockwise),
+        _ if repeat => return None,
+        KeyCode::KeyB => Input::Press(Key::Boot),
+        KeyCode::KeyP => Input::Press(Key::Power),
+        KeyCode::KeyL => Input::Link,
+        KeyCode::KeyT => Input::Tilt,
+        KeyCode::Escape => Input::Close,
+        _ => return None,
+    })
 }
 
-pub fn vertical(_delta: MouseScrollDelta, _scale: f64) -> f32 {
-    0.0
+#[must_use]
+pub fn vertical(delta: MouseScrollDelta, scale: f64) -> f32 {
+    match delta {
+        MouseScrollDelta::LineDelta(_, lines) => lines,
+        MouseScrollDelta::PixelDelta(pixels) => (pixels.y / scale / 100.0) as f32,
+    }
 }
