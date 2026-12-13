@@ -1,5 +1,3 @@
-//! Sample frames for review by eye and for the recorded digests.
-
 use crate::{
     canvas::{Canvas, Ink},
     geometry::{Angle, Length, Position, Rectangle, Sweep},
@@ -28,14 +26,12 @@ use device_core::{
     wifi::Station,
 };
 
-/// One named frame.
 #[derive(Debug, Clone, Copy)]
 pub struct Sample {
     pub name: &'static str,
     pub draw: fn(&mut Canvas<'_>),
 }
 
-/// Every sample in the order of its export.
 pub const SAMPLES: [Sample; 36] = [
     Sample {
         name: "shapes",
@@ -415,7 +411,6 @@ pub const SAMPLES: [Sample; 36] = [
     },
 ];
 
-/// The sheet of four gauges of the load of a host, which stays or left.
 fn gauges(canvas: &mut Canvas<'_>, left: bool) {
     let (Some(cpu), Some(memory), Some(swap), Some(disk)) = (
         Gauge::new(b"CPU", 37),
@@ -579,9 +574,7 @@ fn text(canvas: &mut Canvas<'_>) {
     }
 }
 
-/// The column and the row of the middle of the panel.
 const MIDDLE: i32 = 233;
-/// The icons of each row of the icon sheet, fewer near the top and the bottom of the round panel.
 const SHEET_ROWS: [usize; 6] = [6, 7, 7, 7, 7, 6];
 
 const _: () = {

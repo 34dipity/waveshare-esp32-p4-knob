@@ -56,9 +56,6 @@ fn lit(frame: &[u8], point: Point) -> u8 {
     frame[usize::from(point.y) * 466 + usize::from(point.x)]
 }
 
-/// The pixels that are more than half lit inside each target and outside all of them.
-///
-/// The faded edge of a shape crosses half coverage on the edge of its target.
 fn ink(frame: &[u8], targets: &[Option<Target>]) -> (Vec<u32>, u32) {
     let mut inside = vec![0; targets.len()];
     let mut outside = 0;
@@ -163,7 +160,6 @@ fn a_ring_menu_shows_at_most_eight_entries_and_a_valid_choice() {
     );
 }
 
-/// The cells of a page with the band above them that holds its name.
 fn page_targets(keys: usize, more: bool) -> Vec<Option<Target>> {
     let mut targets = page(keys, more).to_vec();
     targets.extend(list_targets().pop());
@@ -245,7 +241,6 @@ fn rows() -> Vec<Row<'static>> {
     .to_vec()
 }
 
-/// The rows of the list with the band above them that holds the title.
 fn list_targets() -> Vec<Option<Target>> {
     let mut targets: Vec<Option<Target>> = LIST.iter().copied().map(Some).collect();
     targets.push(Some(Target::Box {
@@ -314,7 +309,6 @@ fn the_list_draws_each_row_in_the_place_that_the_hit_test_reads() {
     }
 }
 
-/// The frame of a list with the given title and rows of an icon, a label, and a value.
 fn listed(title: &str, rows: &[(Icon, &str, &str)], chosen: usize) -> Vec<u8> {
     let rows: Vec<Row<'_>> = rows
         .iter()
@@ -603,7 +597,6 @@ fn layer(level: Option<Level>, index: u8, count: u8) -> Vec<u8> {
     drawn(|canvas| view.draw(canvas))
 }
 
-/// The lit pixels of a frame in the band along the edge of the panel.
 fn rim(frame: &[u8]) -> u32 {
     let mut lit_pixels = 0;
     for (x, y, inside) in every_pixel() {
@@ -951,7 +944,6 @@ fn the_gauges_sheet_states_each_gauge_and_the_departure_of_its_host() {
     );
 }
 
-/// The lit pixels of a frame in the band of the bar of the first gauge.
 fn first_bar(frame: &[u8]) -> u32 {
     let mut lit_pixels = 0;
     for (x, y, inside) in every_pixel() {
@@ -1027,7 +1019,6 @@ fn a_tool_states_its_time_in_minutes_and_seconds_and_hours_only_past_an_hour() {
     }
 }
 
-/// The brightest pixel within 2 px of the point at a distance from the middle in a direction clockwise from the top.
 fn lit_along(frame: &[u8], degrees: f64, distance: f64) -> u8 {
     let (across, down) = (degrees.to_radians().sin(), -degrees.to_radians().cos());
     let mut brightest = 0;
@@ -1055,7 +1046,6 @@ const fn clock_at(hour: u8, minute: u8, second: u8) -> Readout {
 
 #[test]
 fn the_clock_points_each_hand_at_the_time_of_day() {
-    // At 10:10:30 the hour hand stands at 305.25 degrees, the minute hand at 63, and the second hand at 180.
     let frame = tool(clock_at(22, 10, 30));
     for (degrees, distance, hand) in [
         (305.25, 90.0, "hour"),
@@ -1736,7 +1726,6 @@ fn the_bus_sheet_states_each_answer_of_each_chip() {
     );
 }
 
-/// The rows of the top of the panel above the icon of the layer.
 const TOP_ROWS: usize = 110;
 
 #[test]

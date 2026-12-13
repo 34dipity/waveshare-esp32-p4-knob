@@ -1,15 +1,9 @@
-//! The coverage tables that `mise x -- just assets` generates.
-//!
-//! The compiler reads both tables, so a table that the code can't follow stops the build.
-
 use crate::icon::{Icon, IconSize};
 
 const TEXT: &[u8] = include_bytes!("../assets/generated/text.bin");
 const ICONS: &[u8] = include_bytes!("../assets/generated/icons.bin");
 
-/// The characters of one face, from the space to the tilde.
 pub(crate) const CHARACTERS: usize = 95;
-/// The faces of the text table.
 pub(crate) const FACES: usize = 4;
 const MAGIC_BYTES: usize = 4;
 const COUNT_BYTES: usize = 2;
@@ -18,16 +12,12 @@ const SYMBOL_BYTES: usize = 14;
 const FACE_BYTES: usize = LINE_BYTES + CHARACTERS * SYMBOL_BYTES;
 const TEXT_COVERAGE: usize = MAGIC_BYTES + COUNT_BYTES + FACES * FACE_BYTES;
 
-/// One character of a face.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Symbol {
-    /// How far the pen moves, in 1/64 pixel.
     pub(crate) advance: u16,
     pub(crate) width: u16,
     pub(crate) height: u16,
-    /// The columns from the pen to the left edge of the coverage.
     pub(crate) left: i16,
-    /// The rows from the baseline to the top edge of the coverage.
     pub(crate) top: i16,
     offset: u32,
 }
@@ -46,7 +36,6 @@ impl Symbol {
         self.width as usize * self.height as usize
     }
 
-    /// The coverage of the character in rows of its width.
     pub(crate) fn coverage(self) -> &'static [u8] {
         let start = TEXT_COVERAGE + self.offset as usize;
         TEXT.get(start..start + self.coverage_bytes())
@@ -54,7 +43,6 @@ impl Symbol {
     }
 }
 
-/// Every character of one text style.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Face {
     pub(crate) em_px: u16,
@@ -63,7 +51,6 @@ pub(crate) struct Face {
     pub(crate) symbols: [Symbol; CHARACTERS],
 }
 
-/// The faces in the order of the text styles.
 pub(crate) static TEXT_FACES: [Face; FACES] = faces();
 
 const fn word(table: &[u8], at: usize) -> u16 {
@@ -138,7 +125,6 @@ const ICON_COUNT: usize = Icon::ALL.len();
 const SIZE_COUNT: usize = IconSize::ALL.len();
 const ICON_COVERAGE: usize = icon_coverage();
 
-/// Checks the header of the icon table against the icons of this crate and returns where the coverage starts.
 const fn icon_coverage() -> usize {
     assert!(
         starts_with(ICONS, b"P4KI"),
@@ -186,7 +172,6 @@ const fn icon_coverage() -> usize {
     at
 }
 
-/// The coverage of an icon in rows of the side of its size.
 pub(crate) fn icon(icon: Icon, size: IconSize) -> &'static [u8] {
     let side = usize::from(size.px());
     let before: usize = IconSize::ALL

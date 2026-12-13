@@ -3,9 +3,6 @@ use sha2::{Digest, Sha256};
 
 use crate::support::{Frame, at, every_pixel};
 
-/// The digest of each sample frame, which whoever changes a frame records after viewing its exported image.
-///
-/// `mise x -- just screens` exports the images and prints the digests.
 const RECORDED: [(&str, &str); 36] = [
     (
         "shapes",

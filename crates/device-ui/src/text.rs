@@ -4,13 +4,11 @@ use crate::{
     tables::{Face, Symbol, TEXT_FACES},
 };
 
-/// The fractions of a pixel that an advance counts.
 const ADVANCE_UNITS: i32 = 64;
 const FIRST: char = ' ';
 const LAST: char = '~';
 const UNKNOWN: char = '?';
 
-/// One size and weight of text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextStyle {
     Caption,
@@ -20,7 +18,6 @@ pub enum TextStyle {
 }
 
 impl TextStyle {
-    /// Every style from the smallest to the largest.
     pub const ALL: [Self; 4] = [Self::Caption, Self::Body, Self::Title, Self::Value];
 
     const fn face(self) -> &'static Face {
@@ -36,25 +33,21 @@ impl TextStyle {
         self.face().symbols[shown as usize - FIRST as usize]
     }
 
-    /// The side of the em square in pixels.
     #[must_use]
     pub const fn em_px(self) -> u16 {
         self.face().em_px
     }
 
-    /// The rows that a line needs over its baseline.
     #[must_use]
     pub const fn ascent(self) -> u16 {
         self.face().ascent
     }
 
-    /// The rows that a line needs below its baseline.
     #[must_use]
     pub const fn descent(self) -> u16 {
         self.face().descent
     }
 
-    /// The columns that a text takes.
     #[must_use]
     pub fn width(self, text: &str) -> u16 {
         self.columns(text.chars())
@@ -68,10 +61,8 @@ impl TextStyle {
     }
 }
 
-/// The mark that follows the start of a text too wide for its place.
 const CUT: &str = "...";
 
-/// Which part of a text sits on its position.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Align {
     Start,
@@ -79,20 +70,15 @@ pub enum Align {
     End,
 }
 
-/// The pixel that holds a coordinate.
 const fn pixel(length: Length) -> i32 {
     (length.units() + Length::UNITS / 2).div_euclid(Length::UNITS)
 }
 
 impl Canvas<'_> {
-    /// Writes one line whose baseline passes through `at`.
-    ///
-    /// A character outside the printable basic set shows as a question mark.
     pub fn text(&mut self, style: TextStyle, text: &str, at: Position, align: Align, ink: Ink) {
         self.line(style, text.chars(), at, align, ink);
     }
 
-    /// Writes the characters of one line whose baseline passes through `at`.
     pub(crate) fn line(
         &mut self,
         style: TextStyle,
@@ -124,9 +110,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Writes one line no wider than `width`, in the first of `styles` that holds the whole text.
-    ///
-    /// A text too wide for every style shows its start in the last style, followed by three periods.
     pub fn text_within(
         &mut self,
         styles: &[TextStyle],
@@ -153,7 +136,6 @@ impl Canvas<'_> {
         }
     }
 
-    /// Lays ink through a coverage table whose rows hold `width` columns.
     pub(crate) fn stamp(&mut self, coverage: &[u8], width: usize, left: i32, top: i32, ink: Ink) {
         if width == 0 {
             return;

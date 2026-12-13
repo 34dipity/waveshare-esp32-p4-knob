@@ -1,7 +1,6 @@
 use device_core::input::contact::Point;
 use device_ui::canvas::{Canvas, PANEL, PIXELS, SIDE};
 
-/// A frame that starts with a pattern, so a canvas that paints nothing shows.
 pub struct Frame(Vec<u8>);
 
 impl Frame {
@@ -19,7 +18,6 @@ impl Frame {
     }
 }
 
-/// Every pixel of the square with whether it lies on the round panel.
 pub fn every_pixel() -> impl Iterator<Item = (u16, u16, bool)> {
     (0..SIDE).flat_map(|y| (0..SIDE).map(move |x| (x, y, PANEL.contains(Point { x, y }))))
 }
@@ -30,14 +28,10 @@ pub fn at(canvas: &Canvas<'_>, x: u16, y: u16) -> u8 {
         .unwrap_or_else(|| unreachable!("pixel {x}, {y} lies in the square"))
 }
 
-/// The coverage that the edge rule gives a pixel whose middle lies `distance` pixels outside a shape.
 pub fn coverage(distance: f64) -> f64 {
     ((0.5 - distance) * 256.0).clamp(0.0, 255.0)
 }
 
-/// Compares every pixel of the round panel with a signed distance in pixels, measured from the pixel's middle.
-///
-/// A pixel can differ by `slack` levels, which absorbs the rounding of fixed point distances.
 pub fn assert_matches(canvas: &Canvas<'_>, slack: f64, distance: impl Fn(f64, f64) -> f64) {
     for (x, y, inside) in every_pixel() {
         let expected = if inside {
@@ -53,7 +47,6 @@ pub fn assert_matches(canvas: &Canvas<'_>, slack: f64, distance: impl Fn(f64, f6
     }
 }
 
-/// The columns and rows that hold a pixel other than `ground`, as half-open ranges.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Painted {
     pub left: u16,
@@ -62,7 +55,6 @@ pub struct Painted {
     pub bottom: u16,
 }
 
-/// The box around every pixel that differs from `ground`, or `None` when no pixel does.
 pub fn painted(canvas: &Canvas<'_>, ground: u8) -> Option<Painted> {
     every_pixel()
         .filter(|(x, y, inside)| *inside && at(canvas, *x, *y) != ground)
@@ -84,7 +76,6 @@ pub fn painted(canvas: &Canvas<'_>, ground: u8) -> Option<Painted> {
         })
 }
 
-/// The painted area in pixels.
 pub fn area(canvas: &Canvas<'_>) -> f64 {
     canvas
         .pixels()

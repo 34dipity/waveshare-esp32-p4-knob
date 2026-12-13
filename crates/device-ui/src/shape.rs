@@ -7,14 +7,12 @@ use crate::{
 
 const UNITS: i64 = Length::UNITS as i64;
 
-/// The pixels that a shape can reach, clipped to the square.
 struct Bounds {
     columns: Range<u16>,
     rows: Range<u16>,
 }
 
 impl Bounds {
-    /// Takes a box in length units and adds one pixel on each side for the faded edge.
     fn around(left: i64, top: i64, right: i64, bottom: i64) -> Self {
         let first = |edge: i64| clipped(edge.div_euclid(UNITS).saturating_sub(1));
         let end = |edge: i64| clipped(edge.div_euclid(UNITS).saturating_add(2));
@@ -43,36 +41,26 @@ const fn widened((across, down): (i32, i32)) -> (i64, i64) {
     (across as i64, down as i64)
 }
 
-/// A positive value when `to` points clockwise of `from` on the panel, within half a turn.
 const fn clockwise(from: (i64, i64), to: (i64, i64)) -> i64 {
     from.0 * to.1 - from.1 * to.0
 }
 
-/// The distance over which an edge fades on each side, which is half a pixel.
 const FADE: i64 = UNITS / 2;
-/// The coverage of a pixel that takes full ink.
 const FULL: i64 = u8::MAX as i64;
-/// The inner edge of a band that reaches its center.
 const NO_INNER_EDGE: i64 = -(1 << 40);
 
-/// The squared distance from the origin to a point in length units.
 const fn squared(across: i64, down: i64) -> u64 {
     across.unsigned_abs().pow(2) + down.unsigned_abs().pow(2)
 }
 
-/// The distance from the origin to a point in length units.
 fn reach(across: i64, down: i64) -> i64 {
     i64::try_from(squared(across, down).isqrt()).unwrap_or(i64::MAX)
 }
 
-/// Reports whether the whole part of a square root reaches an edge.
 const fn reaches(squared: u64, edge: i64) -> bool {
     edge <= 0 || squared >= edge.unsigned_abs().pow(2)
 }
 
-/// The signed distance from a band between two circles to a point at a squared distance from their center.
-///
-/// A point where the fade has ended takes the bound of the fade, so the square root runs in the faded edges alone.
 fn outside_band(squared: u64, inner: i64, outer: i64) -> i64 {
     if reaches(squared, outer + FADE) || !reaches(squared, inner - FADE + 1) {
         return FADE;
@@ -84,10 +72,6 @@ fn outside_band(squared: u64, inner: i64, outer: i64) -> i64 {
     (from_center - outer).max(inner - from_center)
 }
 
-/// Inks every pixel by how far its middle lies inside a shape.
-///
-/// `outside` returns the signed distance to the shape's edge in length units, which is negative inside.
-/// The ink fades from full to none while that distance grows from half a pixel inside to half a pixel outside.
 fn paint(canvas: &mut Canvas<'_>, bounds: &Bounds, ink: Ink, outside: impl Fn(i64, i64) -> i64) {
     for row in bounds.rows.clone() {
         let lit = span(row);
@@ -105,7 +89,6 @@ fn paint(canvas: &mut Canvas<'_>, bounds: &Bounds, ink: Ink, outside: impl Fn(i6
 }
 
 impl Canvas<'_> {
-    /// Paints a disc whose edge fades over one pixel, or nothing without a radius.
     pub fn disc(&mut self, center: Position, radius: Length, ink: Ink) {
         if radius <= Length::ZERO {
             return;
@@ -118,9 +101,6 @@ impl Canvas<'_> {
         });
     }
 
-    /// Paints the band that reaches `thickness` inward from a circle of the given radius.
-    ///
-    /// A band that reaches the center is a disc, and a band without a radius or a thickness paints nothing.
     pub fn ring(&mut self, center: Position, radius: Length, thickness: Length, ink: Ink) {
         if thickness <= Length::ZERO {
             return;
@@ -138,9 +118,6 @@ impl Canvas<'_> {
         });
     }
 
-    /// Paints a box whose corners turn with the given radius, up to half its shorter side.
-    ///
-    /// A box without a width or a height paints nothing.
     pub fn rounded_rectangle(&mut self, rectangle: Rectangle, corner: Length, ink: Ink) {
         let (left, top) = (units(rectangle.left), units(rectangle.top));
         let (width, height) = (units(rectangle.width), units(rectangle.height));
@@ -161,9 +138,6 @@ impl Canvas<'_> {
         });
     }
 
-    /// Paints the part of a ring that sweeps clockwise from a direction, with round ends.
-    ///
-    /// An arc without a sweep is a dot at its start, and an arc without a radius or a thickness paints nothing.
     pub fn arc(
         &mut self,
         center: Position,
@@ -214,7 +188,6 @@ impl Canvas<'_> {
         });
     }
 
-    /// Paints a stroke of the given thickness with round ends, or nothing without a thickness.
     pub fn capsule(&mut self, from: Position, to: Position, thickness: Length, ink: Ink) {
         if thickness <= Length::ZERO {
             return;

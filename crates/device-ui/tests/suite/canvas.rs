@@ -194,7 +194,6 @@ fn an_offset_moves_each_pixel_in_panel_space_after_the_turn() {
     assert_eq!(lit, [302 * usize::from(SIDE) + 367]);
 }
 
-/// Whether a panel pixel lies on the round panel.
 fn on_panel(x: i32, y: i32) -> bool {
     u16::try_from(y)
         .ok()

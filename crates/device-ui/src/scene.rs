@@ -23,45 +23,25 @@ use device_core::{
     system::{Holdings, Radios, ReportHost, SystemRows, WirelessRows},
 };
 
-/// What the device reads from outside its profile and its settings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Status {
-    /// The output volume that the host reports, when it reports one.
     pub volume: Option<u8>,
-    /// The battery that the power manager states.
     pub battery: Battery,
-    /// The answers of the bus chips.
     pub bus: BusAnswers,
-    /// The counters of the USB port.
     pub usb: UsbCounters,
-    /// The answer of the last check of the card slot, or none before the first one.
     pub card: Option<CardAnswer>,
-    /// The counters of the host link that the core task read last.
     pub link: LinkCounters,
-    /// The profile of each slot and the slot in use.
     pub shelf: Shelf,
-    /// The output path and the counters of the sounds that the core task read last.
     pub audio: AudioCounters,
-    /// The input path and the loudest sample of each microphone that the core task took last.
     pub microphones: MicrophoneReading,
-    /// The start of each part and the counters of the program that the core task read last.
     pub program: ProgramReading,
-    /// The link to the network and the last synchronization of the clock that the core task read last.
     pub wifi: WifiReading,
-    /// Where the client of the broker stands, which the core task read last.
     pub broker: ClientPhase,
-    /// The gauges that a host gave, which the core task read last.
     pub gauges: HostGauges,
-    /// The radio parts that the board holds, which the system list and the wireless list follow.
     pub radios: Radios,
-    /// The link that carries the reports, which the layer view names, or none while no host holds a link.
     pub carrier: Option<Transport>,
 }
 
-/// Draws the screen of one view of a profile, with the settings in effect and the status of the device.
-///
-/// A layer or a page that the profile lacks draws nothing.
-/// A layer that turns the volume shows the volume that the host reports, when it reports one.
 pub fn draw(
     canvas: &mut Canvas<'_>,
     profile: &Profile,

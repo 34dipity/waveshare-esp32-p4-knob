@@ -316,7 +316,6 @@ struct Arc {
 }
 
 impl Arc {
-    /// The start and the sweep in radians, after the rounding to steps that the canvas applies.
     fn turns(&self) -> (f64, f64) {
         let radians = |steps: u16| f64::from(steps) / f64::from(Angle::TURN) * TAU;
         (
