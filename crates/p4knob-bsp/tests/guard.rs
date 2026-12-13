@@ -54,3 +54,18 @@ fn the_motor_requires_a_running_timer_and_stale_stops_cannot_shorten_a_tail() {
     }));
     assert_eq!(calls, 3);
 }
+
+#[test]
+fn corrections_keep_the_fraction_and_reject_unrepresentable_tick_scales() {
+    for per_us in [80, 160, 360, 400, u32::MAX / 16 + 1] {
+        let Some(mut timer) = Counter::new(0, [10, 20], per_us) else {
+            unreachable!()
+        };
+        let cycles = per_us + per_us * 3 / 4;
+        assert_eq!(timer.sample(cycles, [0, 1]), [Some(38), Some(48)]);
+        assert_eq!(timer.sample(cycles + 1, [1, 1]), [Some(38), Some(48)]);
+    }
+    for invalid in [u32::MAX / 16 + 2, u32::MAX] {
+        assert_eq!(Counter::new(0, [10, 20], invalid), None);
+    }
+}
