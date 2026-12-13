@@ -81,3 +81,20 @@ impl<B: Bus> Link<B> {
         Ok(())
     }
 }
+
+impl<B: Bus> Link<B> {
+    pub fn credits(&mut self) -> Result<u32, Fault> {
+        Ok(0)
+    }
+    pub fn send(
+        &mut self,
+        _function: Function,
+        _buffer: &mut [u8],
+        _length: usize,
+    ) -> Result<(), Fault> {
+        Ok(())
+    }
+    pub fn download(&mut self, _bytes: &mut [u8]) -> Result<(), Fault> {
+        Ok(())
+    }
+}

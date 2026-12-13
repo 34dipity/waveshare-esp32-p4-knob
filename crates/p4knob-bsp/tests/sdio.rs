@@ -149,3 +149,55 @@ fn each_bus_error_releases_the_slot_before_retry() -> Result<(), Fault> {
 fn exhausted_dma_buffers_release_the_slot_before_retry() -> Result<(), Fault> {
     fail_start(Fault::NoMemory)
 }
+
+#[test]
+fn firmware_writes_spend_no_credits_and_packets_count_the_final_block() -> Result<(), Fault> {
+    let mut trace = Trace {
+        registers: vec![(0x44, 0x1001_ffff)],
+        ..Default::default()
+    };
+    let mut link = Link::open(Slot(&mut trace))?;
+    link.download(&mut [7; 16])?;
+    assert_eq!(link.credits()?, 1);
+    link.send(Function::Wifi, &mut [9; 516], 513)?;
+    assert_eq!(link.credits()?, 4095);
+    link.send(Function::Bluetooth, &mut [1; 512], 512)?;
+    assert_eq!(link.credits()?, 4095);
+    drop(link);
+    use Function::{Bluetooth, Wifi};
+    assert_eq!(
+        &trace.steps[21..],
+        &[
+            Step::Write(Wifi, 0x1f7f0, vec![7; 16], false),
+            Step::Read(Wifi, 0x44, 4, false),
+            Step::Write(Wifi, 0x1f5ff, vec![9; 512], true),
+            Step::Write(Wifi, 0x1f5ff, vec![9, 0, 0, 0], false),
+            Step::Read(Wifi, 0x44, 4, false),
+            Step::Write(Bluetooth, 0, vec![1; 512], true),
+            Step::Read(Wifi, 0x44, 4, false),
+        ]
+    );
+    Ok(())
+}
+
+#[test]
+fn a_short_buffer_or_failed_write_spends_no_credit() -> Result<(), Fault> {
+    let mut trace = Trace {
+        registers: vec![(0x44, 0x0005_0000)],
+        fail: Some((22, Fault::Bus(9))),
+        ..Default::default()
+    };
+    let mut link = Link::open(Slot(&mut trace))?;
+    for len in [0, 5, 6, usize::MAX] {
+        assert_eq!(
+            link.send(Function::Wifi, &mut [1; 5], len),
+            Err(Fault::Size)
+        );
+    }
+    assert_eq!(
+        link.send(Function::Wifi, &mut [0; 4], 4),
+        Err(Fault::Bus(9))
+    );
+    assert_eq!(link.credits()?, 5);
+    Ok(())
+}
