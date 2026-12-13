@@ -102,19 +102,19 @@ struct Updating<U> {
 }
 
 impl<U: UpdateIo> Updating<U> {
-    fn open(&mut self, length: u32) -> Answer<'static> {
-        self.abandon();
+    async fn open(&mut self, length: u32) -> Answer<'static> {
+        self.abandon().await;
         let Ok(transfer) = Transfer::open(length) else {
             return refused(Kind::Update, Refusal::Length);
         };
-        if self.port.begin(length).is_err() {
+        if self.port.begin(length).await.is_err() {
             return refused(Kind::Update, Refusal::Store);
         }
         self.open = Some(transfer);
         Answer::Reply(Message::Opened)
     }
 
-    fn take(&mut self, offset: u32, chunk: &[u8]) -> Answer<'static> {
+    async fn take(&mut self, offset: u32, chunk: &[u8]) -> Answer<'static> {
         let Some(transfer) = self.open else {
             return refused(Kind::Chunk, Refusal::Closed);
         };
@@ -122,32 +122,35 @@ impl<U: UpdateIo> Updating<U> {
             Ok(next) => next,
             Err(fault) => return refused(Kind::Chunk, reason(fault)),
         };
-        if self.port.write(chunk).is_err() {
-            self.abandon();
+        if self.port.write(chunk).await.is_err() {
+            self.abandon().await;
             return refused(Kind::Chunk, Refusal::Store);
         }
         self.open = Some(next);
         Answer::Reply(Message::Taken { end: next.taken() })
     }
 
-    fn finish(&mut self) -> Answer<'static> {
+    async fn finish(&mut self, serial: &impl ByteLink) -> Answer<'static> {
         let Some(transfer) = self.open else {
             return refused(Kind::Finish, Refusal::Closed);
         };
         if let Err(fault) = transfer.finish() {
             return refused(Kind::Finish, reason(fault));
         }
-        if self.port.finish().is_err() {
-            self.abandon();
+        if self.port.verify().await.is_err()
+            || !serial.current()
+            || self.port.activate().await.is_err()
+        {
+            self.abandon().await;
             return refused(Kind::Finish, Refusal::Store);
         }
         self.open = None;
         Answer::Boot(Message::Updated)
     }
 
-    fn abandon(&mut self) {
+    async fn abandon(&mut self) {
         if self.open.take().is_some() {
-            self.port.abandon();
+            self.port.abandon().await;
         }
     }
 }
@@ -158,7 +161,6 @@ fn answer<'r>(
     slots: Slots<'_>,
     store: &mut impl ProfileStore,
     secrets: &Secrets<impl CredentialsStore, impl BrokerStore>,
-    updating: &mut Updating<impl UpdateIo>,
     record: &'r mut [u8; RECORD_CAPACITY],
 ) -> Answer<'r> {
     match message {
@@ -236,9 +238,6 @@ fn answer<'r>(
                 Answer::Reply(Message::Forgotten)
             }
         }
-        Message::Update { length } => updating.open(length),
-        Message::Chunk { offset, bytes } => updating.take(offset, bytes.bytes()),
-        Message::Finish => updating.finish(),
         Message::Dial {
             lowest,
             highest,
@@ -257,7 +256,10 @@ fn answer<'r>(
             }
             None => refused(Kind::Gauges, Refusal::Gauge),
         },
-        Message::Welcome { .. }
+        Message::Update { .. }
+        | Message::Chunk { .. }
+        | Message::Finish
+        | Message::Welcome { .. }
         | Message::Record { .. }
         | Message::Action { .. }
         | Message::Written { .. }
@@ -349,7 +351,7 @@ pub async fn serial_task(
             Either3::First(Ok(count)) => count,
             Either3::First(Err(LinkLost)) => {
                 decoder.reset();
-                updating.abandon();
+                updating.abandon().await;
                 tally(system, |counters| {
                     counters.departures = counters.departures.saturating_add(1);
                 });
@@ -387,6 +389,11 @@ pub async fn serial_task(
             tally(system, |counters| {
                 counters.frames = counters.frames.saturating_add(1);
             });
+            if !serial.current() {
+                updating.abandon().await;
+                decoder.reset();
+                break;
+            }
             let decoded = message::decode(bytes);
             if decoded.is_err() {
                 tally(system, |counters| {
@@ -394,15 +401,10 @@ pub async fn serial_task(
                 });
             }
             let next = match decoded {
-                Ok(message) => answer(
-                    message,
-                    system,
-                    slots,
-                    &mut store,
-                    &secrets,
-                    &mut updating,
-                    record,
-                ),
+                Ok(Message::Update { length }) => updating.open(length).await,
+                Ok(Message::Chunk { offset, bytes }) => updating.take(offset, bytes.bytes()).await,
+                Ok(Message::Finish) => updating.finish(&serial).await,
+                Ok(message) => answer(message, system, slots, &mut store, &secrets, record),
                 Err(MessageFault::Format(_)) => refused(Kind::Hello, Refusal::Format),
                 Err(
                     MessageFault::Empty
@@ -411,6 +413,11 @@ pub async fn serial_task(
                     | MessageFault::Field { .. },
                 ) => Answer::Nothing,
             };
+            if !serial.current() && !matches!(next, Answer::Boot(_) | Answer::Restart(_)) {
+                updating.abandon().await;
+                decoder.reset();
+                break;
+            }
             match next {
                 Answer::Nothing => {}
                 Answer::Reply(reply) => {
@@ -448,7 +455,7 @@ pub async fn serial_task(
                 }
                 Answer::Boot(reply) => {
                     let _gone = send(&mut serial, &reply, payload, out).await;
-                    updating.port.boot();
+                    updating.port.boot().await;
                 }
                 Answer::Dial(dial) => {
                     system.events.send(Event::DialOpened(dial)).await;

@@ -1,13 +1,14 @@
-use crate::ffi::chip::ChipReport;
+use crate::ffi::{chip::ChipReport, usb::UsbDevice};
 use device_core::update::Revision;
 use device_runtime::ports::{UpdateFault, UpdateIo};
+use embassy_time::Timer;
 use esp_idf_svc::{
     hal::reset::restart,
     ota::{EspOta, SlotState},
     sys::{ESP_ERR_INVALID_STATE, ESP_ERR_TIMEOUT, EspError, OTA_WITH_SEQUENTIAL_WRITES},
 };
 use std::{
-    sync::mpsc::{Receiver, SyncSender, sync_channel},
+    sync::mpsc::{Receiver, SyncSender, TryRecvError, TrySendError, sync_channel},
     thread,
     time::Duration,
 };
@@ -20,7 +21,8 @@ const SEQUENTIAL: usize = OTA_WITH_SEQUENTIAL_WRITES as usize;
 enum Order {
     Begin,
     Write(Vec<u8>),
-    Finish,
+    Verify,
+    Activate,
     Abandon,
     Confirm(SyncSender<Confirmed>),
 }
@@ -54,13 +56,13 @@ pub struct OtaSlots {
 
 impl OtaSlots {
     #[must_use]
-    pub fn start() -> Self {
+    pub fn start(usb: Option<UsbDevice>) -> Self {
         let revision = Revision::new(ChipReport::read().revision);
         let (orders, taken) = sync_channel(1);
         let (answers, outcomes) = sync_channel(1);
         let spawned = thread::Builder::new()
             .stack_size(STACK_BYTES)
-            .spawn(move || serve(&taken, &answers));
+            .spawn(move || serve(&taken, &answers, usb));
         let worker = match spawned {
             Ok(_) => Some((orders, outcomes)),
             Err(error) => {
@@ -78,16 +80,22 @@ impl OtaSlots {
             .map(|(orders, _)| Confirmer(orders.clone()))
     }
 
-    fn order(&self, order: Order) -> Result<(), UpdateFault> {
+    async fn order(&self, mut order: Order) -> Result<(), UpdateFault> {
         let (orders, outcomes) = self.worker.as_ref().ok_or(UpdateFault)?;
-        orders.send(order).map_err(|_| UpdateFault)?;
-        match outcomes.recv() {
-            Ok(Ok(())) => Ok(()),
-            Ok(Err(error)) => {
-                log::warn!("update slot refused a step: {error}");
-                Err(UpdateFault)
+        loop {
+            match orders.try_send(order) {
+                Ok(()) => break,
+                Err(TrySendError::Disconnected(_)) => return Err(UpdateFault),
+                Err(TrySendError::Full(back)) => order = back,
             }
-            Err(_) => Err(UpdateFault),
+            Timer::after_millis(1).await;
+        }
+        loop {
+            match outcomes.try_recv() {
+                Ok(result) => return result.map_err(|_| UpdateFault),
+                Err(TryRecvError::Disconnected) => return Err(UpdateFault),
+                Err(TryRecvError::Empty) => Timer::after_millis(1).await,
+            }
         }
     }
 }
@@ -97,31 +105,34 @@ impl UpdateIo for OtaSlots {
         self.revision
     }
 
-    fn begin(&mut self, length: u32) -> Result<(), UpdateFault> {
+    async fn begin(&mut self, length: u32) -> Result<(), UpdateFault> {
         log::info!("update opens an image of {length} bytes");
-        self.order(Order::Begin)
+        self.order(Order::Begin).await
     }
 
-    fn write(&mut self, bytes: &[u8]) -> Result<(), UpdateFault> {
-        self.order(Order::Write(bytes.to_vec()))
+    async fn write(&mut self, bytes: &[u8]) -> Result<(), UpdateFault> {
+        self.order(Order::Write(bytes.to_vec())).await
     }
 
-    fn finish(&mut self) -> Result<(), UpdateFault> {
-        self.order(Order::Finish)
+    async fn verify(&mut self) -> Result<(), UpdateFault> {
+        self.order(Order::Verify).await
+    }
+    async fn activate(&mut self) -> Result<(), UpdateFault> {
+        self.order(Order::Activate).await
     }
 
-    fn abandon(&mut self) {
-        let _abandoned = self.order(Order::Abandon);
+    async fn abandon(&mut self) {
+        let _abandoned = self.order(Order::Abandon).await;
     }
 
-    fn boot(&mut self) {
+    async fn boot(&mut self) {
         log::info!("update finished, so the chip restarts into the new image");
-        thread::sleep(CONFIRMATION_WAIT);
+        Timer::after_millis(CONFIRMATION_WAIT.as_millis() as u64).await;
         restart();
     }
 }
 
-fn serve(orders: &Receiver<Order>, outcomes: &SyncSender<Outcome>) {
+fn serve(orders: &Receiver<Order>, outcomes: &SyncSender<Outcome>, usb: Option<UsbDevice>) {
     let mut ota = match EspOta::new() {
         Ok(ota) => ota,
         Err(error) => {
@@ -129,7 +140,11 @@ fn serve(orders: &Receiver<Order>, outcomes: &SyncSender<Outcome>) {
             for order in orders {
                 match order {
                     Order::Confirm(reply) => reply_to(&reply, Err(error)),
-                    Order::Begin | Order::Write(_) | Order::Finish | Order::Abandon => {
+                    Order::Begin
+                    | Order::Write(_)
+                    | Order::Verify
+                    | Order::Activate
+                    | Order::Abandon => {
                         answer(outcomes, Err(error));
                     }
                 }
@@ -140,8 +155,8 @@ fn serve(orders: &Receiver<Order>, outcomes: &SyncSender<Outcome>) {
     let mut next = orders.recv().ok();
     while let Some(order) = next {
         next = match order {
-            Order::Begin => session(&mut ota, orders, outcomes),
-            Order::Write(_) | Order::Finish => {
+            Order::Begin => session(&mut ota, orders, outcomes, usb),
+            Order::Write(_) | Order::Verify | Order::Activate => {
                 answer(
                     outcomes,
                     Err(EspError::from_infallible::<ESP_ERR_INVALID_STATE>()),
@@ -183,7 +198,9 @@ fn session(
     ota: &mut EspOta,
     orders: &Receiver<Order>,
     outcomes: &SyncSender<Outcome>,
+    usb: Option<UsbDevice>,
 ) -> Option<Order> {
+    let departure = usb.map(|d| d.serial_departures());
     let confirmed = confirm(ota);
     if let Err(error) = confirmed {
         log::warn!("running image stays unconfirmed before an update: {error}");
@@ -199,9 +216,37 @@ fn session(
     loop {
         match orders.recv().ok()? {
             Order::Write(bytes) => answer(outcomes, update.write(&bytes)),
-            Order::Finish => {
-                answer(outcomes, update.complete());
-                return orders.recv().ok();
+            Order::Activate => return Some(Order::Activate),
+            Order::Verify => {
+                let verified = match update.finish() {
+                    Ok(verified) => verified,
+                    Err(error) => {
+                        answer(outcomes, Err(error));
+                        return orders.recv().ok();
+                    }
+                };
+                answer(outcomes, Ok(()));
+                loop {
+                    match orders.recv().ok()? {
+                        Order::Confirm(reply) => reply_to(&reply, confirmed),
+                        Order::Activate => {
+                            let current = usb.is_some_and(|d| {
+                                d.serial_open() && Some(d.serial_departures()) == departure
+                            });
+                            let result = if current {
+                                verified.activate()
+                            } else {
+                                Err(EspError::from_infallible::<ESP_ERR_INVALID_STATE>())
+                            };
+                            answer(outcomes, result);
+                            return orders.recv().ok();
+                        }
+                        order @ (Order::Begin
+                        | Order::Write(_)
+                        | Order::Verify
+                        | Order::Abandon) => return Some(order),
+                    }
+                }
             }
             Order::Abandon => {
                 drop(update);

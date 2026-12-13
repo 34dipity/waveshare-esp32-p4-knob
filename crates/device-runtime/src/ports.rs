@@ -252,22 +252,20 @@ pub struct UpdateFault;
 
 pub trait UpdateIo {
     fn revision(&self) -> Revision;
-
-    fn begin(&mut self, length: u32) -> Result<(), UpdateFault>;
-
-    fn write(&mut self, bytes: &[u8]) -> Result<(), UpdateFault>;
-
-    fn finish(&mut self) -> Result<(), UpdateFault>;
-
-    fn abandon(&mut self);
-
-    fn boot(&mut self);
+    fn begin(&mut self, length: u32) -> impl Future<Output = Result<(), UpdateFault>>;
+    fn write(&mut self, bytes: &[u8]) -> impl Future<Output = Result<(), UpdateFault>>;
+    fn verify(&mut self) -> impl Future<Output = Result<(), UpdateFault>>;
+    fn activate(&mut self) -> impl Future<Output = Result<(), UpdateFault>>;
+    fn abandon(&mut self) -> impl Future<Output = ()>;
+    fn boot(&mut self) -> impl Future<Output = ()>;
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkLost;
 
 pub trait ByteLink {
+    fn current(&self) -> bool;
+
     fn read(&mut self, buffer: &mut [u8]) -> impl Future<Output = Result<usize, LinkLost>>;
 
     fn write(&mut self, bytes: &[u8]) -> impl Future<Output = Result<(), LinkLost>>;

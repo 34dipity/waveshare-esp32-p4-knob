@@ -197,7 +197,7 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
             profiles,
             credentials,
             brokers,
-            update: OtaSlots::start(),
+            update: OtaSlots::start(usb),
             serial: SerialLink::new(usb),
             program: Program::new(ProgramStart {
                 usb: usb_started,

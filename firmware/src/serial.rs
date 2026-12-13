@@ -30,6 +30,10 @@ impl SerialLink {
 }
 
 impl ByteLink for SerialLink {
+    fn current(&self) -> bool {
+        self.device
+            .is_some_and(|d| d.serial_open() && d.serial_departures() == self.seen)
+    }
     async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, LinkLost> {
         let Some(device) = self.device else {
             return pending().await;
@@ -77,7 +81,7 @@ impl ByteLink for SerialLink {
             return Err(LinkLost);
         };
         loop {
-            if !device.serial_open() || device.serial_departures() != self.seen {
+            if !self.current() {
                 return Err(LinkLost);
             }
             if device.serial_write(bytes, self.seen) {

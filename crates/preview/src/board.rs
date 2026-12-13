@@ -1652,6 +1652,16 @@ impl UpdateSlot {
     pub fn hold(&self, held: bool) {
         self.held.set(held);
     }
+    async fn ready(&self) {
+        poll_fn(|_| {
+            if self.held.get() {
+                Poll::Pending
+            } else {
+                Poll::Ready(())
+            }
+        })
+        .await
+    }
 
     const fn new() -> Self {
         Self {
@@ -1705,7 +1715,8 @@ impl UpdateIo for FakeUpdates<'_> {
         self.slot.revision.get()
     }
 
-    fn begin(&mut self, length: u32) -> Result<(), UpdateFault> {
+    async fn begin(&mut self, length: u32) -> Result<(), UpdateFault> {
+        self.slot.ready().await;
         if self.slot.refuses.get() {
             return Err(UpdateFault);
         }
@@ -1714,7 +1725,8 @@ impl UpdateIo for FakeUpdates<'_> {
         Ok(())
     }
 
-    fn write(&mut self, bytes: &[u8]) -> Result<(), UpdateFault> {
+    async fn write(&mut self, bytes: &[u8]) -> Result<(), UpdateFault> {
+        self.slot.ready().await;
         let Some((length, mut taken)) = self.slot.open.take() else {
             return Err(UpdateFault);
         };
@@ -1730,7 +1742,8 @@ impl UpdateIo for FakeUpdates<'_> {
         Ok(())
     }
 
-    fn finish(&mut self) -> Result<(), UpdateFault> {
+    async fn verify(&mut self) -> Result<(), UpdateFault> {
+        self.slot.ready().await;
         let Some((length, taken)) = self.slot.open.take() else {
             return Err(UpdateFault);
         };
@@ -1738,17 +1751,22 @@ impl UpdateIo for FakeUpdates<'_> {
             self.slot.open.set(Some((length, taken)));
             return Err(UpdateFault);
         }
+        self.slot.open.set(Some((length, taken)));
+        Ok(())
+    }
+    async fn activate(&mut self) -> Result<(), UpdateFault> {
+        let (_, taken) = self.slot.open.take().ok_or(UpdateFault)?;
         self.slot.image.set(Some(taken));
         self.note(UpdateStep::Finished);
         Ok(())
     }
 
-    fn abandon(&mut self) {
+    async fn abandon(&mut self) {
         self.slot.open.set(None);
         self.note(UpdateStep::Abandoned);
     }
 
-    fn boot(&mut self) {
+    async fn boot(&mut self) {
         self.slot.boots.set(self.slot.boots.get() + 1);
         self.note(UpdateStep::Boots);
     }
@@ -1781,6 +1799,9 @@ pub struct FakeSerial<'a> {
 }
 
 impl ByteLink for FakeSerial<'_> {
+    fn current(&self) -> bool {
+        self.line.up.get()
+    }
     async fn read(&mut self, buffer: &mut [u8]) -> Result<usize, LinkLost> {
         loop {
             if !self.pending.is_empty() {
@@ -3134,6 +3155,9 @@ impl<'a> Bench<'a> {
     }
 
     pub fn host(&mut self, incoming: Incoming) -> io::Result<()> {
+        if matches!(incoming, Incoming::Leave) {
+            self.rig.line.up.set(false);
+        }
         self.wires
             .serial
             .send(incoming)
