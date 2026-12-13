@@ -287,7 +287,7 @@ fn opening_a_link_keeps_enabled_functions_and_interrupts_enabled() -> Result<(),
     use Function::Wifi;
     let mut trace = Trace {
         width: Some(0x22),
-        registers: vec![(0x64, 0x01000061), (0xdc, 0x02000008)],
+        registers: [(0x64, 0x01000061), (0xdc, 0x02000008)].to_vec(),
         ..Default::default()
     };
     drop(Link::open(Slot(&mut trace))?);
@@ -296,14 +296,14 @@ fn opening_a_link_keeps_enabled_functions_and_interrupts_enabled() -> Result<(),
         assert!(trace.steps.contains(&Step::Write(
             Wifi,
             0x80,
-            vec![0x61, 0, 0, 1, index, 0xc0, 0, 0],
+            [0x61, 0, 0, 1, index, 0xc0, 0, 0].to_vec(),
             false
         )));
     }
     assert!(
         trace
             .steps
-            .contains(&Step::Write(Wifi, 0xdc, vec![8, 0, 0, 2], false))
+            .contains(&Step::Write(Wifi, 0xdc, [8, 0, 0, 2].to_vec(), false))
     );
     Ok(())
 }
@@ -349,7 +349,7 @@ fn a_packet_can_fill_the_entire_transfer_window() -> Result<(), Fault> {
 #[test]
 fn receiving_bluetooth_data_does_not_grant_send_credit() -> Result<(), Fault> {
     let mut trace = Trace {
-        registers: vec![(0x50, 0), (0x54, 1 << 25), (0x70, 1)],
+        registers: [(0x50, 0), (0x54, 1 << 25), (0x70, 1)].to_vec(),
         ..Default::default()
     };
     let mut link = Link::open(Slot(&mut trace))?;

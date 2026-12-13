@@ -267,7 +267,7 @@ fn a_failed_bluetooth_write_leaves_the_first_credit_and_sequence_available() -> 
     drop(worker);
     assert_eq!(
         script.sent[3],
-        (Bluetooth, vec![9, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0])
+        (Bluetooth, [9, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0].to_vec())
     );
     Ok(())
 }
