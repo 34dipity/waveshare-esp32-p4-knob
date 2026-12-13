@@ -179,3 +179,145 @@ fn follow_fragmented_roots_and_stop_on_corrupt_chains() -> Result<(), Fault> {
     }
     Ok(())
 }
+
+use device_core::diagnostics::CardAnswer::{Ready, Silent, Unformatted};
+use p4knob_bsp::card::{Media, Reader};
+use std::cell::Cell;
+
+#[derive(Default)]
+struct Socket {
+    active: Cell<bool>,
+    mounts: Cell<u32>,
+    healthy: Cell<bool>,
+    used: Cell<bool>,
+    missing: Cell<bool>,
+    damaged: Cell<bool>,
+    supply: Cell<bool>,
+}
+
+struct Inserted<'a>(&'a Socket);
+
+impl Drop for Inserted<'_> {
+    fn drop(&mut self) {
+        assert!(self.0.active.replace(false));
+    }
+}
+
+impl Socket {
+    fn open(&self) -> Result<Inserted<'_>, Fault> {
+        assert!(!self.active.get());
+        if self.supply.get() {
+            return Err(Fault::Silent);
+        }
+        self.mounts.set(self.mounts.get() + 1);
+        self.healthy.set(true);
+        self.active.set(true);
+        Ok(Inserted(self))
+    }
+}
+impl Media for Inserted<'_> {
+    fn ready(&mut self) -> bool {
+        self.0.healthy.get()
+    }
+}
+impl Disk for Inserted<'_> {
+    fn sectors(&self) -> u32 {
+        8192
+    }
+    fn read(&mut self, index: u32, buffer: &mut Sector) -> Result<(), Fault> {
+        match index {
+            0 if self.0.missing.get() => buffer.fill(0),
+            0 => *buffer = *Card::volume(12, 0, 32).sector(0),
+            1 if self.0.damaged.get() => return Err(Fault::Silent),
+            1 => {
+                buffer.fill(0);
+                buffer[3] = u8::from(self.0.used.get());
+            }
+            _ => *buffer = directory(),
+        }
+        Ok(())
+    }
+}
+
+const ANSWER: device_core::diagnostics::CardAnswer = Ready {
+    size: 4194304,
+    free: 32768,
+};
+
+#[test]
+fn a_formatted_card_reports_physical_capacity_and_free_space() {
+    let slot = Socket::default();
+    let mut reader = Reader::new();
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    assert!(slot.active.get());
+    assert_eq!(reader.root_entries(), Ok(2));
+}
+
+#[test]
+fn an_unformatted_card_is_inspected_again() {
+    let slot = Socket::default();
+    slot.missing.set(true);
+    let mut reader = Reader::new();
+    assert_eq!(reader.check(|| slot.open()), Unformatted);
+    assert!(!slot.active.get());
+    slot.missing.set(false);
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    assert_eq!(slot.mounts.get(), 2);
+}
+
+#[test]
+fn a_silent_slot_has_no_volume() {
+    let mut reader = Reader::<Inserted<'_>>::new();
+    assert_eq!(reader.check(|| Err(Fault::Silent)), Silent);
+    assert_eq!(reader.root_entries(), Err(Fault::Silent));
+}
+
+#[test]
+fn a_responding_card_stays_mounted_but_refreshes_its_free_space() {
+    let slot = Socket::default();
+    let mut reader = Reader::new();
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    slot.used.set(true);
+    assert_eq!(
+        reader.check(|| slot.open()),
+        Ready {
+            size: 4194304,
+            free: 31744
+        }
+    );
+    assert_eq!(slot.mounts.get(), 1);
+}
+
+#[test]
+fn an_absent_card_leaves_before_a_fresh_mount() {
+    let slot = Socket::default();
+    let mut reader = Reader::new();
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    slot.healthy.set(false);
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    assert_eq!(slot.mounts.get(), 2);
+}
+
+#[test]
+fn a_refused_supply_prevents_mounting_and_can_be_claimed_again() {
+    let slot = Socket::default();
+    let mut reader = Reader::new();
+    slot.supply.set(true);
+    assert_eq!(reader.check(|| slot.open()), Silent);
+    assert_eq!(slot.mounts.get(), 0);
+    slot.supply.set(false);
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+}
+
+#[test]
+fn an_unreadable_volume_leaves_the_slot() {
+    let slot = Socket::default();
+    let mut reader = Reader::new();
+    slot.damaged.set(true);
+    assert_eq!(reader.check(|| slot.open()), Silent);
+    assert!(!slot.active.get());
+    assert_eq!(reader.root_entries(), Err(Fault::Silent));
+    slot.damaged.set(false);
+    assert_eq!(reader.check(|| slot.open()), ANSWER);
+    assert_eq!(slot.mounts.get(), 2);
+}

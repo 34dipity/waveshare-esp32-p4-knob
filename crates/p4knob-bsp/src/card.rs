@@ -71,3 +71,30 @@ impl<D: Driver> Controller<D> {
         Ok(())
     }
 }
+
+use crate::fat::{Disk, Fault, Volume};
+use device_core::diagnostics::CardAnswer;
+
+pub trait Media: Disk {
+    fn ready(&mut self) -> bool;
+}
+
+pub struct Reader<M>(Option<(M, Volume)>);
+
+impl<M> Default for Reader<M> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
+impl<M: Media> Reader<M> {
+    pub const fn new() -> Self {
+        Self(None)
+    }
+    pub fn check(&mut self, _open: impl FnOnce() -> Result<M, Fault>) -> CardAnswer {
+        CardAnswer::Unformatted
+    }
+    pub fn root_entries(&mut self) -> Result<u64, Fault> {
+        Err(Fault::Unformatted)
+    }
+}
