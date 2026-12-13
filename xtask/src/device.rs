@@ -255,14 +255,11 @@ fn cargo(variant: Variant, toolchain: &str, operation: &[&str]) -> Result<Built,
         .join(variant.framework())
         .join("components");
     let mut compiled = std::collections::BTreeSet::new();
-    for relative in [
-        "build/compile_commands.json",
-        "build/bootloader/compile_commands.json",
-    ] {
+    for (relative, expected) in xtask::native::sources(variant) {
         let path = framework.join(relative);
         let commands = fs::read_to_string(&path).map_err(|error| at(&path, error))?;
         let files = xtask::native::check_commands(&commands, &components, &framework)
-            .and_then(|inputs| inputs.approved(""))
+            .and_then(|inputs| inputs.approved(expected))
             .map_err(|error| at(&path, error))?;
         if relative == "build/compile_commands.json" {
             compiled = files;
