@@ -14,6 +14,7 @@ pub mod pins;
 pub mod radio;
 pub mod sampling;
 pub mod sdio;
+pub mod sip;
 pub mod stack;
 pub mod timing;
 pub mod usb;
