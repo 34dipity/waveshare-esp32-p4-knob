@@ -308,3 +308,25 @@ fn local_patches_preserve_the_original_comments_without_adding_explanations() {
         Some(2)
     );
 }
+
+#[test]
+fn raw_documentation_attributes_follow_the_same_rule_in_code_and_vendor_patches() {
+    for source in [
+        "#[r#doc = \"Extra.\"] pub fn work() {}",
+        "#![r#doc = include_str!(\"guide.md\")]",
+        "#[cfg_attr(test, r#doc = \"Extra.\")] pub struct Case;",
+        "macro_rules! item { ($text:literal) => { #[r#doc = $text] struct Case; } }",
+    ] {
+        assert_eq!(violation("src/lib.rs", source), Some(1), "{source}");
+        assert_eq!(
+            xtask::comments::patch_violation("src/lib.rs", "", source),
+            Some(1),
+            "{source}"
+        );
+        assert_eq!(
+            xtask::comments::patch_violation("src/lib.rs", source, source),
+            None,
+            "{source}"
+        );
+    }
+}
