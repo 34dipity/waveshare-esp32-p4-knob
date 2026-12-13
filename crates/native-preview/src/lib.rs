@@ -8,15 +8,55 @@ pub struct Viewport {
 }
 
 impl Viewport {
-    pub fn touch(&self, x: f64, y: f64) -> Option<Point> {
-        device_preview::input::point(x as f32, y as f32)
+    fn axis(self, coordinate: u32, extent: u32) -> Option<u16> {
+        let side = self.width.min(self.height);
+        let offset = coordinate.checked_sub((extent - side) / 2)?;
+        if offset >= side {
+            return None;
+        }
+        Some((u64::from(offset) * u64::from(SIDE) / u64::from(side)) as u16)
     }
-    pub fn draw(&self, panel: &[u32], buffer: &mut [u32]) -> bool {
-        let _ = SIDE;
-        if panel.len() != buffer.len() {
+
+    #[must_use]
+    pub fn touch(self, x: f64, y: f64) -> Option<Point> {
+        if !x.is_finite() || !y.is_finite() || x < 0.0 || y < 0.0 {
+            return None;
+        }
+        Some(Point {
+            x: self.axis(x as u32, self.width)?,
+            y: self.axis(y as u32, self.height)?,
+        })
+    }
+
+    #[must_use]
+    pub fn draw(self, panel: &[u32], buffer: &mut [u32]) -> bool {
+        let side = usize::from(SIDE);
+        if buffer.is_empty()
+            || self
+                .width
+                .checked_mul(self.height)
+                .map(|size| size as usize)
+                != Some(buffer.len())
+            || panel.len() != side * side
+        {
             return false;
         }
-        buffer.copy_from_slice(panel);
+        if self.width == u32::from(SIDE) && self.height == self.width {
+            buffer.copy_from_slice(panel);
+            return true;
+        }
+        for (y, row) in buffer.chunks_exact_mut(self.width as usize).enumerate() {
+            let Some(line) = self.axis(y as u32, self.height) else {
+                row.fill(0);
+                continue;
+            };
+            let at = usize::from(line) * side;
+            for (x, pixel) in row.iter_mut().enumerate() {
+                *pixel = self
+                    .axis(x as u32, self.width)
+                    .map_or(0, |column| panel[at + usize::from(column)]);
+            }
+        }
         true
     }
 }
