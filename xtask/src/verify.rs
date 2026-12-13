@@ -14,11 +14,16 @@ use xtask::{
 
 const DOCKERFILE: &str = "verification/Dockerfile";
 const IMAGE_IDENTITY: &str = "target/verification-image.id";
-const PROOFS: &str = "crates/device-core/src/proofs.rs";
+const PACKAGES: [&str; 5] = [
+    "device-core",
+    "device-runtime",
+    "device-sockets",
+    "host-link",
+    "p4knob-bsp",
+];
 const CORE_SOURCES: &str = "crates/device-core/src";
 const CAMPAIGN_PATHS: [&str; 3] = ["crates/device-core", "Cargo.lock", INVENTORY];
 const FUZZ_TARGETS: &str = "fuzz/fuzz_targets";
-const CORE_TESTS: &str = "crates/device-core/tests";
 const COVERED_DIGEST: &str = "P4KNOB_COVERED_SHA256";
 const MEMORY: &str = "2048m";
 const PROCESSORS: &str = "2";
@@ -67,12 +72,43 @@ fn rust_files(directory: &Path) -> Result<Vec<String>, TaskError> {
 
 pub fn check() -> Result<(), TaskError> {
     let inventory = inventory()?;
-    let proofs = fs::read_to_string(PROOFS).map_err(|error| at(Path::new(PROOFS), error))?;
-    let proofs = harnesses(&proofs);
     let targets = stems(FUZZ_TARGETS)?;
-    let tests = stems(CORE_TESTS)?;
-    let mut files = rust_files(Path::new(CORE_SOURCES))?;
-    files.retain(|file| file != PROOFS);
+    let mut proofs = Vec::new();
+    let mut files = Vec::new();
+    let mut tests = Vec::new();
+    for package in PACKAGES {
+        let qualify = |name: String| {
+            if package == "device-core" {
+                name
+            } else {
+                format!("{package}::{name}")
+            }
+        };
+        let directory = format!("crates/{package}");
+        let sources = Path::new(&directory).join("src");
+        let module = sources.join("proofs.rs");
+        if module.is_file() {
+            let code = fs::read_to_string(&module).map_err(|error| at(&module, error))?;
+            let local = harnesses(&code);
+            if local.is_empty() {
+                return Err(TaskError(format!(
+                    "{} needs proof bounds and cover properties",
+                    module.display()
+                )));
+            }
+            proofs.extend(local.into_iter().map(qualify));
+        }
+        tests.extend(
+            stems(&format!("{directory}/tests"))?
+                .into_iter()
+                .map(qualify),
+        );
+        files.extend(
+            rust_files(&sources)?
+                .into_iter()
+                .filter(|file| Path::new(file) != module),
+        );
+    }
 
     Sources {
         harnesses: &names(&proofs),
@@ -106,6 +142,7 @@ pub fn image() -> Result<(), TaskError> {
 }
 
 pub fn bounded(suite: Suite) -> Result<(), TaskError> {
+    check()?;
     let image = image_identity()?;
     for directory in assurance::output_directories(suite) {
         fs::create_dir_all(directory).map_err(|error| at(Path::new(directory), error))?;

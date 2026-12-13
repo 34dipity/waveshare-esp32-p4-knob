@@ -54,6 +54,55 @@ mutation_files = [
   "crates/device-core/src/tools.rs",
   "crates/device-core/src/update.rs",
   "crates/device-core/src/wifi.rs",
+  "crates/device-runtime/src/audio.rs",
+  "crates/device-runtime/src/board.rs",
+  "crates/device-runtime/src/broker.rs",
+  "crates/device-runtime/src/bus.rs",
+  "crates/device-runtime/src/capture.rs",
+  "crates/device-runtime/src/console.rs",
+  "crates/device-runtime/src/display.rs",
+  "crates/device-runtime/src/lib.rs",
+  "crates/device-runtime/src/motor.rs",
+  "crates/device-runtime/src/network.rs",
+  "crates/device-runtime/src/pace.rs",
+  "crates/device-runtime/src/ports.rs",
+  "crates/device-runtime/src/serial.rs",
+  "crates/device-runtime/src/slots.rs",
+  "crates/device-runtime/src/state.rs",
+  "crates/device-runtime/src/store.rs",
+  "crates/device-runtime/src/tasks.rs",
+  "crates/device-runtime/src/usb.rs",
+  "crates/device-sockets/src/broker.rs",
+  "crates/device-sockets/src/broker_wire.rs",
+  "crates/device-sockets/src/lib.rs",
+  "crates/device-sockets/src/sntp.rs",
+  "crates/host-link/src/cobs.rs",
+  "crates/host-link/src/crc.rs",
+  "crates/host-link/src/frame.rs",
+  "crates/host-link/src/lib.rs",
+  "crates/host-link/src/message.rs",
+  "crates/p4knob-bsp/src/audio.rs",
+  "crates/p4knob-bsp/src/bus.rs",
+  "crates/p4knob-bsp/src/card.rs",
+  "crates/p4knob-bsp/src/console.rs",
+  "crates/p4knob-bsp/src/contact.rs",
+  "crates/p4knob-bsp/src/coprocessor.rs",
+  "crates/p4knob-bsp/src/display.rs",
+  "crates/p4knob-bsp/src/fat.rs",
+  "crates/p4knob-bsp/src/guard.rs",
+  "crates/p4knob-bsp/src/haptics.rs",
+  "crates/p4knob-bsp/src/lib.rs",
+  "crates/p4knob-bsp/src/link.rs",
+  "crates/p4knob-bsp/src/load.rs",
+  "crates/p4knob-bsp/src/order.rs",
+  "crates/p4knob-bsp/src/pins.rs",
+  "crates/p4knob-bsp/src/radio.rs",
+  "crates/p4knob-bsp/src/sampling.rs",
+  "crates/p4knob-bsp/src/sdio.rs",
+  "crates/p4knob-bsp/src/sip.rs",
+  "crates/p4knob-bsp/src/stack.rs",
+  "crates/p4knob-bsp/src/timing.rs",
+  "crates/p4knob-bsp/src/usb.rs",
 ]
 mutation_shards = 60
 mutation_base = "176c6a3bb503d3de7e4059316ea3478437e65475"
@@ -67,4 +116,24 @@ fuzz_targets = [
   "app_events",
 ]
 
-miri_tests = ["midi", "record", "settings", "tools"]
+miri_tests = [
+  "midi",
+  "record",
+  "settings",
+  "tools",
+  "update",
+  "p4knob-bsp::guard",
+  "p4knob-bsp::usb",
+  "p4knob-bsp::sdio",
+  "p4knob-bsp::sip",
+  "device-sockets::broker_wire",
+  "device-runtime::usb",
+  "host-link::frame",
+]
+
+[mutation_batches]
+device-core = 4
+device-runtime = 5
+device-sockets = 1
+host-link = 1
+p4knob-bsp = 3
