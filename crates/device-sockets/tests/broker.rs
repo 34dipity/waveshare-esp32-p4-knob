@@ -426,7 +426,7 @@ fn a_complete_publication_can_fill_the_last_available_byte() -> io::Result<()> {
 fn publications_and_ping_replies_require_the_matching_state() -> io::Result<()> {
     for input in [
         broker_wire::publish("status", b"online", Some(2), false),
-        vec![0xd0, 0],
+        Vec::from([0xd0, 0]),
     ] {
         let length = input.len();
         let mut socket = Socket {
