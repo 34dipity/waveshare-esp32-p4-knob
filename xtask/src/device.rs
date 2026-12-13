@@ -88,7 +88,7 @@ const TRANSPORT_SYMBOLS: [&str; 5] = [
     "esp_bluedroid_attach_hci_driver",
 ];
 const PROGRAM_SYMBOLS: [&str; 1] = ["esp_lcd_panel_init"];
-const REQUIRED_SETTINGS: [(&str, &str); 19] = [
+const REQUIRED_SETTINGS: [(&str, &str); 20] = [
     ("CONFIG_SPIRAM_XIP_FROM_PSRAM", "y"),
     ("CONFIG_COMPILER_OPTIMIZATION_PERF", "y"),
     ("CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS", "y"),
@@ -102,6 +102,7 @@ const REQUIRED_SETTINGS: [(&str, &str); 19] = [
     ("CONFIG_ESP32P4_REV_MIN_FULL", "300"),
     ("CONFIG_ESPTOOLPY_FLASHSIZE", "\"32MB\""),
     ("CONFIG_SPIRAM_MODE_HEX", "y"),
+    ("CONFIG_ESP_EXT_CONN_ENABLE", "y"),
     ("CONFIG_ESP_HOST_WIFI_ENABLED", "y"),
     ("CONFIG_ESP_WIFI_CONTROLLER_TARGET", "\"esp32\""),
     ("CONFIG_BT_BLUEDROID_ENABLED", "y"),

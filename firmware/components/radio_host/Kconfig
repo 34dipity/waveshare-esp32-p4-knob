@@ -1,0 +1,3 @@
+config ESP_EXT_CONN_ENABLE
+    bool
+    default y
