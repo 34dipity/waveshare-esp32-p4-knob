@@ -493,3 +493,43 @@ fn pending_serial_input_belongs_to_the_program_that_sent_it() {
         }
     }
 }
+
+#[test]
+fn the_endpoint_keeps_a_full_packet_until_all_its_chunks_fit() {
+    use p4knob_bsp::usb::{Event::*, SERIAL_CHUNK, Usb};
+    for (speed, length) in [(Speed::Full, 64), (Speed::High, 512)] {
+        let driver = TestDriver::new(speed);
+        let io = driver.io();
+        let mut ignore = |_| {};
+        let mut buffers = Buffers::new(&mut ignore);
+        let mut device = build(driver, &mut buffers);
+        let mut bus = Usb::default();
+        bus.event(Configured);
+        bus.event(Line(true));
+        let epoch = bus.departures();
+        for _ in 0..64 {
+            if !bus.receive(&[7; SERIAL_CHUNK], epoch) {
+                break;
+            }
+        }
+        assert!(!bus.can_receive(SERIAL_CHUNK));
+        for _ in 1..(length / SERIAL_CHUNK) {
+            assert!(bus.read().is_some());
+        }
+        assert!(!bus.can_receive(length));
+        let payload = vec![9; length];
+        io.set_enabled(2u8, true);
+        io.push_read(2, &payload);
+        device.interfaces.service(&mut bus, true);
+        assert_eq!(bus.read().as_deref(), Some(&[7; SERIAL_CHUNK][..]));
+        assert!(bus.can_receive(length));
+        device.interfaces.service(&mut bus, true);
+        let mut heard = Vec::new();
+        while let Some(part) = bus.read() {
+            if part[0] != 7 {
+                heard.extend_from_slice(&part);
+            }
+        }
+        assert_eq!(heard, payload, "{speed:?}");
+    }
+}
