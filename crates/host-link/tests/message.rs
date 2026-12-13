@@ -855,3 +855,13 @@ fn an_output_without_room_refuses_the_encoding() {
         Ok(CREDENTIALS_LIMIT + 2)
     );
 }
+
+#[test]
+fn offset_minutes_range_from_minus_twelve_to_plus_fourteen_hours() {
+    for minutes in [-720, -1, 0, 1, 840] {
+        assert_eq!(Offset::new(minutes).map(Offset::minutes), Some(minutes));
+    }
+    for invalid in [-721, 841, i16::MIN, i16::MAX] {
+        assert_eq!(Offset::new(invalid), None);
+    }
+}
