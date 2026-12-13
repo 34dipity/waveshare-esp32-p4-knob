@@ -206,7 +206,7 @@ It also owns the sample periods and the limits that the decoders of the core tak
 It stops the build when two wires share a pin or two devices share a bus address.
 Its `wire!` takes a pin field of the framework crates and stops the build unless the field is the pin of the named wire.
 Its sampling module holds the settle rule and the clock rule that the firmware adapters apply.
-Its stack module holds the main stack of the firmware, 64 KiB, and the bound of the future of `run`, an eighth of that stack.
+The stack module sets the main stack to 64 KiB and limits the task future and shared state to 8 KiB in total.
 The rest of the stack holds the decode of a written profile record, which the serial task runs under the future.
 The firmware gate requires the generated configuration to carry that main stack.
 Its haptics module holds the levels of the two motor driver inputs for spin, brake, and coast.
@@ -490,14 +490,16 @@ A changed sound setting reaches the audio task ahead of the sound of the same tr
 A task that loses its peripheral starts it again after one second, and no task waits for the peripheral of another one.
 A test bounds the future of `run` and the shared state of the tasks together at an eighth of the main stack that the board crate states.
 The caller of `run` builds the shared state and lends it, so the future holds a reference in its place, and the `knob` program keeps it in the frame beside the future.
-The emulator probe rejects a future over that bound on the emulated chip.
+Each firmware build checks the sum at compile time.
+The emulator probe checks both sizes on each start, including the start after a radio failure.
 The [verification reference](verification.md) records the size of the future after each change that grew it.
 The `knob` program of the firmware takes the peripherals once and runs `run` with the built-in profile on the main task.
 Its board module binds each pin through `wire!` and builds the ports.
 The module keeps the enable line of the coprocessor at its inactive level until its adapter exists.
 The shared radio adapter drives the enable line during reset and startup.
 It builds the amplifier line off ahead of the stream and hands that line to the bus adapter.
-The frame of the screens lives on the heap, so the main stack holds the future of the tasks alone.
+The main stack holds the task future and its shared state.
+The screen buffer lives on the heap.
 The clock of the firmware reads the framework's timer through the clock rule of the board crate, so it never moves backward.
 That clock repeats one instant when the timer steps back and then runs on with the timer.
 The adapter reads the timer inside the critical section of the rule.
@@ -947,7 +949,8 @@ A firmware radio start runs on a task of its own away from the device tasks.
 A start without an answer takes about 26 seconds on the emulated chip.
 The [emulator checks](verification.md#emulator-probe) reject allocation failures and watchdog reports even when the other tasks progress.
 The program prints its start with both raw side key levels and the outcome of each start: the USB port, the timer guard, the store, and the stream.
-It also prints the size of the future of `run` and three status statements 1.5 seconds apart.
+The program reports the sizes of the future of `run` and its shared state in bytes.
+It then prints three status statements 1.5 seconds apart.
 A status statement counts the reads of the sampler, the waits of the tasks, the drives of the panel reset line, and the lost samples.
 It also names `idle_permille`, the thousandths of the time since the statement before that each core spent in its idle task.
 The board defaults keep run time statistics with the 64-bit counter of the timer, and the rule of `p4knob_bsp::load` turns two readings into the share.
