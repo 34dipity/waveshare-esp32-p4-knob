@@ -1,8 +1,12 @@
 use crate::broker_wire::{self, Connect, Packet};
-use device_core::mqtt::Status;
+use device_core::{
+    broker::{Broker, Secret, address},
+    mqtt::Status,
+};
 use std::{
     collections::VecDeque,
     io::{self, Read, Write},
+    net::{TcpStream, ToSocketAddrs},
     time::Duration,
 };
 
@@ -191,14 +195,61 @@ impl<S: Read + Write> Session<S> {
 }
 
 pub fn connect(
-    _: &str,
-    _: u16,
-    _: &Connect<'_>,
-    _: &str,
-    _: Duration,
-) -> io::Result<Session<std::net::TcpStream>> {
-    Err(io::ErrorKind::Unsupported.into())
+    host: &str,
+    port: u16,
+    config: &Connect<'_>,
+    status: &str,
+    now: Duration,
+) -> io::Result<Session<TcpStream>> {
+    let mut error = io::ErrorKind::AddrNotAvailable.into();
+    for remote in (host, port).to_socket_addrs()?.take(2) {
+        match TcpStream::connect_timeout(&remote, Duration::from_secs(3)) {
+            Ok(socket) => {
+                socket.set_read_timeout(Some(Duration::from_millis(10)))?;
+                socket.set_write_timeout(Some(Duration::from_secs(2)))?;
+                return Session::open(socket, config, status, now);
+            }
+            Err(e) => error = e,
+        }
+    }
+    Err(error)
 }
-pub fn diagnostic(_: &str) -> Option<device_core::broker::Broker> {
-    None
+
+fn secret(field: &str) -> Option<Secret> {
+    let mut bytes = field.bytes();
+    let mut data = Vec::new();
+    while let Some(b) = bytes.next() {
+        data.push(if b == b'%' {
+            let high = char::from(bytes.next()?).to_digit(16)?;
+            let low = char::from(bytes.next()?).to_digit(16)?;
+            (high * 16 + low) as u8
+        } else {
+            b
+        });
+    }
+    let secret = Secret::new(&data).ok();
+    data.fill(0);
+    secret
+}
+
+#[must_use]
+pub fn diagnostic(url: &str) -> Option<Broker> {
+    let raw = url.strip_prefix("mqtt://")?;
+    let authority = raw.strip_suffix('/').unwrap_or(raw);
+    if authority.contains('/') {
+        return None;
+    }
+    let (credentials, target) = authority
+        .split_once('@')
+        .map_or((None, authority), |(login, host)| (Some(login), host));
+    let (host, port) = address(target).ok()?;
+    Some(match credentials {
+        None => Broker::anonymous(host, port),
+        Some(login) => match login.split_once(':') {
+            None => Broker::with_user(host, port, secret(login)?),
+            Some((name, password)) => {
+                Broker::with_login(host, port, secret(name)?, secret(password)?)
+            }
+        },
+    })
 }
