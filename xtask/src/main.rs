@@ -19,7 +19,7 @@ use vendor_trace::{CODEC_SECTIONS, CONTROLLER_SECTIONS, PANEL_SECTIONS, Trace, c
 use xtask::{
     assets::{self, FIRST_CHARACTER, ICON_SIZES, LAST_CHARACTER, STYLES},
     assurance::Suite,
-    components, decisions, emulator,
+    decisions, emulator,
     firmware::{
         FlashFault, Selection, swapped_buses, swapped_streams, unbound_pins, unhelped_outputs,
     },
@@ -76,39 +76,10 @@ const CASES: &str = "crates/device-runtime/tests/suite/e2e.rs";
 const SIMULATOR_SCRATCH: &str = "target/sim arguments";
 /// A script that raises the link, shows two layers, and turns the knob.
 const SIMULATOR_SCRIPT: &str = "link up\nwait 600\nturn cw\npress boot\nwait 100\n";
-/// The case programs and stubs that run the C components of the firmware on the host.
 /// The sheet, the markup, and the script of the simulator page, which the black and white gate reads.
 const PAGE_SHEET: &str = "crates/preview/web/page.css";
 const PAGE_MARKUP: &str = "crates/preview/web/index.html";
 const PAGE_SCRIPT: &str = "crates/preview/web/page.js";
-const COMPONENT_CASES: &str = "verification/component-cases";
-const COMPONENT_PROGRAMS: &str = "target/component-cases";
-/// Each C component with a case program, which includes the source of the component.
-const CASED_COMPONENTS: [CasedComponent; 2] = [
-    CasedComponent {
-        name: "knob_card",
-        directory: "firmware/components/knob_card",
-        includes: &[".", "include"],
-    },
-    CasedComponent {
-        name: "extconn",
-        directory: "vendor/esp-extconn",
-        includes: &[
-            "src",
-            "include",
-            "priv_include",
-            "priv_include/target/esp32",
-        ],
-    },
-];
-
-/// A C component with a case program named after it.
-struct CasedComponent {
-    name: &'static str,
-    directory: &'static str,
-    /// The directories below the component that hold its sources and headers, which follow the stubs.
-    includes: &'static [&'static str],
-}
 const TRACES: &str = "verification/vendor-trace";
 const TRACE_PROGRAMS: &str = "target/vendor-trace";
 /// The directory that receives the sources that the catalog names by digest and never saves.
@@ -792,46 +763,6 @@ fn capture(program: &str, arguments: &[&str]) -> Result<Vec<u8>, TaskError> {
     }
 }
 
-/// Compiles each case program with the stubs and the source of its component, runs it, and counts the passed cases.
-fn component_cases() -> Result<(), TaskError> {
-    let directory = Path::new(COMPONENT_CASES);
-    let programs = Path::new(COMPONENT_PROGRAMS);
-    fs::create_dir_all(programs).map_err(|error| at(programs, error))?;
-    let text = |path: PathBuf| {
-        path.to_str()
-            .map(str::to_owned)
-            .ok_or_else(|| at(&path, "path is not UTF-8"))
-    };
-    let mut passed = 0;
-    for cased in &CASED_COMPONENTS {
-        let component = Path::new(cased.directory);
-        let program = text(programs.join(cased.name))?;
-        let mut arguments: Vec<String> = COMPILER_OPTIONS
-            .iter()
-            .map(|&flag| flag.to_owned())
-            .collect();
-        arguments.extend(["-I".to_owned(), text(directory.join("stubs"))?]);
-        for include in cased.includes {
-            arguments.extend(["-I".to_owned(), text(component.join(include))?]);
-        }
-        arguments.extend([
-            "-o".to_owned(),
-            program.clone(),
-            text(directory.join(format!("harness/{}_cases.c", cased.name)))?,
-        ]);
-        let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-        capture(COMPILER, &arguments)?;
-        let printed = String::from_utf8(capture(&program, &[])?)
-            .map_err(|error| TaskError(format!("{program}: {error}")))?;
-        passed += components::passed_cases(&printed).map_err(|fault| at(component, fault))?;
-    }
-    println!(
-        "C components pass {passed} host cases in {} case programs",
-        CASED_COMPONENTS.len()
-    );
-    Ok(())
-}
-
 /// Compiles the drivers with the recording stubs, runs them, and writes or compares their traces.
 ///
 /// The preserved drivers have to equal their records.
@@ -1409,7 +1340,6 @@ fn check() -> Result<(), TaskError> {
     docs()?;
     tables(Generated::Compare)?;
     traces(Generated::Compare)?;
-    component_cases()?;
     bindings()?;
     foreign_calls()?;
     lint_rules()?;

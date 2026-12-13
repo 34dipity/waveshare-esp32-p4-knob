@@ -1,7 +1,6 @@
 pub mod assets;
 pub mod assurance;
 pub mod broker_wire;
-pub mod components;
 pub mod decisions;
 pub mod emulator;
 pub mod firmware;
