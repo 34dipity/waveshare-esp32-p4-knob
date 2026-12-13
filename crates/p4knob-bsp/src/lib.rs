@@ -13,6 +13,7 @@ pub mod order;
 pub mod pins;
 pub mod radio;
 pub mod sampling;
+pub mod sdio;
 pub mod stack;
 pub mod timing;
 pub mod usb;
