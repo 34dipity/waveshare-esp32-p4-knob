@@ -47,7 +47,7 @@ impl<B: Bus> Link<B> {
             link.bus.control(base + 0x10, Some(0))?;
             link.bus.control(base + 0x11, Some(2))?;
         }
-        link.window(0x60 / 4, (1 << 5) | (1 << 6))?;
+        link.window(0x60 / 4, 0x60)?;
         link.window(0xe4 / 4, 1 << 24)?;
         let interrupts = link.register(0xdc)?;
         link.write(0xdc, interrupts | (1 << 25))?;
@@ -72,7 +72,7 @@ impl<B: Bus> Link<B> {
     }
 
     fn window_read(&mut self, index: u8) -> Result<u32, Fault> {
-        self.write(0x84, u32::from(index) | 0x8000)?;
+        self.write(0x84, u32::from_le_bytes([index, 0x80, 0, 0]))?;
         self.register(0x64)
     }
 
