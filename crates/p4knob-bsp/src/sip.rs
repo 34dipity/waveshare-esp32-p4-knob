@@ -73,18 +73,72 @@ pub enum Event<'a> {
     Other,
 }
 
-pub fn boot(_entry: u32) -> [u8; 20] {
-    [0; 20]
+const SYNC: u8 = 4;
+
+pub fn boot(entry: u32) -> [u8; 20] {
+    let mut bytes = [0; 20];
+    header(&mut bytes, 0, SYNC, 5u32.to_le_bytes(), 0);
+    bytes[12..16].copy_from_slice(&entry.to_le_bytes());
+    bytes[16] = 1;
+    bytes
 }
-pub fn initialize(_calibration: &[u8; 144]) -> [u8; 156] {
-    [0; 156]
+
+pub fn initialize(calibration: &[u8; 144]) -> [u8; 156] {
+    let mut bytes = [0; 156];
+    header(&mut bytes, 0, SYNC, 7u32.to_le_bytes(), 0);
+    bytes[12] = 3;
+    bytes[13..141].copy_from_slice(&calibration[8..136]);
+    bytes
 }
 
 #[derive(Default)]
-pub struct Session;
+enum Phase {
+    #[default]
+    Boot,
+    Calibrate,
+    Ready(usize),
+}
+
+#[derive(Default)]
+pub struct Session {
+    phase: Phase,
+    received: u32,
+}
 
 impl Session {
     pub fn receive<'a>(&mut self, bytes: &'a mut [u8]) -> Result<(Event<'a>, &'a mut [u8]), Fault> {
-        Ok((Event::Other, bytes))
+        let prefix = bytes.first_chunk::<HEADER>().ok_or(Fault::Size)?;
+        let length = u16::from_le_bytes([prefix[2], prefix[3]]) as usize;
+        if length < HEADER || !length.is_multiple_of(4) || word(&prefix[8..])? != self.received {
+            return Err(Fault::Size);
+        }
+        let (frame, rest) = bytes.split_at_mut_checked(length).ok_or(Fault::Size)?;
+        let event = match (frame[0] & 0x0f, frame[1], &self.phase) {
+            (0, 0, Phase::Boot) => {
+                self.phase = Phase::Calibrate;
+                Event::Initialize
+            }
+            (0, 1, Phase::Calibrate) => {
+                let payload = frame[HEADER..].first_chunk::<16>().ok_or(Fault::Size)?;
+                let block = u16::from_le_bytes([payload[0], payload[1]]) as usize;
+                if !block.is_power_of_two() || !(4..=2048).contains(&block) {
+                    return Err(Fault::Size);
+                }
+                self.phase = Phase::Ready(block);
+                Event::Ready(payload[2..8].try_into().map_err(|_| Fault::Size)?)
+            }
+            (0, 0 | 1, _) => return Err(Fault::Size),
+            (0, 24, _) => {
+                let status = frame[HEADER..].first_chunk::<6>().ok_or(Fault::Size)?;
+                Event::Coexist(core::array::from_fn(|i| {
+                    u16::from_le_bytes([status[2 * i], status[2 * i + 1]])
+                }))
+            }
+            (0, _, _) => Event::Other,
+            (1 | 2, _, Phase::Ready(_)) => Event::Wifi(frame),
+            _ => return Err(Fault::Size),
+        };
+        self.received = self.received.wrapping_add(1);
+        Ok((event, rest))
     }
 }
