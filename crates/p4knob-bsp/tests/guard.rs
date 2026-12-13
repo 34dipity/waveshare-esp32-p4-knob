@@ -70,3 +70,30 @@ fn corrections_keep_the_fraction_and_reject_unrepresentable_tick_scales() {
         assert_eq!(Counter::new(0, [10, 20], invalid), None);
     }
 }
+
+#[test]
+fn an_invalid_clock_cannot_start_the_timer_or_leave_a_tail() {
+    let mut guard = Guard::default();
+    let mut calls = 0;
+    for scale in [0, u32::MAX / 16 + 2, u32::MAX] {
+        assert!(!guard.hold(
+            || Counter::new(0, [10, 20], scale),
+            |_| {
+                calls += 1;
+                true
+            }
+        ));
+        assert_eq!(calls, 0);
+        assert!(!guard.release(10));
+        assert!(!guard.stop(TAIL_US + 10, || unreachable!()));
+    }
+    assert!(guard.hold(
+        || Counter::new(0, [10, 20], 400),
+        |_| {
+            calls += 1;
+            true
+        }
+    ));
+    assert_eq!(calls, 1);
+    assert!(guard.hold(|| unreachable!(), |_| unreachable!()));
+}
