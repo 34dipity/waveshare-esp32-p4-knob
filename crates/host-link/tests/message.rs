@@ -8,14 +8,12 @@ use host_link::{
     },
 };
 
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
 fn slot(index: u8) -> Slot {
     Slot::new(index).unwrap_or(Slot::FIRST)
 }
 
-/// Bytes in the place of a credentials record, which hold the synthetic passphrase as a record holds it.
 fn credentials_bytes() -> Vec<u8> {
     let parts: [&[u8]; 3] = [
         b"P4KW\x01\x22\x00\x0dsynthetic-net\x01\x12",
@@ -29,10 +27,8 @@ fn credentials(bytes: &[u8]) -> CredentialsRecord<'_> {
     CredentialsRecord::new(bytes).unwrap_or_else(|| unreachable!("test records fit the limit"))
 }
 
-/// A password that exists in these tests alone.
 const BROKER_PASSWORD: &[u8] = b"synthetic broker 7?";
 
-/// Bytes in the place of a broker record, which hold the synthetic password as a record holds it.
 fn broker_bytes() -> Vec<u8> {
     let parts: [&[u8]; 3] = [
         b"P4KB\x01\x28\x00\x0bbroker.home\x5b\x07\x02\x04knob\x13",
@@ -58,7 +54,6 @@ fn percent(value: u8) -> Level {
     Level::new(value).unwrap_or_else(|| unreachable!("test percentages lie within 100"))
 }
 
-/// The layout of a gauge list, written by the test from its gauges.
 fn gauge_bytes(gauges: &[(&[u8], u8)]) -> Vec<u8> {
     let mut bytes = Vec::from([u8::try_from(gauges.len()).unwrap_or(u8::MAX)]);
     for (label, percent) in gauges {
@@ -73,7 +68,6 @@ fn gauge_list(bytes: &[u8]) -> GaugeList<'_> {
     GaugeList::new(bytes).unwrap_or_else(|| unreachable!("test gauge lists hold their layout"))
 }
 
-/// The kinds that this format holds, in the order of their codes.
 const KINDS: [Kind; 31] = [
     Kind::Hello,
     Kind::Select,
@@ -343,7 +337,6 @@ fn a_written_gauge_list_holds_the_layout_of_its_gauges() {
     assert_eq!(GaugeList::write(&five, &mut out), None, "a fifth gauge");
 }
 
-/// A small generator of pseudo-random values, so each run of the property tests takes the same inputs.
 struct Generator(u64);
 
 impl Generator {
@@ -371,7 +364,6 @@ impl Generator {
     }
 }
 
-/// One message of each kind that the dial and the gauges add, with fields from the generator.
 fn generated(generator: &mut Generator, held: &mut Vec<Vec<u8>>) {
     let label = 1 + generator.below(DIAL_LABEL_LIMIT);
     held.push(generator.bytes(label));
@@ -392,7 +384,6 @@ fn generated(generator: &mut Generator, held: &mut Vec<Vec<u8>>) {
     held.push(gauge_bytes(&borrowed));
 }
 
-/// The bytes of the format, the kind, and the bounds and the value of a dial, which come before its label.
 const DIAL_HEAD: usize = 8;
 
 #[test]
@@ -415,7 +406,6 @@ fn generated_dial_and_gauge_messages_decode_to_what_they_encoded_and_a_cut_or_a_
         }
         let long = [&bytes[..DIAL_HEAD], &[b'W'; DIAL_LABEL_LIMIT + 1]].concat();
         assert!(decode(&long).is_err(), "a label past the limit");
-        // The count and the lengths of a gauge list fix its end, as the fixed layouts do.
         let fixed = [
             Message::Set {
                 value: generator.word(),
@@ -549,7 +539,6 @@ fn the_debug_form_of_a_broker_message_shows_the_length_of_its_record_alone() {
     );
 }
 
-/// The decimal list that a derived debug form of the bytes would show.
 fn decimal(bytes: &[u8]) -> String {
     let numbers: Vec<String> = bytes.iter().map(u8::to_string).collect();
     numbers.join(", ")

@@ -27,7 +27,6 @@ use knobctl::{
 };
 use std::{collections::VecDeque, io, time::Duration};
 
-/// A channel that answers each send with the next scripted bytes.
 struct Scripted {
     replies: VecDeque<Vec<u8>>,
     waiting: Vec<u8>,
@@ -83,7 +82,6 @@ fn a_late_answer_of_an_earlier_request_falls_on_no_later_request() {
     );
 }
 
-/// The host board as the channel of the client, which answers within the poll of each send.
 struct OnBoard<'b, 'a> {
     bench: &'b mut Bench<'a>,
     read: usize,
@@ -160,9 +158,7 @@ fn the_client_greets_selects_reads_and_writes_through_the_tasks() -> io::Result<
     Ok(())
 }
 
-/// A network name that exists in these tests alone.
 const NETWORK: &[u8] = b"synthetic-net";
-/// A passphrase that exists in these tests alone.
 const PASSPHRASE: &[u8] = b"synthetic horse 9!";
 
 fn protected() -> Credentials {
@@ -250,7 +246,6 @@ fn a_credentials_request_takes_its_own_answer_or_refusal_alone() {
     }
 }
 
-/// The broker that the client tests hand over, with a user and a password that exist in these tests alone.
 fn login() -> Broker {
     let host = Host::new(b"broker.home")
         .unwrap_or_else(|fault| unreachable!("the test host is valid: {fault:?}"));
@@ -398,7 +393,6 @@ fn an_apply_without_a_confirmation_reads_the_slot_back_after_the_restart() {
     );
 }
 
-/// A transport that notes the length of each send before it hands the bytes on.
 struct Noting<T> {
     inner: T,
     sent: Vec<usize>,
@@ -415,7 +409,6 @@ impl<T: Transport> Transport for Noting<T> {
     }
 }
 
-/// An app image of `length` bytes whose first bytes pass the update check for every chip revision, because the header sets no revision.
 fn app_image(length: usize) -> Vec<u8> {
     let mut image = vec![0; length];
     image[0] = update::IMAGE_MAGIC;

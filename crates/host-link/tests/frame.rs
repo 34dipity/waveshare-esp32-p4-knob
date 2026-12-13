@@ -12,7 +12,6 @@ fn framed(payload: &[u8]) -> Vec<u8> {
     out
 }
 
-/// What the decoder gives for each byte of a stream, with the payload of each frame.
 #[derive(Debug, PartialEq, Eq)]
 enum Seen {
     Frame(Vec<u8>),
@@ -32,7 +31,6 @@ fn fed(buffer: &mut [u8], stream: &[u8]) -> Vec<Seen> {
     seen
 }
 
-/// Feeds a stream to a decoder that the test keeps.
 fn kept(decoder: &mut Decoder<'_>, stream: &[u8]) -> Vec<Seen> {
     let mut seen = Vec::new();
     for &byte in stream {

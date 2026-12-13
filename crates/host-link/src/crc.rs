@@ -1,5 +1,3 @@
-//! The 32-bit cyclic redundancy check of the Ethernet standard, which closes each frame.
-
 const POLYNOMIAL: u32 = 0xEDB8_8320;
 const TABLE: [u32; 256] = table();
 
@@ -23,7 +21,6 @@ const fn table() -> [u32; 256] {
     table
 }
 
-/// The check of the bytes, with the reflected polynomial `0xEDB88320`, an initial value of all ones, and a final inversion.
 #[must_use]
 pub const fn crc32(bytes: &[u8]) -> u32 {
     let mut check = !0_u32;

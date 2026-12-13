@@ -17,15 +17,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long a case waits in real time for the program.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// A socket path that no other test run takes.
 fn socket_path(name: &str) -> PathBuf {
     env::temp_dir().join(format!("knobctl-{}-{name}.sock", process::id()))
 }
 
-/// Starts `knobctl dial` on the socket of the simulator with its output piped.
 fn dial_program(path: &Path) -> io::Result<Child> {
     Command::new(env!("CARGO_BIN_EXE_knobctl"))
         .arg("--simulator")
@@ -36,7 +33,6 @@ fn dial_program(path: &Path) -> io::Result<Child> {
         .spawn()
 }
 
-/// Reads the lines of the output of the program on a thread of its own.
 fn lines_of(child: &mut Child) -> io::Result<Receiver<String>> {
     let output = child
         .stdout
@@ -53,7 +49,6 @@ fn lines_of(child: &mut Child) -> io::Result<Receiver<String>> {
     Ok(receiver)
 }
 
-/// Passes bytes between the program and the bench until a condition holds, and reports whether it held within the patience.
 fn pass_until(
     socket: &mut SerialSocket,
     bench: &mut Bench<'_>,
@@ -70,7 +65,6 @@ fn pass_until(
     Ok(false)
 }
 
-/// Passes bytes until the program ends, and gives its exit status.
 fn pass_until_exit(
     socket: &mut SerialSocket,
     bench: &mut Bench<'_>,
@@ -80,7 +74,6 @@ fn pass_until_exit(
     while Instant::now() < deadline {
         socket.pass(bench)?;
         if let Some(status) = child.try_wait()? {
-            // The last pass takes the departure of the program.
             socket.pass(bench)?;
             return Ok(Some(status));
         }
@@ -89,7 +82,6 @@ fn pass_until_exit(
     Ok(None)
 }
 
-/// Whether a detent on the volume layer reaches the host as a report, which shows that no dial took it.
 fn knob_turns_the_layer(bench: &mut Bench<'_>) -> io::Result<bool> {
     let sent = bench.sent.len();
     bench.detent(Turn::Clockwise)?;
@@ -101,7 +93,6 @@ fn knobctl_dial_prints_each_turn_and_tap_and_ends_when_the_device_closes_the_dia
 {
     bench!(_rig, bench, DESK);
     bench.link(true)?;
-    // The panel and the capacitive controller start before the program arrives.
     bench.advance_us(700_000)?;
     let path = socket_path("lines");
     let mut socket = SerialSocket::bind(&path)?;
@@ -136,7 +127,6 @@ fn knobctl_dial_prints_each_turn_and_tap_and_ends_when_the_device_closes_the_dia
 fn a_reader_that_stops_reading_ends_knobctl_dial_and_the_dial_closes() -> io::Result<()> {
     bench!(_rig, bench, DESK);
     bench.link(true)?;
-    // The panel and the capacitive controller start before the program arrives.
     bench.advance_us(700_000)?;
     let path = socket_path("reader");
     let mut socket = SerialSocket::bind(&path)?;
@@ -163,7 +153,6 @@ fn a_reader_that_stops_reading_ends_knobctl_dial_and_the_dial_closes() -> io::Re
 fn a_killed_knobctl_dial_leaves_the_channel_and_its_departure_closes_the_dial() -> io::Result<()> {
     bench!(_rig, bench, DESK);
     bench.link(true)?;
-    // The panel and the capacitive controller start before the program arrives.
     bench.advance_us(700_000)?;
     let path = socket_path("killed");
     let mut socket = SerialSocket::bind(&path)?;

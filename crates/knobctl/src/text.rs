@@ -1,5 +1,3 @@
-//! The text form of a profile, which a person edits and `knobctl` turns into the record of the device.
-
 use crate::{
     names::{MODIFIERS, TRIGGERS, control_name, control_usage, icon, key_name, key_usage},
     typing::{Layout, stroke},
@@ -19,16 +17,11 @@ use device_core::{
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeMap, fmt};
 
-/// Why a text holds no profile.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextFault {
-    /// The text isn't a profile of the text form.
     Syntax(String),
-    /// The text names something that the device lacks.
     Name { kind: &'static str, name: String },
-    /// The text gives a value outside the range of its field.
     Value { field: &'static str },
-    /// The parts of the text build no profile, such as too many layers.
     Profile,
 }
 
@@ -50,7 +43,6 @@ impl std::error::Error for TextFault {}
 struct ProfileText {
     name: String,
     home: String,
-    /// The keyboard layout of the host, which the text of a macro types under.
     #[serde(default, skip_serializing_if = "LayoutText::is_american")]
     layout: LayoutText,
     #[serde(rename = "layer")]
@@ -91,7 +83,6 @@ struct LayerText {
     temporary: bool,
     #[serde(default)]
     accelerates: bool,
-    /// The MIDI channel from 1 to 16, which the text leaves out for the first channel.
     #[serde(default = "first_channel", skip_serializing_if = "is_first_channel")]
     channel: u8,
     #[serde(default)]
@@ -105,14 +96,11 @@ enum ActionText {
     Keys(KeysText),
     Pointer(PointerText),
     Macro(u8),
-    /// `next`, `previous`, or the name of a layer.
     Layer(String),
-    /// `next`, `previous`, or a profile slot from `0` to `3`.
     Profile(String),
     Hold(HoldText),
     Host(u16),
     Midi(MidiText),
-    /// An event of the dial entity of Home Assistant.
     Assistant(EventTypeText),
 }
 
@@ -195,7 +183,6 @@ struct HoldText {
 struct MacroText {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     steps: Vec<StepText>,
-    /// Printable ASCII that the macro types by the key positions of the layout, in place of steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     text: Option<String>,
 }
@@ -221,7 +208,6 @@ impl LayoutText {
     }
 }
 
-/// The presses of a macro, from its steps or from its text, which it can't take both.
 fn presses(text: &MacroText, layout: LayoutText) -> Result<Vec<Report>, TextFault> {
     match (&text.text, text.steps.is_empty()) {
         (None, _) => text.steps.iter().map(step).collect(),
@@ -347,7 +333,6 @@ fn action(text: &ActionText, layers: &[LayerText]) -> Result<Action, TextFault> 
     })
 }
 
-/// A data byte of a field from 0 through 127.
 fn data(field: &'static str, value: u8) -> Result<Data, TextFault> {
     Data::new(value).ok_or(TextFault::Value { field })
 }
@@ -453,11 +438,6 @@ fn layer(text: &LayerText, layers: &[LayerText]) -> Result<Layer, TextFault> {
     Ok(built)
 }
 
-/// Builds the profile that a text describes.
-///
-/// # Errors
-///
-/// Returns a fault for a text that isn't a profile, a name that the device lacks, a value outside its range, and parts that build no profile.
 pub fn from_text(text: &str) -> Result<Profile, TextFault> {
     let parsed: ProfileText =
         toml::from_str(text).map_err(|error| TextFault::Syntax(error.message().to_owned()))?;
@@ -526,7 +506,6 @@ fn pointer_text(report: PointerReport) -> PointerText {
     }
 }
 
-/// The text of an action, none for no action, or a fault for an action that the text form doesn't name.
 fn action_text(action: Action, profile: &Profile) -> Result<Option<ActionText>, TextFault> {
     Ok(Some(match action {
         Action::None => return Ok(None),
@@ -574,11 +553,6 @@ fn step_text(report: Report) -> StepText {
     }
 }
 
-/// Writes the text form of a profile.
-///
-/// # Errors
-///
-/// Returns a fault when a layer change names a layer that the profile lacks.
 pub fn to_text(profile: &Profile) -> Result<String, TextFault> {
     let layers = (0..profile.layer_count())
         .filter_map(|index| profile.layer(index))
@@ -610,7 +584,6 @@ pub fn to_text(profile: &Profile) -> Result<String, TextFault> {
     let text = ProfileText {
         name: profile.name().as_str().to_owned(),
         home,
-        // The record keeps the strokes of a text and not its layout, so the text names the steps.
         layout: LayoutText::Us,
         layers,
         macros: (0..profile.macro_count())

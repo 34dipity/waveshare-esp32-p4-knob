@@ -1,36 +1,22 @@
-//! The words and the password of `knobctl broker`, whose faults name no byte of the address or the password.
-
 use device_core::broker::{self, AddressFault, Broker, HostFault, PortFault, Secret, SecretFault};
 use std::{
     fmt,
     io::{self, BufRead},
 };
 
-/// What `knobctl broker` asks of the device.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Request {
-    /// Keep the broker in place of the one before.
     Keep(Broker),
-    /// Forget the kept broker.
     Forget,
 }
 
-/// Why the words and the input of `knobctl broker` name no request.
-///
-/// A fault holds no byte of the input or the address, so neither its text nor its debug form can show them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrokerFault {
-    /// The words fit none of the four forms.
     Usage,
-    /// The address breaks a rule of the core.
     Address(AddressFault),
-    /// The user breaks a rule of the core.
     User(SecretFault),
-    /// The first line of the input holds no password, and `--no-password` names a user without one.
     NoPassword,
-    /// The input failed with an error of this sort.
     Input(io::ErrorKind),
-    /// The password of this many bytes breaks a rule of the core.
     Password { fault: SecretFault, length: usize },
 }
 
@@ -87,14 +73,6 @@ const fn secret_fault(fault: SecretFault) -> &'static str {
 
 impl std::error::Error for BrokerFault {}
 
-/// Reads the request of the words after `broker`, and the password of a user from the first line of the input.
-///
-/// The line ends at its first line feed, a carriage return before that feed leaves with it, and every other byte belongs to the password.
-/// An address alone, a user with `--no-password`, and a forget leave the input unread, and an address or a user that the core refuses fails before the input.
-///
-/// # Errors
-///
-/// Returns a fault for words outside the four forms, an address, a user, or a password that the core refuses, and an input without a password.
 pub fn request(words: &[&str], mut input: impl BufRead) -> Result<Request, BrokerFault> {
     let (address, user, unprotected) = match words {
         ["--forget"] => return Ok(Request::Forget),

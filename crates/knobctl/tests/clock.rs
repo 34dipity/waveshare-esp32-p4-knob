@@ -4,7 +4,6 @@ use knobctl::clock::sent_line;
 #[test]
 fn the_line_names_the_local_time_of_day_and_the_offset() {
     let tokyo = Offset::new(9 * 60);
-    // 2026-12-01 00:00:00 UTC is 09:00:00 in Tokyo.
     assert_eq!(
         tokyo.map(|offset| sent_line(1_796_083_200, offset)),
         Some("the device keeps 09:00:00 at UTC+09:00".to_owned())

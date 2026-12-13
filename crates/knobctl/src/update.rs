@@ -1,18 +1,12 @@
-//! The write of an app image over the host link, after which the device starts the image.
-
 use crate::client::{Client, ClientFault, Transport};
 use device_core::update::PREFIX_BYTES;
 use host_link::message::{CHUNK_LIMIT, Refusal};
 use std::fmt;
 
-/// The step of an update that the device refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
-    /// The opening of the update with the length of the image.
     Open,
-    /// The chunk that starts at this offset of the image.
     Chunk { offset: u32 },
-    /// The end of the image.
     Finish,
 }
 
@@ -26,14 +20,10 @@ impl fmt::Display for Step {
     }
 }
 
-/// Why an update failed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UpdateFault {
-    /// The image holds this many bytes, more than the length of an update names.
     Long(usize),
-    /// The device refused a step of the update.
     Refused { step: Step, reason: Refusal },
-    /// The channel failed, or the device gave no answer to a step.
     Client(ClientFault),
 }
 
@@ -56,7 +46,6 @@ impl fmt::Display for UpdateFault {
 
 impl std::error::Error for UpdateFault {}
 
-/// Writes why the device refused a step.
 fn because(formatter: &mut fmt::Formatter<'_>, step: Step, reason: Refusal) -> fmt::Result {
     match reason {
         Refusal::Image => formatter.write_str(
@@ -84,13 +73,6 @@ fn because(formatter: &mut fmt::Formatter<'_>, step: Step, reason: Refusal) -> f
     }
 }
 
-/// Opens an update with the length of the image, sends the image in chunks of up to [`CHUNK_LIMIT`] bytes, and ends it.
-///
-/// Each chunk fills one message at most and waits for the confirmation of the device before the next one leaves.
-///
-/// # Errors
-///
-/// Returns an image too long for an update, the first refusal of the device with its step, and a failed channel or a missing answer.
 pub fn send<T: Transport>(client: &mut Client<T>, image: &[u8]) -> Result<(), UpdateFault> {
     let length = u32::try_from(image.len()).map_err(|_| UpdateFault::Long(image.len()))?;
     client
@@ -108,7 +90,6 @@ pub fn send<T: Transport>(client: &mut Client<T>, image: &[u8]) -> Result<(), Up
         .map_err(|fault| refused(Step::Finish, fault))
 }
 
-/// Names the step of a refusal of the device, and passes every other fault on.
 fn refused(step: Step, fault: ClientFault) -> UpdateFault {
     match fault {
         ClientFault::Refused(reason) => UpdateFault::Refused { step, reason },

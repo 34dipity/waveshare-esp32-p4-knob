@@ -1,10 +1,5 @@
-//! The names that the text form gives keys, modifiers, controls, icons, and triggers.
-//!
-//! The key and control numbers are the usages of the keyboard and consumer pages of the usage tables of the Human Interface Device class.
-
 use device_core::{binding::Trigger, icon::Icon};
 
-/// The triggers of a layer by the names of the text form.
 pub const TRIGGERS: [(&str, Trigger); 10] = [
     ("clockwise", Trigger::Clockwise),
     ("counterclockwise", Trigger::Counterclockwise),
@@ -18,7 +13,6 @@ pub const TRIGGERS: [(&str, Trigger); 10] = [
     ("swipe_right", Trigger::SwipeRight),
 ];
 
-/// The modifier bits of a keyboard report by name.
 pub const MODIFIERS: [(&str, u8); 8] = [
     ("left_control", 0x01),
     ("left_shift", 0x02),
@@ -30,7 +24,6 @@ pub const MODIFIERS: [(&str, u8); 8] = [
     ("right_gui", 0x80),
 ];
 
-/// The keys whose names neither a letter, a digit, nor a function number gives.
 const KEYS: [(&str, u8); 32] = [
     ("enter", 0x28),
     ("escape", 0x29),
@@ -66,7 +59,6 @@ const KEYS: [(&str, u8); 32] = [
     ("non_us_backslash", 0x64),
 ];
 
-/// The controls of the consumer page by name.
 const CONTROLS: [(&str, u16); 10] = [
     ("brightness_increment", 0x6F),
     ("brightness_decrement", 0x70),
@@ -85,7 +77,6 @@ fn number(name: &str) -> Option<u32> {
     u32::from_str_radix(digits, 16).ok()
 }
 
-/// The usage of a key by name, or by a number such as `0x2B`.
 #[must_use]
 pub fn key_usage(name: &str) -> Option<u8> {
     let mut letters = name.chars();
@@ -115,7 +106,6 @@ pub fn key_usage(name: &str) -> Option<u8> {
         .or_else(|| number(name).and_then(|usage| u8::try_from(usage).ok()))
 }
 
-/// The name of a key usage, or its number without a name.
 #[must_use]
 pub fn key_name(usage: u8) -> String {
     match usage {
@@ -131,7 +121,6 @@ pub fn key_name(usage: u8) -> String {
     }
 }
 
-/// The usage of a control by name, or by a number such as `0x238`.
 #[must_use]
 pub fn control_usage(name: &str) -> Option<u16> {
     CONTROLS
@@ -141,7 +130,6 @@ pub fn control_usage(name: &str) -> Option<u16> {
         .or_else(|| number(name).and_then(|usage| u16::try_from(usage).ok()))
 }
 
-/// The name of a control usage, or its number without a name.
 #[must_use]
 pub fn control_name(usage: u16) -> String {
     CONTROLS
@@ -150,7 +138,6 @@ pub fn control_name(usage: u16) -> String {
         .map_or_else(|| format!("0x{usage:X}"), |(name, _)| (*name).to_owned())
 }
 
-/// The icon of a name of the icon table.
 #[must_use]
 pub fn icon(name: &str) -> Option<Icon> {
     Icon::ALL.into_iter().find(|icon| icon.name() == name)

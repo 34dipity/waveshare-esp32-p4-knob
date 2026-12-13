@@ -112,7 +112,6 @@ clockwise = { consumer = "louder" }
     );
 }
 
-/// The text of a mixer layer on channel 10 with each kind of MIDI action, with a soft key that plays a note.
 const MIXER_TEXT: &str = r#"
 name = "Mixer"
 home = "Mixer"
@@ -139,7 +138,6 @@ icon = "PlayPause"
 action = { midi = { note = { note = 38, velocity = 90 } } }
 "#;
 
-/// The profile that the mixer text describes, as code builds it.
 fn mixer() -> Profile {
     let byte =
         |value| Data::new(value).unwrap_or_else(|| unreachable!("test data bytes are valid"));
@@ -204,7 +202,6 @@ fn a_written_midi_text_builds_the_profile_that_code_builds_and_turns_back_unchan
     assert_eq!(text.and_then(|text| from_text(&text)), Ok(mixer()));
 }
 
-/// The text of a layer whose detents and tap publish their event types of the dial to Home Assistant.
 const LIGHTS_TEXT: &str = r#"
 name = "Lights"
 home = "Lights"
@@ -220,7 +217,6 @@ counterclockwise = { assistant = "counterclockwise" }
 tap = { assistant = "tap" }
 "#;
 
-/// The profile that the lights text describes, as code builds it.
 fn lights() -> Profile {
     let layer = Layer::new(name("Lights"))
         .with_icon(Icon::Info)
@@ -253,7 +249,6 @@ fn an_assistant_text_builds_the_profile_that_code_builds_and_turns_back_unchange
     );
 }
 
-/// The text of a layer whose tap, swipes, and double tap select other profile slots.
 const SWITCH_TEXT: &str = r#"
 name = "Switch"
 home = "Switch"
@@ -269,7 +264,6 @@ swipe_left = { profile = "previous" }
 double_tap = { profile = "3" }
 "#;
 
-/// The profile that the switch text describes, as code builds it.
 fn switch() -> Profile {
     let layer = Layer::new(name("Switch"))
         .with_icon(Icon::Info)
@@ -299,7 +293,6 @@ fn a_profile_text_builds_the_profile_that_code_builds_and_turns_back_unchanged()
     }
 }
 
-/// The text of a layer whose tap types a text macro under the Japanese layout.
 const TYPING_TEXT: &str = r#"
 name = "Typing"
 home = "Typing"
@@ -317,7 +310,6 @@ tap = { macro = 0 }
 text = "a@:"
 "#;
 
-/// A press of one key under the given modifiers.
 fn press(modifiers: Modifiers, usage: u8) -> Report {
     KeyCode::new(usage)
         .and_then(|key| KeyboardReport::chord(modifiers, &[key]))
@@ -325,7 +317,6 @@ fn press(modifiers: Modifiers, usage: u8) -> Report {
         .unwrap_or_else(|| unreachable!("the test keys are valid"))
 }
 
-/// The profile that the typing text describes under the given strokes of its macro, as code builds it.
 fn typing(presses: &[Report]) -> Profile {
     let layer = Layer::new(name("Typing"))
         .with_icon(Icon::Info)

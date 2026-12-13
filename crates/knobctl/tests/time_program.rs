@@ -11,15 +11,12 @@ use std::{
     time::{Duration, Instant},
 };
 
-/// How long a case waits in real time for the program.
 const PATIENCE: Duration = Duration::from_secs(10);
 
-/// A socket path that no other test run takes.
 fn socket_path(name: &str) -> PathBuf {
     env::temp_dir().join(format!("knobctl-{}-{name}.sock", process::id()))
 }
 
-/// Starts `knobctl time` on the socket of the simulator with its output piped.
 fn time_program(path: &Path) -> io::Result<Child> {
     Command::new(env!("CARGO_BIN_EXE_knobctl"))
         .arg("--simulator")
@@ -30,7 +27,6 @@ fn time_program(path: &Path) -> io::Result<Child> {
         .spawn()
 }
 
-/// Passes bytes until the program ends, and gives its exit status.
 fn pass_until_exit(
     socket: &mut SerialSocket,
     bench: &mut Bench<'_>,
@@ -52,7 +48,6 @@ fn pass_until_exit(
 fn knobctl_time_sends_the_clock_of_the_mac_and_the_device_keeps_it() -> io::Result<()> {
     bench!(rig, bench, DESK);
     bench.link(true)?;
-    // The panel and the capacitive controller start before the program arrives.
     bench.advance_us(700_000)?;
     let before = rig.calendar.registers();
     let path = socket_path("time");
@@ -76,7 +71,6 @@ fn knobctl_time_sends_the_clock_of_the_mac_and_the_device_keeps_it() -> io::Resu
         printed.starts_with("the device keeps "),
         "the program names the time that it sent: {printed}"
     );
-    // The bus task writes the clock chip on its next turn.
     bench.advance_us(200_000)?;
     assert_ne!(
         rig.calendar.registers(),
