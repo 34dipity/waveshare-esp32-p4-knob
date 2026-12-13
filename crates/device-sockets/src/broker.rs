@@ -1,6 +1,7 @@
 use crate::broker_wire::{self, Connect, Packet};
 use device_core::mqtt::Status;
 use std::{
+    collections::VecDeque,
     io::{self, Read, Write},
     time::Duration,
 };
@@ -20,6 +21,8 @@ enum Phase {
 
 const REPLY_LIMIT: Duration = Duration::from_secs(10);
 pub struct Session<S> {
+    identifier: u16,
+    pending: VecDeque<(u16, Duration)>,
     due: Duration,
     ping_period: Duration,
     waiting: bool,
@@ -41,6 +44,8 @@ impl<S: Read + Write> Session<S> {
         request.fill(0);
         sent?;
         Ok(Self {
+            identifier: 0,
+            pending: VecDeque::new(),
             due: now.saturating_add(REPLY_LIMIT),
             ping_period: Duration::from_secs(u64::from(config.keep_alive)) / 2,
             waiting: false,
@@ -78,6 +83,9 @@ impl<S: Read + Write> Session<S> {
         }))
     }
     pub fn poll(&mut self, now: Duration) -> io::Result<Option<Event>> {
+        if self.pending.front().is_some_and(|(_, due)| now >= *due) {
+            return Err(io::ErrorKind::TimedOut.into());
+        }
         if now >= self.due {
             if self.phase != Phase::Ready || self.waiting {
                 return Err(io::ErrorKind::TimedOut.into());
@@ -118,6 +126,12 @@ impl<S: Read + Write> Session<S> {
                     None
                 });
             }
+            Packet::Acknowledged(id)
+                if self.pending.front().is_some_and(|(sent, _)| *sent == id) =>
+            {
+                self.pending.pop_front();
+                return Ok(None);
+            }
             Packet::Pong if self.waiting => {
                 self.waiting = false;
                 return Ok(None);
@@ -136,10 +150,42 @@ impl<S: Read + Write> Session<S> {
 }
 
 impl<S: Read + Write> Session<S> {
-    pub fn publish(&mut self, _: &str, _: &[u8], _: bool, _: bool, _: Duration) -> io::Result<()> {
+    pub fn publish(
+        &mut self,
+        topic: &str,
+        payload: &[u8],
+        once: bool,
+        retain: bool,
+        now: Duration,
+    ) -> io::Result<()> {
+        if self.phase != Phase::Ready {
+            return Err(io::ErrorKind::NotConnected.into());
+        }
+        let bytes = topic
+            .len()
+            .saturating_add(payload.len())
+            .saturating_add(if once { 4 } else { 2 });
+        if bytes > broker_wire::BODY_LIMIT || topic.is_empty() || topic.contains(['\0', '#', '+']) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let id = if once {
+            if self.pending.len() >= 8 {
+                return Err(io::ErrorKind::WouldBlock.into());
+            }
+            self.identifier = self.identifier.wrapping_add(1).max(1);
+            Some(self.identifier)
+        } else {
+            None
+        };
+        self.socket
+            .write_all(&broker_wire::publish(topic, payload, id, retain))?;
+        if let Some(id) = id {
+            self.pending
+                .push_back((id, now.saturating_add(REPLY_LIMIT)));
+        }
         Ok(())
     }
-    pub fn disconnect(self) -> io::Result<()> {
-        Ok(())
+    pub fn disconnect(mut self) -> io::Result<()> {
+        self.socket.write_all(&broker_wire::DISCONNECT)
     }
 }
