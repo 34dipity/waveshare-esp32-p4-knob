@@ -68,7 +68,7 @@ impl Usb {
     }
 
     pub fn mounted(&self) -> bool {
-        self.ready()
+        self.configured
     }
 
     pub fn ready(&self) -> bool {
