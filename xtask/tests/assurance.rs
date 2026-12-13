@@ -584,3 +584,19 @@ fn changed_lines_are_sharded_within_every_package() {
         assert!(!args.contains(&"--in-diff"));
     }
 }
+
+#[test]
+fn an_unreachable_cover_prevents_a_proof_receipt() {
+    let pass = "SUMMARY:\n ** 0 of 270 failed (1 unreachable)\n ** 4 of 4 cover properties satisfied\n\nVERIFICATION:- SUCCESSFUL\n";
+    assert!(xtask::assurance::proved(pass));
+    for bad in [
+        pass.replace("4 of 4", "3 of 4"),
+        pass.replace("4 of 4", "0 of 0"),
+        pass.replace("4 of 4", "4 of 3"),
+        pass.replace("SUCCESSFUL", "FAILED"),
+        pass.replace("cover properties", "checks"),
+        format!("{pass}{pass}"),
+    ] {
+        assert!(!xtask::assurance::proved(&bad), "{bad}");
+    }
+}

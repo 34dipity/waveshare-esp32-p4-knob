@@ -442,3 +442,8 @@ impl Sources<'_> {
         missing("core test", &inventory.miri_tests, self.tests)
     }
 }
+
+#[must_use]
+pub fn proved(report: &str) -> bool {
+    report.contains("VERIFICATION:- SUCCESSFUL")
+}
