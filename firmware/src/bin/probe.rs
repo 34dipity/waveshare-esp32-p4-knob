@@ -16,7 +16,12 @@ use p4knob_bsp::{
 };
 use p4knob_firmware::{
     display::link_config,
-    ffi::{card::Card, chip::ChipReport, extconn::RadioLink, hid::parsed_reports},
+    ffi::{
+        card::{Card, radio_delay},
+        chip::ChipReport,
+        extconn::RadioLink,
+        hid::parsed_reports,
+    },
     time,
 };
 use std::{
@@ -101,6 +106,15 @@ fn main() {
         "probe timer requested_ms={TIMER_MILLISECONDS} elapsed_ms={}",
         time::since(started).as_millis()
     );
+    let minimum_us = (0..8)
+        .map(|_| {
+            let start = time::now();
+            radio_delay(1);
+            time::since(start).as_micros()
+        })
+        .min()
+        .unwrap_or(0);
+    println!("probe sdio minimum_us={minimum_us}");
     let peripherals = match Peripherals::take() {
         Ok(peripherals) => peripherals,
         Err(error) => {
