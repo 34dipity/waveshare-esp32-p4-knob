@@ -248,3 +248,17 @@ command = "riscv32-esp-elf-addr2line -ipfaC -e knob 0x4ff2d95e 0x4ff2d27c 0x4819
 firmware = "6b6254a6399c, radio-a, ELF digest f334bf041"
 observed = "The first core stopped in `vPortExitCriticalMultiCore` during the radio interrupt wait while the second core was idle."
 verdict = "The stack identifies the interrupted code and leaves the cause of the stall open."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for six starts with the timer guard active"
+firmware = "2efe99508973, radio-a, with transfer numbers logged on failure"
+observed = "Three first starts failed, two of the three retries failed, and the five timeouts stopped 256-byte writes at transfer numbers 954, 837, 250, 204, and 624."
+verdict = "The failures shared the destination address `0x1f700` and error `0x107`, with no clock correction recorded."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for twelve starts after a change to the radio delay"
+firmware = "2da943ec869d, radio-a, with the same timer and logging"
+observed = "All 12 starts brought up the radio on the first attempt and reported a valid image without a lost input sample."
+verdict = "The driver waited one millisecond before each download packet, and the earlier driver gave up its turn without a timed wait."
