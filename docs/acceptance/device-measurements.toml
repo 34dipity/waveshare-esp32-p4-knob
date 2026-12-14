@@ -262,3 +262,10 @@ command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interacti
 firmware = "2da943ec869d, radio-a, with the same timer and logging"
 observed = "All 12 starts brought up the radio on the first attempt and reported a valid image without a lost input sample."
 verdict = "The driver waited one millisecond before each download packet, and the earlier driver gave up its turn without a timed wait."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash monitor with three requests for `bench slot copy` on a diagnostic image, then espflash checksum-md5 on the first 4 MiB of each slot"
+firmware = "47544d70a40c, radio-a, with the clock guard requested at startup"
+observed = "Three copies of 4 MiB in 4,096-byte writes without a pause passed image verification in 31.7, 40.6, and 40.7 seconds."
+verdict = "The copied bytes matched, the boot selector and settings kept their checksums, and no copy reported a clock correction or a watchdog reset."
