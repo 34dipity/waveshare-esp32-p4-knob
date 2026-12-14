@@ -311,3 +311,10 @@ command = "socat over the console bridge at 115200 baud after closing espflash m
 firmware = "5a7176238b45, radio-a"
 observed = "Both sets returned four replies without a reset, and the load report showed both cores running."
 verdict = "The profile stayed on slot 0, and the Wi-Fi and broker settings stayed unset."
+
+[[observation]]
+date = "2026-12-14"
+command = "ioreg -r -n 'P4 knob' -l -w0 in three samples and the macOS kernel log for the same port"
+firmware = "5a7176238b45, radio-a, with the cable on the USB controller"
+observed = "The Mac reported three different device instances and lost the connection during a request for string descriptor 6."
+verdict = "The serial client had no port to open in any of the three samples."
