@@ -605,6 +605,12 @@ The USB task runs `embassy-usb` with `embassy-usb-synopsys-otg`.
 It awaits a 1 ms timer between polls.
 A [thread sleep](https://github.com/espressif/esp-idf/blob/v5.5.6/components/newlib/src/time.c) shorter than the 10 ms kernel tick occupied the processor instead of yielding.
 The adapter configures the physical interface, controller registers, and interrupts.
+The USB task and interrupt share one `IsrCriticalSection` across both cores.
+Separate locks for the port and endpoints reject a second mutable borrow of the same state.
+The earlier `CriticalSectionRawMutex` reached a FreeRTOS task mutex through `esp-idf-hal` in both paths.
+[FreeRTOS excludes mutexes from interrupt handlers](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32p4/api-reference/system/freertos_idf.html).
+The simulated bus exercises the descriptors without a hardware interrupt, and the emulator has no USB controller.
+The firmware check rejects linked symbols that pair the port or the Synopsys driver with `CriticalSectionRawMutex`.
 The runtime builds the composite device with human interface, serial and musical instrument interfaces at both bus speeds.
 The board crate tracks configuration, suspension, endpoint tokens, and serial sessions.
 A reset, departure, suspension or new configuration cancels the pending report.
