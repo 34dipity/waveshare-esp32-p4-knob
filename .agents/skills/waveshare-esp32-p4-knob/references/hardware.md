@@ -288,6 +288,9 @@ After one reset of a coprocessor that ran the radio firmware, the first block of
 The earlier C driver reset the coprocessor twice with a pause of 1 s in download mode between the resets.
 The device record for that driver showed one stall in 20 starts.
 The Rust driver follows the same sequence.
+The adapter waits one millisecond before each radio download packet and each retry of an empty read.
+The earlier adapter yielded to the scheduler, which could resume the caller at once.
+The host tests advanced their own clock by the requested time, so they missed the short wait.
 The vendored source matches the publisher's files and supplies headers to the build.
 The record leaves the cause of the stall open, because neither the start order, a slower bus, a longer reset, nor a powered link changed its share.
 The saved wireless build record states that the publisher's archive enables scanning over BLE and audio streaming over Classic Bluetooth.

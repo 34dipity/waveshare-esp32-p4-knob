@@ -274,6 +274,10 @@ No device has taken an image from the recipe.
 Run `mise x -- just firmware-probe` to execute the probe program on an emulated ESP32-P4.
 The command fails unless the transcript shows a chip of revision 3.0 or newer and the finish statement.
 It also fails unless the 100 ms timer fires within 100 ms of its deadline.
+The probe measures eight one-millisecond waits through the radio adapter and reports the shortest wait in microseconds.
+A missing reading, a second reading, or a wait under 1,000 microseconds fails the run.
+The previous adapter returned after 22 microseconds in the emulator, where a scheduler yield can return at once.
+The emulator has no radio to receive a packet, so startup rates come from the [device record](../../../../docs/acceptance/device-measurements.toml).
 It also requires the framework's report map parser to find the keyboard input and output, consumer control, and pointer reports of the shared report descriptor.
 It requires the display link to take the board's reference clock source, because the framework stops the program on a source that the chip revision lacks.
 It requires an outcome of the start of the coprocessor and records it on its result line, and a start that stops the program fails the run.
