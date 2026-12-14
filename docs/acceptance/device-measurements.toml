@@ -283,3 +283,17 @@ command = "espflash checksum-md5 of the first 4 MiB of each slot, the boot selec
 firmware = "9af597978955, radio-a"
 observed = "The checksums matched across the copied bytes, and the boot selector and settings matched their values before the writes."
 verdict = "The spare slot matched its original erased state across all 7 MiB after the trial."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash write-bin --chip esp32p4 --port PORT --baud 921600 0x110000 knob-radio-a-update.bin, then espflash monitor --non-interactive for 16 s on each of 44 bridge resets"
+firmware = "5a7176238b45, radio-a, ESP32-P4 revision v3.2, with the radio delay from 133488d and no diagnostic commands"
+observed = "All 44 resets started the radio and enabled the Bluetooth stack on the first attempt without a software restart or a watchdog reset."
+verdict = "Each start reported a valid image, and the 530,800 switch reads across the 44 starts lost no samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "Compare radio startup in the two series of resets through the bridge with the cable connected throughout each series"
+firmware = "6b6254a6399c and 5a7176238b45, radio-a"
+observed = "The radio started on the first attempt in 12 of 21 runs before the timed wait and 44 of 44 after it."
+verdict = "The series measures resets through the bridge on one board and leaves starts after a power loss untested."
