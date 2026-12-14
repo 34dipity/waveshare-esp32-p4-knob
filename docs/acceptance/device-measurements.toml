@@ -332,3 +332,10 @@ command = "socat over the console bridge at 115200 baud after closing espflash m
 firmware = "4c978f77c065, radio-a"
 observed = "The board answered all four requests and kept slot 0 active with no Wi-Fi or broker settings."
 verdict = "The bridge session continued without a reset or a dropped line."
+
+[[observation]]
+date = "2026-12-14"
+command = "ioreg -r -n 'P4 knob' -l -w0 and compare the five interface descriptors with the runtime tests and the report bytes with device-core"
+firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
+observed = "The Mac configured five interfaces with endpoint counts of 1, 2, 1, 0, and 2, and exposed a serial port."
+verdict = "The device kept its USB identifiers, and all 171 bytes of the input report descriptor matched `REPORT_DESCRIPTOR` in `device-core`."
