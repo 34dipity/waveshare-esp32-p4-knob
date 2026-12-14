@@ -375,8 +375,12 @@ A failed first start in a run that power or the reset line began restarts the pr
 Before the double reset, the radio started on the first attempt in 63 of 100 trials.
 A 20 MHz bus and a longer reset pulse gave no clear improvement.
 With the double reset, earlier firmware started the radio on the first attempt in 42 of 44 trials.
-The [device measurements](../../../../docs/acceptance/device-measurements.toml) predate the Rust transport.
-The two startup failures and the watchdog reset during consecutive writes still need measurements on the board.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) include both the earlier firmware and the Rust transport.
+The merged Rust build started the radio on 12 of 21 first attempts, with one watchdog reset during a retry.
+The probe now checks the one-millisecond wait that the radio adapter uses between writes.
+With the timed wait, the radio started on the first attempt on all 44 resets through the console bridge.
+Six copies of 4 MiB to the spare slot ran without a pause or a watchdog reset on two diagnostic builds.
+The cause of the earlier watchdog resets remains open.
 A run that a restart or a fault began keeps the tries, so a coprocessor that never answers restarts the board once, as the emulator shows.
 The store keeps the record of the hosts in the entry `radio_hosts` of the namespace `knob`.
 The port states that the board holds the Bluetooth part once its thread started with the radio parts.
