@@ -694,3 +694,21 @@ fn raw_gpio_configuration_and_split_builders_cannot_skip_the_output_helper() {
         assert_eq!(unhelped_outputs(source), expected, "{source}");
     }
 }
+
+#[test]
+fn usb_interrupts_cannot_take_the_task_mutex() {
+    for symbol in [
+        "23CriticalSectionRawMutex15p4knob_firmware3ffi3usb4Port",
+        "24embassy_usb_synopsys_otg12on_interrupt23CriticalSectionRawMutex",
+        "23CriticalSectionRawMutex24embassy_usb_synopsys_otg16shared_raw_mutex",
+    ] {
+        assert_eq!(forbidden_symbol([symbol], &[]), Some(symbol));
+    }
+    for symbol in [
+        "23CriticalSectionRawMutex15p4knob_firmware7sampler",
+        "24embassy_usb_synopsys_otg12on_interrupt13InterruptLock",
+        "13InterruptLock15p4knob_firmware3ffi3usb4Port",
+    ] {
+        assert_eq!(forbidden_symbol([symbol], &[]), None);
+    }
+}
