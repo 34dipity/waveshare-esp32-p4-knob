@@ -339,3 +339,10 @@ command = "ioreg -r -n 'P4 knob' -l -w0 and compare the five interface descripto
 firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
 observed = "The Mac configured five interfaces with endpoint counts of 1, 2, 1, 0, and 2, and exposed a serial port."
 verdict = "The device kept its USB identifiers, and all 171 bytes of the input report descriptor matched `REPORT_DESCRIPTOR` in `device-core`."
+
+[[observation]]
+date = "2026-12-14"
+command = "Run `mise x -- just knobctl --port PORT status` and `mise x -- just knobctl --port PORT export 0` in 30 rounds, compare the output hashes, and sample ioreg before and after"
+firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
+observed = "All 30 status requests reported firmware `knob 0.1.0` and slot 0, and all 30 profile exports produced the same SHA-256 digest."
+verdict = "The Mac kept the same device instance and serial port for over two minutes across the 60 requests."
