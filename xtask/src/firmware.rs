@@ -436,6 +436,8 @@ pub fn forbidden_symbol<'a>(
     ];
     symbols.into_iter().find(|symbol| {
         forbidden.contains(symbol)
+            || (symbol.contains("CriticalSectionRawMutex")
+                && (symbol.contains("embassy_usb_synopsys_otg") || symbol.contains("3ffi3usb")))
             || (*symbol != "esp_extconn_get_mac"
                 && RETIRED.iter().any(|prefix| symbol.starts_with(prefix)))
     })
