@@ -277,7 +277,7 @@ impl Radio {
 
 pub fn radio_delay(ms: u32) {
     if ms == 1 {
-        thread::yield_now();
+        esp_idf_svc::hal::delay::Ets::delay_ms(ms);
     } else {
         thread::sleep(Duration::from_millis(u64::from(ms)));
     }
