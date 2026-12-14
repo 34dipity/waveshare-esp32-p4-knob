@@ -274,16 +274,21 @@ impl Radio {
         Device::open(Slot::Radio).map(Self)
     }
 }
+
+pub fn radio_delay(ms: u32) {
+    if ms == 1 {
+        thread::yield_now();
+    } else {
+        thread::sleep(Duration::from_millis(u64::from(ms)));
+    }
+}
+
 impl p4knob_bsp::coprocessor::Driver for Radio {
     fn millis(&self) -> u64 {
         crate::time::now().0 / 1000
     }
     fn delay(&mut self, ms: u32) {
-        if ms == 1 {
-            thread::yield_now();
-        } else {
-            thread::sleep(Duration::from_millis(u64::from(ms)));
-        }
+        radio_delay(ms);
     }
     fn pending(&mut self, ticks: u32) -> Result<bool, LinkFault> {
         // SAFETY: The worker keeps the radio slot and interrupt handle live until the wait returns.
