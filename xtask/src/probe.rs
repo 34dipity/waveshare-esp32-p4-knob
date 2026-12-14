@@ -98,6 +98,7 @@ pub enum ProbeFault {
         requested_ms: u64,
         elapsed_ms: u64,
     },
+    RadioDelay,
     NoDisplayClock,
     ReportMapRejected,
     MissingReport(Report),
@@ -135,6 +136,8 @@ impl fmt::Display for ProbeFault {
                 formatter,
                 "timer for {requested_ms} ms fired after {elapsed_ms} ms"
             ),
+            Self::RadioDelay => formatter
+                .write_str("probe must report a minimum radio wait of at least 1000 microseconds"),
             Self::NoDisplayClock => {
                 formatter.write_str("probe never reported an accepted display clock source")
             }
@@ -273,6 +276,13 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
             requested_ms,
             elapsed_ms,
         });
+    }
+    let mut delays = statements(transcript).filter_map(|line| line.strip_prefix("sdio "));
+    let minimum = delays
+        .next()
+        .and_then(|fields| field::<u64>(fields, "minimum_us"));
+    if !matches!(minimum, Some(1000..)) || delays.next().is_some() {
+        return Err(ProbeFault::RadioDelay);
     }
     if !statements(transcript).any(|statement| statement == DISPLAY_CLOCK) {
         return Err(ProbeFault::NoDisplayClock);
