@@ -13,6 +13,7 @@ I (391) main_task: Calling app_main()
 probe started
 probe chip cores=2 revision=301
 probe timer requested_ms=100 elapsed_ms=103
+probe sdio minimum_us=1007
 probe display clock accepted
 probe report id=1 type=1 protocol=0 bytes=8
 probe report id=1 type=1 protocol=1 bytes=8
@@ -514,4 +515,24 @@ fn two_allocation_failures_do_not_exercise_the_radio() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn the_radio_adapter_never_shortens_a_one_millisecond_wait() {
+    let line = "probe sdio minimum_us=1007";
+    for invalid in [
+        "",
+        "probe sdio minimum_us=",
+        "probe sdio minimum_us=0",
+        "probe sdio minimum_us=999",
+        "probe sdio minimum_us=1007\nprobe sdio minimum_us=0",
+    ] {
+        assert!(
+            verdict(&replacing(line, invalid), LOWEST_REVISION).is_err(),
+            "{invalid:?}"
+        );
+    }
+    for valid in ["probe sdio minimum_us=1000", "probe sdio minimum_us=1001"] {
+        assert!(verdict(&replacing(line, valid), LOWEST_REVISION).is_ok());
+    }
 }
