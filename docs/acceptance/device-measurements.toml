@@ -234,3 +234,17 @@ command = "mise x -- espflash monitor --chip esp32p4 --port PORT, then Ctrl+R, h
 firmware = "6b6254a6399c, radio-a"
 observed = "The console answered all four requests after two radio timeouts and one automatic restart."
 verdict = "The program reported slot 0, no Wi-Fi or broker settings, and no lost samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for 16 s per start, with 21 starts through the bridge"
+firmware = "6b6254a6399c, radio-a"
+observed = "The radio started on 12 of 21 first attempts and on three of nine automatic restarts."
+verdict = "Five restarts timed out, and the last restart hit the interrupt watchdog on the first core before any update write."
+
+[[observation]]
+date = "2026-12-14"
+command = "riscv32-esp-elf-addr2line -ipfaC -e knob 0x4ff2d95e 0x4ff2d27c 0x4819a7d8 0x48031930 0x4ff241be"
+firmware = "6b6254a6399c, radio-a, ELF digest f334bf041"
+observed = "The first core stopped in `vPortExitCriticalMultiCore` during the radio interrupt wait while the second core was idle."
+verdict = "The stack identifies the interrupted code and leaves the cause of the stall open."
