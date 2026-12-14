@@ -220,3 +220,17 @@ command = "mise x -- espflash board-info --chip esp32p4 --port PORT, then mise x
 firmware = "81b557fedc95 on the ESP32-P4 revision v3.2 before the Rust transport update"
 observed = "The radio download timed out with `0x107` from `sdmmc_io_rw_extended` and the first start ended with `ESP_FAIL`."
 verdict = "The radio recovered after one software reset, and the program reported a valid image and 12,070 reads without a lost sample."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash read-flash of the full 32 MiB and a second read of the active image, then espflash write-bin --chip esp32p4 --port PORT --baud 921600 0x110000 target/firmware/knob-radio-a-update.bin and espflash monitor"
+firmware = "6b6254a6399c, radio-a, on the console side"
+observed = "Both reads of the previous app matched, and the 3,932,144-byte image started with the radio, USB driver, clock guard, store, and audio stream."
+verdict = "The settings partition kept its checksum and the program reported a valid image, 12,063 reads, and no lost samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT, then Ctrl+R, help, info, wifi status, and broker status"
+firmware = "6b6254a6399c, radio-a"
+observed = "The console answered all four requests after two radio timeouts and one automatic restart."
+verdict = "The program reported slot 0, no Wi-Fi or broker settings, and no lost samples."
