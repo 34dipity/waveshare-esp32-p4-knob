@@ -318,3 +318,17 @@ command = "ioreg -r -n 'P4 knob' -l -w0 in three samples and the macOS kernel lo
 firmware = "5a7176238b45, radio-a, with the cable on the USB controller"
 observed = "The Mac reported three different device instances and lost the connection during a request for string descriptor 6."
 verdict = "The serial client had no port to open in any of the three samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash write-bin --after no-reset 0x110000 knob-radio-a-update.bin, then espflash checksum-md5 on the app, settings, boot selector, and spare slot"
+firmware = "4c978f77c065, radio-a, with a 3,935,120-byte app"
+observed = "The installed app matched the saved file, and the settings, boot selector, and erased spare slot matched the original checksums."
+verdict = "Both starts through the console bridge reported a valid app and started the radio on the first attempt."
+
+[[observation]]
+date = "2026-12-14"
+command = "socat over the console bridge at 115200 baud after closing espflash monitor, with `info`, `wifi status`, `broker status`, and `info`"
+firmware = "4c978f77c065, radio-a"
+observed = "The board answered all four requests and kept slot 0 active with no Wi-Fi or broker settings."
+verdict = "The bridge session continued without a reset or a dropped line."
