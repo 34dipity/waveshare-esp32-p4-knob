@@ -269,3 +269,17 @@ command = "espflash monitor with three requests for `bench slot copy` on a diagn
 firmware = "47544d70a40c, radio-a, with the clock guard requested at startup"
 observed = "Three copies of 4 MiB in 4,096-byte writes without a pause passed image verification in 31.7, 40.6, and 40.7 seconds."
 verdict = "The copied bytes matched, the boot selector and settings kept their checksums, and no copy reported a clock correction or a watchdog reset."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash monitor with three requests for `bench slot copy` on a diagnostic image, then espflash checksum-md5 on both slots"
+firmware = "9af597978955, radio-a, with the same motor protection as the normal build"
+observed = "Three 4 MiB copies in 4,096-byte writes without a pause passed image verification in 40.76, 40.81, and 40.83 seconds and kept `ota_0` active."
+verdict = "None of the six copies across both builds hit a watchdog, and the earlier stall during radio startup still needs an explanation."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash checksum-md5 of the first 4 MiB of each slot, the boot selector, and the settings, then espflash erase-region 0x810000 0x400000 and another checksum of the spare slot"
+firmware = "9af597978955, radio-a"
+observed = "The checksums matched across the copied bytes, and the boot selector and settings matched their values before the writes."
+verdict = "The spare slot matched its original erased state across all 7 MiB after the trial."
