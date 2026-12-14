@@ -213,3 +213,10 @@ command = "espflash monitor started twenty-four times in the console orientation
 firmware = "cce4de3, radio-a, installed by knobctl update"
 observed = "Each start printed knob source=cce4de3c5dc5 and knob image state=valid. The coprocessor started on 23 of 24 first starts, and the restart after the failed first start brought it up."
 verdict = "pass with a remainder: the image that an update over the host link sent runs from its slot, and the double reset holds 42 of 44 good first starts across two records against 63 of 100 before; a stall in about one start of twenty stays open"
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash board-info --chip esp32p4 --port PORT, then mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for 20 s"
+firmware = "81b557fedc95 on the ESP32-P4 revision v3.2 before the Rust transport update"
+observed = "The radio download timed out with `0x107` from `sdmmc_io_rw_extended` and the first start ended with `ESP_FAIL`."
+verdict = "The radio recovered after one software reset, and the program reported a valid image and 12,070 reads without a lost sample."
