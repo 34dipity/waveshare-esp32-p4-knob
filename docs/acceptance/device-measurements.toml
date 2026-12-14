@@ -297,3 +297,17 @@ command = "Compare radio startup in the two series of resets through the bridge 
 firmware = "6b6254a6399c and 5a7176238b45, radio-a"
 observed = "The radio started on the first attempt in 12 of 21 runs before the timed wait and 44 of 44 after it."
 verdict = "The series measures resets through the bridge on one board and leaves starts after a power loss untested."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash checksum-md5 on the app, settings, selector, and spare slot, then espflash monitor with `help`, `info`, `wifi status`, and `broker status`"
+firmware = "5a7176238b45, radio-a, with a 3,932,144-byte app"
+observed = "The app matched the saved update file, the settings and boot selector kept their checksums, and the spare slot matched the original erased bytes."
+verdict = "The program reported `state=valid`, started the radio, and answered all four requests."
+
+[[observation]]
+date = "2026-12-14"
+command = "socat over the console bridge at 115200 baud after closing espflash monitor, with two sets of `info`, `wifi status`, `broker status`, and `info`"
+firmware = "5a7176238b45, radio-a"
+observed = "Both sets returned four replies without a reset, and the load report showed both cores running."
+verdict = "The profile stayed on slot 0, and the Wi-Fi and broker settings stayed unset."
