@@ -416,43 +416,55 @@ impl std::error::Error for DeviceFault {}
 pub const DEVICE_STATUSES: usize = 3;
 
 pub const CONSOLE_PASSPHRASE: &str = "correct horse battery";
-pub const CONSOLE_TYPING: [(&str, &str); 3] = [
-    (
-        "knob status ",
-        "wifi join emulated-net\tcorrect horse battery",
-    ),
-    ("console wifi kept ", "wifi status"),
-    ("console wifi state=", "wifi forget"),
-];
-pub const CONSOLE_REPLIES: [&str; 3] = [
+pub const CONSOLE_REPLIES: [&str; 6] = [
     "console wifi kept name=12 passphrase=21",
     "console wifi state=",
     "console wifi forgot",
+    "console info version=",
+    "console line dropped: too long",
+    "console broker state=",
 ];
+
+static CONSOLE_LINES: std::sync::LazyLock<[String; CONSOLE_REPLIES.len()]> =
+    std::sync::LazyLock::new(|| {
+        use device_core::console::LINE_CAPACITY;
+        [
+            format!("wifi join emulated-net\t{CONSOLE_PASSPHRASE}"),
+            String::from("wifi status"),
+            String::from("wifi forget"),
+            format!("{:<width$}", "info", width = LINE_CAPACITY),
+            format!("{:<width$}", "info", width = LINE_CAPACITY + 1),
+            String::from("broker status"),
+        ]
+    });
+
+fn missing_reply(transcript: &str, replies: &[&'static str]) -> Option<&'static str> {
+    let mut lines = transcript.lines();
+    replies
+        .iter()
+        .copied()
+        .find(|reply| !lines.any(|line| line.starts_with(reply)))
+}
 
 #[must_use]
 pub fn console_typing_due(transcript: &str, typed: usize) -> Option<&'static str> {
-    let (marker, line) = CONSOLE_TYPING.get(typed)?;
-    transcript
+    let line = CONSOLE_LINES.get(typed)?;
+    if transcript
         .lines()
-        .any(|statement| statement.trim_end().starts_with(marker))
-        .then_some(*line)
+        .any(|statement| statement.starts_with("knob status "))
+        && missing_reply(transcript, CONSOLE_REPLIES.get(..typed)?).is_none()
+    {
+        Some(line.as_str())
+    } else {
+        None
+    }
 }
 
 pub fn device_settled(transcript: &str) -> bool {
-    let replied = CONSOLE_REPLIES
-        .last()
-        .is_some_and(|reply| replied(transcript, reply));
     transcript.lines().any(crash)
         || (statuses(transcript).count() >= DEVICE_STATUSES
-            && replied
+            && missing_reply(transcript, &CONSOLE_REPLIES).is_none()
             && later_waits(transcript).is_some())
-}
-
-fn replied(transcript: &str, reply: &str) -> bool {
-    transcript
-        .lines()
-        .any(|line| line.trim_end().starts_with(reply))
 }
 
 fn device_statements(transcript: &str) -> impl Iterator<Item = &str> {
@@ -583,10 +595,7 @@ pub fn device_verdict(
             last: last.waits,
         });
     }
-    if let Some(reply) = CONSOLE_REPLIES
-        .iter()
-        .find(|reply| !replied(transcript, reply))
-    {
+    if let Some(reply) = missing_reply(transcript, &CONSOLE_REPLIES) {
         return Err(DeviceFault::NoConsoleReply(reply));
     }
     if transcript.contains(CONSOLE_PASSPHRASE) {
