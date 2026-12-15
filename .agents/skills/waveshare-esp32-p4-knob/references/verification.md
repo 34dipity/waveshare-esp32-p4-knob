@@ -237,10 +237,14 @@ It checks the configuration of the radio, both Bluetooth input transports, and t
 It compares the compiler inputs with the registered framework components and the linked file symbols with the approved sources.
 Both programs must link the low-level transport functions and carry the expected radio image by SHA-256.
 The symbol check finds a missing display copier function but can't detect a driver that ignores a failed call.
-The host test compiles the vendored panel constructor and destructor with substitutes for the framework calls.
-It injects failures during setup and cleanup and checks the order of calls and the errors in the log.
+The host test compiles the panel driver and the display probe with substitutes for the framework calls.
+It injects failures during setup, frame buffer lookup, and cleanup.
+The first test checked the order of calls and the log but missed a probe that returned success after cleanup failed.
+The probe now reports the frame buffer address after the driver releases the bus.
+The test checks the return value and the console output, including a second request in the same boot.
 If the framework refuses to delete a panel, the driver keeps the semaphore and bus alive because the panel can still use them.
-The retained resources stay allocated until a reset.
+The driver reports the need to restart and keeps the resources until a reset.
+The fault tests run on the host and leave the physical response to a failed deletion unverified.
 The gate rejects retired transport symbols, the local Bluetooth controller, and the second generation of the I2C driver.
 The `knob` program must place the motor guard in internal instruction memory and make no external calls from its handler.
 The image check reads the app of each merged image through the update check of the core.
