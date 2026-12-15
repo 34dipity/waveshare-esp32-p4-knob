@@ -418,9 +418,12 @@ A worker sends a datagram to a connected peer and checks that the reply echoes t
 The task polls for a reply for up to 30 s and drops the receiver on a network change.
 Each request has its own reply channel.
 The `knob` program caps the log target `esp_idf_svc::wifi` at the information level and the tag `wifi` at the warning level, because their lower levels write the network name.
-The console port takes `StdioConsole` of `console.rs`, whose thread copies the standard input of the framework to the port and sleeps 10 ms on an empty input.
-The receive buffer of the serial port holds 128 bytes, so a pasted line of up to 128 bytes keeps every byte while the thread sleeps.
-The port reads the queue every 20 ms on the thread of the device tasks and writes each reply to the standard output.
+The console of each program reads UART0 through `UartRxDriver` on GPIO38.
+Both programs wait for the boot messages to leave the port before `uart_param_config` resets the output buffer.
+The driver moves incoming bytes from the 128-byte hardware buffer to a 904-byte ring buffer on an interrupt.
+The threshold of 64 bytes leaves room for incoming data while the interrupt runs.
+The ring buffer holds four lines of 224 bytes with a carriage return and a line feed on each.
+The device task checks for bytes every 20 ms when idle and writes replies to standard output.
 The asynchronous `UpdateIo` port sends orders to a worker that owns the free update slot.
 The worker uses the update API of the vendored `esp-idf-svc` to write the image in order, verify it, and choose the boot slot.
 It checks the serial connection again before activation.

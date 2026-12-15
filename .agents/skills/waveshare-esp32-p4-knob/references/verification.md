@@ -315,7 +315,12 @@ It fails unless three status statements show a read count of the sampler that gr
 Each status statement also gives the fewest free bytes of the main stack, and the probe reports the last one.
 It also fails unless the wait count of the tasks grows from the first statement to the third one.
 The read count shows that the timer callback runs, and the wait count shows that the thread polls the tasks.
-The run of the `knob` program carries its serial port over the standard streams of the emulator and types three console lines.
+The emulator carries the serial port of the `knob` program over its standard streams and sends six console lines.
+The last three require an answer to a 224-byte `info` line, a refusal at 225 bytes, and an answer to `broker status` in order.
+The earlier tests gave bytes to the parser without passing through the hardware buffer.
+A single write of 160 bytes at 115200 baud lost input on both programs.
+The link checks require the driver, its buffered read, and the wait for output to finish.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) cover the actual serial port and check the boot messages after setup.
 It also requires the outcome of the first start of the radio and a statement after it whose wait count grew.
 The radio worker waits for the slot to respond before it allocates the transfer buffers.
 An earlier allocation exhausted memory before the slot could answer.
@@ -1342,10 +1347,10 @@ Keep unrun, failed, inconclusive, and physically unverified checks distinct.
 
 ### Rust transport migration
 
-The [device measurements](../../../../docs/acceptance/device-measurements.toml) describe earlier firmware.
-The radio failed on two of 44 first starts across the two runs with a double reset.
-Repeat the startup and consecutive write tests on the board before closing either fault.
-Host checks and the emulator can't measure the physical bus.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) cover startup, repeated writes, USB, and the console.
+With a full millisecond between radio packets, all 44 starts on `5a71762` reached the radio on the first attempt.
+The earlier watchdog reset still has no confirmed cause.
+Host tests and the emulator can't measure the physical bus.
 
 ### Earlier device checks
 
@@ -1368,7 +1373,6 @@ No session has seen the ask an hour after an answer or the ask 2 s after a faile
 No session has seen which lines of the closed Wi-Fi library name the network, or whether the stack of 16 KiB holds the radio thread.
 No session has joined a network whose name isn't UTF-8 text, or seen how long the driver takes to report a left network.
 No device has kept credentials from `knobctl` in its storage partition.
-No device has read a line from its console, so no session has seen whether the standard input of the framework keeps a pasted line.
 No device has taken an image from `knobctl update`, and no session has measured the stack of the update thread while the framework checks a finished image.
 The emulator variant holds no update slot, so an update there fails at its opening.
 The refusal of a zero octet in a network name rests on the layout of the station configuration.
