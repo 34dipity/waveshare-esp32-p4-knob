@@ -26,6 +26,7 @@ probe card answered silent
 probe radio again failed: ESP_ERR_TIMEOUT (error code 263)
 probe card again answered silent
 probe sockets ready
+I (56203) wifi:config NVS flash: disabled
 probe wifi initialized
 probe finished
 I (512) main_task: Returned from app_main()
@@ -35,6 +36,7 @@ const RADIO: &str = "probe radio failed: ESP_ERR_TIMEOUT (error code 263)";
 const RADIO_AGAIN: &str = "probe radio again failed: ESP_ERR_TIMEOUT (error code 263)";
 const CARD: &str = "probe card answered silent";
 const CARD_AGAIN: &str = "probe card again answered silent";
+const WIFI_STORAGE: &str = "I (56203) wifi:config NVS flash: disabled";
 
 fn without(line: &str) -> String {
     COMPLETE
@@ -90,7 +92,7 @@ fn each_outcome_of_the_radio_start_reaches_the_observation() {
 fn a_radio_start_that_stops_the_program_fails_the_probe() {
     let stopped = replacing(
         &format!(
-            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
+            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\n{WIFI_STORAGE}\nprobe wifi initialized\nprobe finished"
         ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
@@ -126,7 +128,7 @@ fn a_retry_of_the_radio_meets_the_outcome_of_the_failed_start_before_it() {
 fn a_second_radio_start_after_a_failed_one_has_to_return_and_leave_the_program_running() {
     let stopped = replacing(
         &format!(
-            "{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
+            "{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\n{WIFI_STORAGE}\nprobe wifi initialized\nprobe finished"
         ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
@@ -561,6 +563,32 @@ fn the_wifi_driver_must_initialize_once() {
 }
 
 #[test]
+fn the_wifi_driver_must_report_flash_storage_disabled_during_initialization() {
+    let enabled = "I (56203) wifi:config NVS flash: enabled";
+    for setting in [
+        enabled.to_owned(),
+        String::new(),
+        format!("{WIFI_STORAGE}\n{WIFI_STORAGE}"),
+        format!("{enabled}\n{WIFI_STORAGE}"),
+        format!("{WIFI_STORAGE}\n{enabled}"),
+        format!("{WIFI_STORAGE} later"),
+        format!("echo {WIFI_STORAGE}"),
+    ] {
+        let log = replacing(WIFI_STORAGE, &setting);
+        assert!(verdict(&log, LOWEST_REVISION).is_err(), "{setting:?}");
+    }
+    let missing = without(WIFI_STORAGE);
+    for log in [
+        format!("{WIFI_STORAGE}\n{missing}"),
+        format!("{missing}{WIFI_STORAGE}\n"),
+    ] {
+        assert!(verdict(&log, LOWEST_REVISION).is_err());
+    }
+    let actual = replacing(WIFI_STORAGE, "I (9) wifi:config NVS flash: disabled\r");
+    assert!(verdict(&actual, LOWEST_REVISION).is_ok());
+}
+
+#[test]
 fn wifi_must_skip_the_missing_on_chip_addresses() {
     for kind in [0, 1] {
         let error = format!("E (55877) system_api: {kind} mac type is incorrect (not found)");
@@ -598,7 +626,10 @@ fn both_sockets_must_open_once_before_the_wifi_driver() {
     ] {
         assert!(verdict(&replacing(ready, &outcome), LOWEST_REVISION).is_err());
     }
-    let late = replacing(&format!("{ready}\n{wifi}"), &format!("{wifi}\n{ready}"));
+    let late = replacing(
+        &format!("{ready}\n{WIFI_STORAGE}\n{wifi}"),
+        &format!("{wifi}\n{WIFI_STORAGE}\n{ready}"),
+    );
     assert!(verdict(&late, LOWEST_REVISION).is_err());
 }
 
