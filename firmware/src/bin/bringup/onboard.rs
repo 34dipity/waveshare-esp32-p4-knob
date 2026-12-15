@@ -12,7 +12,7 @@ use esp_idf_svc::{
         ldo::{Adjustable, LDO3, LDO4, LdoChannel, config::LdoChannelConfig},
         sd::mmc::SDMMC0,
     },
-    sys::EspError,
+    sys::{ESP_ERR_INVALID_STATE, EspError},
 };
 use p4knob_bsp::{card::Reader, display::LINK, pins::PANEL_IN_RESET};
 use p4knob_firmware::{display::link_config, ffi::card::Card};
@@ -66,8 +66,8 @@ impl<A: AudioStream> Onboard<A> {
 
     pub fn display(&mut self) -> Result<(), EspError> {
         let Some(parts) = self.display.take() else {
-            println!("display probe already ran in this boot");
-            return Ok(());
+            println!("restart before running the display probe again");
+            return Err(EspError::from_infallible::<ESP_ERR_INVALID_STATE>());
         };
         let _supply = LdoChannel::new(
             parts.regulator,
@@ -89,7 +89,11 @@ impl<A: AudioStream> Onboard<A> {
             Err(error) => println!("display power mode read failed: {error}"),
         }
         let panel = link.create_dpi_panel()?;
-        println!("display frame buffer at {:p}", panel.frame_buffer()?);
+        let address = panel.frame_buffer()? as usize;
+        panel
+            .close()
+            .inspect_err(|_| println!("display cleanup failed, restart required"))?;
+        println!("display frame buffer at {address:#x}");
         Ok(())
     }
 
