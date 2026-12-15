@@ -549,3 +549,24 @@ command = "Repeat the two commands after a Wi-Fi scan without joining a network"
 firmware = "f54e416643a7 bringup, radio-a"
 observed = "The time command reported `Reset` with zero seconds and the broker client reported `Disconnected`."
 verdict = "The board answered `timer` and `info` after each command with no reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `sntp sync` before the first Wi-Fi command, reset the board, and try an unbound MQTT port on the loopback address"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All three time clients returned `Reset` with zero seconds, and all three broker clients reported `Disconnected`."
+verdict = "Each board run rejected an invalid broker URL and answered `timer` and `info` without a reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the card five times before starting the radio and five times with the radio active on each build"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All 30 checks read the capacity, free space, and root directory without a pin conflict."
+verdict = "On idf61 the controller stayed in use on all five checks with the radio active, and the card slot reopened each time."
+
+[[observation]]
+date = "2026-12-15"
+command = "Exercise the serial input boundaries after the card and radio checks on each build"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All 36 cases passed on each build."
+verdict = "All three builds remained responsive through the 108 cases."
