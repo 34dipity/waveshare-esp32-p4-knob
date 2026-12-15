@@ -601,3 +601,18 @@ fn both_sockets_must_open_once_before_the_wifi_driver() {
     let late = replacing(&format!("{ready}\n{wifi}"), &format!("{wifi}\n{ready}"));
     assert!(verdict(&late, LOWEST_REVISION).is_err());
 }
+
+#[test]
+fn the_card_probe_rejects_pin_conflicts_on_either_attempt() {
+    let conflict = "W (475650) gpio: conflict found for GPIO[42]";
+    for marker in [CARD, CARD_AGAIN] {
+        for reply in ["ready", "silent", "unformatted"] {
+            let valid = replacing(CARD, &CARD.replace("silent", reply))
+                .replace(CARD_AGAIN, &CARD_AGAIN.replace("silent", reply));
+            let statement = marker.replace("silent", reply);
+            assert!(verdict(&valid, LOWEST_REVISION).is_ok());
+            let repeated = valid.replace(&statement, &format!("{conflict}\n{statement}"));
+            assert!(verdict(&repeated, LOWEST_REVISION).is_err());
+        }
+    }
+}
