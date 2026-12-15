@@ -409,3 +409,45 @@ command = "Read the card before and after `radio init`, run `bt scan`, and reque
 firmware = "6fa331054fea bringup, radio-a"
 observed = "Both reads reported 942 MiB total, 785 MiB free, and eight root entries."
 verdict = "The Bluetooth scan finished, and the console answered after the scan without any card write."
+
+[[observation]]
+date = "2026-12-15"
+command = "Turn the knob in both directions and tap the panel with host actions disabled"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The decoder reported 68 clockwise steps and 115 counterclockwise steps."
+verdict = "The `CST9217` reported 27 transitions into contact and 27 releases."
+
+[[observation]]
+date = "2026-12-15"
+command = "Tilt the board and return it to the desk during the same input session"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The three raw acceleration ranges were −2705 to 4397, −933 to 3645, and −5793 to −1383."
+verdict = "The display accepted four wake sequences and five sleep sequences after startup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the power controller and clock without changing either device"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The power controller reported charge at 100 percent and a full battery."
+verdict = "The seconds advanced from `0x82` to `0x88` with the oscillator stop flag set, so the clock needs a time reference."
+
+[[observation]]
+date = "2026-12-15"
+command = "Drive the motor once at each strength and time the drive and brake on the board"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "Drive times were 22.087, 35.075, and 50.072 ms, with brakes of 12.073, 15.075, and 18.078 ms."
+verdict = "The driver released the motor after every pulse, with no lost samples or timer repairs during 20,639 reads."
+
+[[observation]]
+date = "2026-12-15"
+command = "Play two soft ticks and sample both microphone channels"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The quiet input peaks were 3136 and 1289, and playback counted both ticks without refusals or drops."
+verdict = "The diagnostic sampled no input levels during playback with the output set to stop between ticks."
+
+[[observation]]
+date = "2026-12-15"
+command = "Keep the output on between two soft ticks and sample both channels every 25 ms for 300 ms per tick"
+firmware = "4ade522a2371, radio-a diagnostic"
+observed = "The two input peaks rose from 519 and 520 before playback to 1197 and 2016, then 1262 and 2064."
+verdict = "Both paths stopped after playback with two sounds, no drops, no refusals, and no lost input samples."
