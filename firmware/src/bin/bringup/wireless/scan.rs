@@ -13,7 +13,7 @@ pub(super) struct Results<T, const N: usize> {
     pub(super) dropped: u32,
 }
 
-impl<T: Copy, const N: usize> Scan<T, N> {
+impl<T: Copy + Eq, const N: usize> Scan<T, N> {
     pub(super) const fn new() -> Self {
         Self {
             open: Cell::new(false),
@@ -33,9 +33,16 @@ impl<T: Copy, const N: usize> Scan<T, N> {
         }
         self.reports.set(self.reports.get().saturating_add(1));
         for slot in &self.peers {
-            if slot.get().is_none() {
-                slot.set(Some((peer, rssi)));
-                return;
+            match slot.get() {
+                Some((seen, strongest)) if seen == peer => {
+                    slot.set(Some((peer, strongest.max(rssi))));
+                    return;
+                }
+                None => {
+                    slot.set(Some((peer, rssi)));
+                    return;
+                }
+                Some(_) => {}
             }
         }
         self.dropped.set(self.dropped.get().saturating_add(1));
