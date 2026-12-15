@@ -13,6 +13,7 @@ use esp_idf_svc::hal::{
 
 const POLL_MILLISECONDS: u64 = 20;
 const RECEIVE_BYTES: usize = 4 * (LINE_CAPACITY + 2);
+const RX_FIFO_THRESHOLD_BYTES: u8 = 64;
 
 pub struct StdioConsole {
     receiver: Option<UartRxDriver<'static>>,
@@ -25,7 +26,7 @@ impl StdioConsole {
             rx_fifo_size: RECEIVE_BYTES,
             queue_size: 0,
             event_config: EventConfig {
-                rx_fifo_full: Some(64),
+                rx_fifo_full: Some(RX_FIFO_THRESHOLD_BYTES),
                 tx_fifo_empty: None,
                 ..EventConfig::new()
             },
