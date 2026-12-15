@@ -106,6 +106,20 @@ impl Driver for Host {
     }
 }
 
+#[cfg(esp_idf_version_major = "6")]
+extern "C" fn wait_for_slot(slot: i32, ticks: u32) -> i32 {
+    if slot != Slot::Radio as i32 {
+        return sys::ESP_ERR_INVALID_ARG;
+    }
+    // SAFETY: The radio worker holds the initialized slot throughout the callback.
+    let handle = unsafe { sys::sdmmc_get_slot_handle(slot) };
+    if handle.is_null() {
+        return sys::ESP_ERR_INVALID_STATE;
+    }
+    // SAFETY: The worker cannot release the slot until the wait returns.
+    unsafe { sys::sd_host_slot_wait_io_int(handle, ticks) }
+}
+
 fn configuration(slot: Slot, supply: sys::sd_pwr_ctrl_handle_t) -> sys::sdmmc_host_t {
     const WIDTH_FOUR: u32 = 1 << 1;
     const WIDTH_ONE: u32 = 1;
@@ -133,7 +147,10 @@ fn configuration(slot: Slot, supply: sys::sd_pwr_ctrl_handle_t) -> sys::sdmmc_ho
             deinit_p: Some(sys::sdmmc_host_deinit_slot),
         },
         io_int_enable: Some(sys::sdmmc_host_io_int_enable),
+        #[cfg(esp_idf_version_major = "5")]
         io_int_wait: Some(sys::sdmmc_host_io_int_wait),
+        #[cfg(esp_idf_version_major = "6")]
+        io_int_wait: Some(wait_for_slot),
         get_real_freq: Some(sys::sdmmc_host_get_real_freq),
         set_input_delay: Some(sys::sdmmc_host_set_input_delay),
         #[cfg(esp_idf_version_major = "6")]

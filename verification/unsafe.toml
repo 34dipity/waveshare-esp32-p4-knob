@@ -25,6 +25,8 @@ functions = [
   "sdmmc_host_do_transaction",
   "sdmmc_host_io_int_enable",
   "sdmmc_host_io_int_wait",
+  "sdmmc_get_slot_handle",
+  "sd_host_slot_wait_io_int",
   "sdmmc_host_get_real_freq",
   "sdmmc_host_set_input_delay",
   "sdmmc_host_set_input_delayline",
@@ -44,6 +46,7 @@ functions = [
   "sdmmc_io_read_byte",
   "sdmmc_io_rw_extended",
 ]
+callbacks = ["wait_for_slot"]
 
 [[module]]
 path = "firmware/src/ffi/chip.rs"
