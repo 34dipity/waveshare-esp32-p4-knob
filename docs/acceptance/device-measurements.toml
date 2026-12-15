@@ -346,3 +346,17 @@ command = "Run `mise x -- just knobctl --port PORT status` and `mise x -- just k
 firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
 observed = "All 30 status requests reported firmware `knob 0.1.0` and slot 0, and all 30 profile exports produced the same SHA-256 digest."
 verdict = "The Mac kept the same device instance and serial port for over two minutes across the 60 requests."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send a 160-byte info line and a carriage return in one write at 115200 baud, then send another info command"
+firmware = "4c978f77c065 knob and ac4b3fe820b7 bringup, radio-a"
+observed = "Neither program answered the 160-byte request or the following command, though both accepted short lines."
+verdict = "The parser accepts 224 bytes, but the polling receiver lost bytes before the parser could count them."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board and compare the source line with the image and the boot log"
+firmware = "35c64c684f49 bringup, radio-a"
+observed = "The boot log matched the executable digest and the console answered requests, but the source line disappeared."
+verdict = "The same check passed on ac4b3fe820b7 before the receiver began resetting the output buffer during setup."
