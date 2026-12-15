@@ -66,6 +66,8 @@ struct Bench<A> {
 fn start() -> Result<Bench<impl AudioStream>, EspError> {
     let peripherals = Peripherals::take()?;
     let pins = peripherals.pins;
+    let receiver = StdioConsole::start(peripherals.uart0, wire!(pins.gpio38, CONSOLE_RECEIVE));
+    println!("bringup source={}", p4knob_firmware::source());
     RadioLink::bind(
         wire!(pins.gpio54, RADIO_ENABLE),
         wire!(pins.gpio6, RADIO_BOOT_STRAP),
@@ -85,7 +87,7 @@ fn start() -> Result<Bench<impl AudioStream>, EspError> {
     };
     Ok(Bench {
         bus,
-        receiver: StdioConsole::start(peripherals.uart0, wire!(pins.gpio38, CONSOLE_RECEIVE)),
+        receiver,
         boot_key: PinDriver::input(wire!(pins.gpio35, BOOT_KEY), Pull::Up)?,
         boot_key_closed: false,
         usb,
@@ -244,7 +246,6 @@ fn console(bench: &mut Bench<impl AudioStream>) {
 fn main() {
     esp_idf_svc::sys::link_patches();
     esp_idf_svc::log::EspLogger::initialize_default();
-    println!("bringup source={}", p4knob_firmware::source());
     match start() {
         Ok(mut bench) => console(&mut bench),
         Err(error) => log::error!("bring-up failed to start: {error}"),
