@@ -724,3 +724,66 @@ command = "Start the selected image after the checksum read and request `help`, 
 firmware = "529c06ffe895 knob, radio-a"
 observed = "The board started the radio, reported a valid image, and answered all four commands."
 verdict = "The network and broker remained unset, and the board kept running the normal program."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `wifi scan` and `bt scan` in both orders across two boots and compare the settings partition with a backup"
+firmware = "3a13ff7fef94 bringup, radio-a, radio-b, and idf61"
+observed = "All scans completed, but the first 4 KiB of the partition changed on all three builds."
+verdict = "The Wi-Fi driver added 32 entries on `radio-a` and `radio-b` and 31 on `idf61` without a network connection."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the 1 MiB settings partition with `espflash read-flash` and compare the records before restoring the first sector"
+firmware = "3a13ff7fef94 bringup, radio-a, radio-b, and idf61"
+observed = "The driver added records with empty station names and passphrases and left all existing records intact."
+verdict = "After each restore, the checksums of the full partition and both boot records matched the backup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `display probe`, `radio init`, `bt scan`, and `card info` without a Wi-Fi scan"
+firmware = "3a13ff7fef94 bringup, idf61"
+observed = "The board completed the Bluetooth scan and read the card."
+verdict = "The settings partition and both boot records matched the backup without a restore."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat both scan orders with the Wi-Fi driver set to use memory and compare the checksums after each boot"
+firmware = "b94946ebab69 bringup, radio-a, radio-b, and idf61"
+observed = "The settings partition and both boot records matched the backup in all six runs without a restore."
+verdict = "The console completed every scan, but the task watchdog reported a delay on one Bluetooth scan."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `bt scan` before `wifi scan` and check the task log and serial output"
+firmware = "b94946ebab69 bringup, radio-a and radio-b"
+observed = "On `radio-a` the watchdog named `IDLE0` while `BTC_TASK` ran, and the console answered `info` and `timer` after the scan."
+verdict = "On `radio-b` a scan printed 142 Bluetooth lines in a 49,386-byte response."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run both scan orders on each build and repeat Bluetooth scans on three more boots of `radio-a`"
+firmware = "6ffc9d919637 bringup, radio-a, radio-b, and idf61"
+observed = "The board completed 13 Wi-Fi scans and 15 Bluetooth scans across nine boots without a watchdog report."
+verdict = "On each boot the driver reported flash storage disabled, and the checksums of the full settings partition and both boot records matched the backup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Count distinct Bluetooth addresses by type and compare the counts with each scan summary"
+firmware = "6ffc9d919637 bringup, radio-a, radio-b, and idf61"
+observed = "The board received 1,163 reports and printed 9 to 11 Bluetooth lines per scan."
+verdict = "All summaries matched the 7 to 9 distinct peers per scan, and the buffer dropped no reports."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the card before and after starting the radio and check serial input after each scan order"
+firmware = "6ffc9d919637 bringup, radio-a, radio-b, and idf61"
+observed = "All 30 card reads reported 942 MiB of space and eight root entries, and all 432 serial cases passed."
+verdict = "On `idf61` the card reopened even as the driver logged `host controller with slot registered` while the radio used the other slot."
+
+[[observation]]
+date = "2026-12-15"
+command = "Restore the normal program, monitor eight resets, run 108 serial cases, and compare all 32 MiB of flash with the expected image"
+firmware = "6ffc9d919637 knob, radio-a"
+observed = "The radio started on the first attempt on each boot, with no lost samples across 96,515 switch reads."
+verdict = "The regulator warning recurred, all serial cases passed, and the flash matched the backup with the selected app replaced."
