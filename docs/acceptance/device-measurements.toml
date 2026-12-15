@@ -710,3 +710,17 @@ command = "Read the two boot records and compare each app and the full settings 
 firmware = "84aed6df93d6 knob in slot 0 and 529c06ffe895 knob in slot 1, radio-a"
 observed = "Both boot records had valid checksums and state 2, and sequence 2 selected slot 1 over sequence 1 in slot 0."
 verdict = "Both apps matched their respective 3,948,736-byte files, and all 1,048,576 bytes of the settings partition had the same checksum as before the first write."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the updated app eight times, repeat the 108 serial cases, and compare the settings checksum again"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "Each of eight boots started the radio on the first attempt and logged 12,064 reads without loss, with at least 43,608 main stack bytes free."
+verdict = "The regulator warning recurred on each boot, all serial cases passed, and the settings checksum still matched the backup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Start the selected image after the checksum read and request `help`, `info`, `wifi status`, and `broker status`"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The board started the radio, reported a valid image, and answered all four commands."
+verdict = "The network and broker remained unset, and the board kept running the normal program."
