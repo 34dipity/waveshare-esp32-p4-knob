@@ -57,6 +57,17 @@ impl Variant {
         }
     }
 
+    pub fn forbidden_symbols(self) -> &'static [&'static str] {
+        const BUS: &str = "i2c_acquire_bus_handle";
+        const BLUETOOTH: &str = "esp_bt_controller_init";
+        match self {
+            Self::Idf61 => &[BUS, BLUETOOTH, "sdmmc_host_io_int_wait"],
+            Self::RadioA | Self::RadioB | Self::Emulator => {
+                &[BUS, BLUETOOTH, "p4knob_start_secondary_scheduler"]
+            }
+        }
+    }
+
     pub fn framework(self) -> &'static str {
         match self {
             Self::RadioA | Self::RadioB | Self::Emulator => "v5.5.6",
@@ -390,6 +401,32 @@ pub fn framework_output(line: &str) -> Option<String> {
     field("out_dir")
 }
 
+pub const TRANSPORT_SYMBOLS: [&str; 8] = [
+    "uart_wait_tx_idle_polling",
+    "uart_driver_install",
+    "uart_read_bytes",
+    "sd_pwr_ctrl_new_on_chip_ldo",
+    "sd_pwr_ctrl_del_on_chip_ldo",
+    "sdmmc_io_rw_extended",
+    "sip_register_tx_cmd_cb",
+    "esp_bluedroid_attach_hci_driver",
+];
+
+pub fn missing_driver_symbols(symbols: &[&str], variant: Variant) -> Vec<&'static str> {
+    let mut missing = missing_symbols(symbols, &TRANSPORT_SYMBOLS);
+    if variant == Variant::Idf61 {
+        missing.extend(missing_symbols(
+            symbols,
+            &[
+                "esp_lcd_dpi_panel_enable_dma2d",
+                "esp_lcd_dpi_panel_disable_dma2d",
+                "p4knob_start_secondary_scheduler",
+            ],
+        ));
+    }
+    missing
+}
+
 pub fn missing_symbols<'a>(symbols: &[&str], required: &[&'a str]) -> Vec<&'a str> {
     required
         .iter()
@@ -436,6 +473,8 @@ pub fn forbidden_symbol<'a>(
     ];
     symbols.into_iter().find(|symbol| {
         forbidden.contains(symbol)
+            || (symbol.contains("CriticalSectionRawMutex")
+                && (symbol.contains("embassy_usb_synopsys_otg") || symbol.contains("3ffi3usb")))
             || (*symbol != "esp_extconn_get_mac"
                 && RETIRED.iter().any(|prefix| symbol.starts_with(prefix)))
     })

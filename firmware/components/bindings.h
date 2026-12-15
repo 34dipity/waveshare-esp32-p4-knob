@@ -1,6 +1,7 @@
 #include "sdkconfig.h"
 
 #include "esp_chip_info.h"
+#include "esp_idf_version.h"
 #include "soc/interrupts.h"
 #include "driver/sdmmc_host.h"
 #include "sdmmc_cmd.h"
@@ -8,6 +9,16 @@
 #include "sd_pwr_ctrl_by_on_chip_ldo.h"
 #include "esp_bluedroid_hci.h"
 #include "../../vendor/esp-extconn/priv_include/target/esp32/if_ebuf.h"
+
+#if ESP_IDF_VERSION_MAJOR == 6
+#include "driver/sd_host.h"
+#include "esp_private/esp_gpio_reserve.h"
+sd_host_slot_handle_t sdmmc_get_slot_handle(int slot_id);
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+enum { P4KNOB_SCHEDULER_NOT_STARTED = taskSCHEDULER_NOT_STARTED };
+void p4knob_start_secondary_scheduler(void);
+#endif
 
 void sip_register_tx_data_cb(esp_err_t (*send)(esf_buf_t *));
 void sip_register_tx_cmd_cb(esp_err_t (*send)(uint32_t, uint32_t, void *));

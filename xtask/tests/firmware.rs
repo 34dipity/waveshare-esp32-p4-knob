@@ -448,17 +448,17 @@ fn a_required_setting_must_be_present_with_its_value() {
 
 #[test]
 fn a_forbidden_symbol_is_reported_by_name() {
-    let forbidden = ["esp_bt_controller_init", "i2c_acquire_bus_handle"];
+    let forbidden = Variant::RadioA.forbidden_symbols();
     assert_eq!(
-        forbidden_symbol(["app_main", "esp_wifi_init"], &forbidden),
+        forbidden_symbol(["app_main", "esp_wifi_init"], forbidden),
         None
     );
     assert_eq!(
-        forbidden_symbol(["app_main", "i2c_acquire_bus_handle"], &forbidden),
+        forbidden_symbol(["app_main", "i2c_acquire_bus_handle"], forbidden),
         Some("i2c_acquire_bus_handle")
     );
     assert_eq!(
-        forbidden_symbol(["esp_bt_controller_init_extra"], &forbidden),
+        forbidden_symbol(["esp_bt_controller_init_extra"], forbidden),
         None
     );
 }
@@ -693,4 +693,192 @@ fn raw_gpio_configuration_and_split_builders_cannot_skip_the_output_helper() {
     ] {
         assert_eq!(unhelped_outputs(source), expected, "{source}");
     }
+}
+
+#[test]
+fn usb_interrupts_cannot_take_the_task_mutex() {
+    for symbol in [
+        "23CriticalSectionRawMutex15p4knob_firmware3ffi3usb4Port",
+        "24embassy_usb_synopsys_otg12on_interrupt23CriticalSectionRawMutex",
+        "23CriticalSectionRawMutex24embassy_usb_synopsys_otg16shared_raw_mutex",
+    ] {
+        assert_eq!(forbidden_symbol([symbol], &[]), Some(symbol));
+    }
+    for symbol in [
+        "23CriticalSectionRawMutex15p4knob_firmware7sampler",
+        "24embassy_usb_synopsys_otg12on_interrupt13InterruptLock",
+        "13InterruptLock15p4knob_firmware3ffi3usb4Port",
+    ] {
+        assert_eq!(forbidden_symbol([symbol], &[]), None);
+    }
+}
+
+#[test]
+fn both_consoles_drain_output_and_buffer_incoming_bytes() {
+    use xtask::firmware::TRANSPORT_SYMBOLS;
+    let mut linked = TRANSPORT_SYMBOLS.to_vec();
+    for symbol in [
+        "uart_wait_tx_idle_polling",
+        "uart_driver_install",
+        "uart_read_bytes",
+    ] {
+        linked.retain(|item| *item != symbol);
+        assert_eq!(missing_symbols(&linked, &TRANSPORT_SYMBOLS), [symbol]);
+        linked.push(symbol);
+        assert!(missing_symbols(&linked, &TRANSPORT_SYMBOLS).is_empty());
+    }
+}
+
+#[test]
+fn the_display_copier_needs_both_setup_and_release_on_idf61() {
+    use xtask::firmware::{TRANSPORT_SYMBOLS, missing_driver_symbols};
+
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert!(missing_driver_symbols(&TRANSPORT_SYMBOLS, variant).is_empty());
+    }
+    let on = "esp_lcd_dpi_panel_enable_dma2d";
+    let off = "esp_lcd_dpi_panel_disable_dma2d";
+    for (present, absent) in [(on, off), (off, on)] {
+        let mut linked = TRANSPORT_SYMBOLS.to_vec();
+        linked.push("p4knob_start_secondary_scheduler");
+        linked.push(present);
+        assert_eq!(missing_driver_symbols(&linked, Variant::Idf61), [absent]);
+        linked.push(absent);
+        assert!(missing_driver_symbols(&linked, Variant::Idf61).is_empty());
+    }
+}
+
+#[test]
+fn idle_radio_interrupts_must_not_use_the_logging_wrapper_on_idf61() {
+    let legacy = "sdmmc_host_io_int_wait";
+    let direct = "sd_host_slot_wait_io_int";
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert_eq!(
+            forbidden_symbol([legacy], variant.forbidden_symbols()),
+            None
+        );
+    }
+    let blocked = Variant::Idf61.forbidden_symbols();
+    assert_eq!(forbidden_symbol([direct], blocked), None);
+    assert_eq!(forbidden_symbol([legacy, direct], blocked), Some(legacy));
+    assert_eq!(forbidden_symbol([direct, legacy], blocked), Some(legacy));
+}
+
+#[test]
+fn the_secondary_core_must_reach_the_framework_scheduler_on_idf61() {
+    use xtask::firmware::{TRANSPORT_SYMBOLS, missing_driver_symbols};
+
+    let mut linked = TRANSPORT_SYMBOLS.to_vec();
+    linked.extend([
+        "esp_lcd_dpi_panel_enable_dma2d",
+        "esp_lcd_dpi_panel_disable_dma2d",
+    ]);
+    let scheduler = "p4knob_start_secondary_scheduler";
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert!(missing_driver_symbols(&linked, variant).is_empty());
+        assert_eq!(
+            forbidden_symbol([scheduler], variant.forbidden_symbols()),
+            Some(scheduler)
+        );
+    }
+    assert_eq!(missing_driver_symbols(&linked, Variant::Idf61), [scheduler]);
+    linked.push(scheduler);
+    assert!(missing_driver_symbols(&linked, Variant::Idf61).is_empty());
+    assert_eq!(
+        forbidden_symbol([scheduler], Variant::Idf61.forbidden_symbols()),
+        None
+    );
+}
+
+#[test]
+fn display_cleanup_handles_driver_failures() -> Result<(), std::io::Error> {
+    use std::{env, fs, io, process::Command};
+    use syn::spanned::Spanned;
+
+    let source = include_str!("../../vendor/esp-idf-hal/src/lcd.rs");
+    let mut methods = String::new();
+    for item in syn::parse_file(source).map_err(io::Error::other)?.items {
+        if let syn::Item::Struct(definition) = &item
+            && (definition.ident == "DpiPanel" || definition.ident == "LcdDriver")
+        {
+            methods.push_str(&source[item.span().byte_range()]);
+        }
+        let syn::Item::Impl(block) = item else {
+            continue;
+        };
+        let syn::Type::Path(ty) = &*block.self_ty else {
+            continue;
+        };
+        if !ty
+            .path
+            .segments
+            .last()
+            .is_some_and(|part| part.ident == "LcdDriver")
+        {
+            continue;
+        }
+        for method in &block.items {
+            if let syn::ImplItem::Fn(function) = method
+                && ["drop", "close", "release", "create_dpi_panel"]
+                    .iter()
+                    .any(|name| function.sig.ident == *name)
+            {
+                let start = block.impl_token.span.byte_range().start;
+                let end = block.brace_token.span.open().byte_range().end;
+                methods.push_str(&source[start..end]);
+                methods.push_str(&source[method.span().byte_range()]);
+                methods.push_str("}\n");
+            }
+        }
+    }
+    let onboard = include_str!("../../firmware/src/bin/bringup/onboard.rs");
+    for item in syn::parse_file(onboard).map_err(io::Error::other)?.items {
+        if let syn::Item::Const(constant) = &item
+            && constant.ident == "READ_POWER_MODE"
+        {
+            methods.push_str(&onboard[item.span().byte_range()]);
+        }
+        if let syn::Item::Impl(block) = item {
+            for method in &block.items {
+                if let syn::ImplItem::Fn(function) = method
+                    && function.sig.ident == "display"
+                {
+                    methods.push_str("impl Onboard {");
+                    methods.push_str(&onboard[method.span().byte_range()]);
+                    methods.push_str("}\n");
+                }
+            }
+        }
+    }
+    let dir = env::current_exe()?.with_file_name(format!("panel-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let path = dir.join("driver.rs");
+    fs::write(&path, methods)?;
+    let test = dir.join(format!("cleanup{}", env::consts::EXE_SUFFIX));
+    let build = Command::new("rustc")
+        .env("PANEL_DRIVER", path)
+        .args([
+            "--edition=2021",
+            "-Dwarnings",
+            "--test",
+            "--cfg",
+            "esp_idf_version_at_least_6_0_0",
+        ])
+        .arg("tests/fixtures/display_panel.rs")
+        .arg("-o")
+        .arg(&test)
+        .output()?;
+    let result = if build.status.success() {
+        Command::new(test).output()?
+    } else {
+        build
+    };
+    fs::remove_dir_all(dir)?;
+    assert!(
+        result.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    Ok(())
 }

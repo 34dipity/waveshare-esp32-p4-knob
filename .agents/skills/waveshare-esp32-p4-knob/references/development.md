@@ -126,11 +126,11 @@ The `crc32` function of the record module computes that check with the reflected
 A decoder rejects a short record, another magic, another format, surplus bytes, and a failed check before it reads the body.
 The profile record uses the magic `P4KP`, and the settings record uses the magic `P4KS`.
 The profile record uses format 1, and a layout change takes a new format number beside the code that reads it.
-The profile layout still changes under format 1, because no device and no host has stored a profile yet.
+Slot 0 provides the built-in `DESK` profile when the firmware can't load a valid record for that slot.
+An export of slot 0 can return `DESK` even if the slot has no stored record.
 The settings record uses format 4, whose body ends with the set minute of `Alarm` in two little-endian bytes.
 The armed flag, the sound, and the radio host follow in one byte each.
-A settings record of an earlier format reads as no record and yields the defaults, because no device has stored one, and the next keep writes format 4.
-The first stored profile ends that, and each later change takes a new number.
+A settings record in an earlier format yields the defaults, and the next save writes format 4.
 The profile decoder also rejects a count beyond the capacity, a name outside its character set, an unknown flag, an unknown tag, and a usage out of range.
 It rejects an icon code without an icon.
 A profile record ends with its pages of soft keys.
@@ -375,8 +375,12 @@ A failed first start in a run that power or the reset line began restarts the pr
 Before the double reset, the radio started on the first attempt in 63 of 100 trials.
 A 20 MHz bus and a longer reset pulse gave no clear improvement.
 With the double reset, earlier firmware started the radio on the first attempt in 42 of 44 trials.
-The [device measurements](../../../../docs/acceptance/device-measurements.toml) predate the Rust transport.
-The two startup failures and the watchdog reset during consecutive writes still need measurements on the board.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) include both the earlier firmware and the Rust transport.
+The merged Rust build started the radio on 12 of 21 first attempts, with one watchdog reset during a retry.
+The probe now checks the one-millisecond wait that the radio adapter uses between writes.
+With the timed wait, the radio started on the first attempt on all 44 resets through the console bridge.
+Six copies of 4 MiB to the spare slot ran without a pause or a watchdog reset on two diagnostic builds.
+The cause of the earlier watchdog resets remains open.
 A run that a restart or a fault began keeps the tries, so a coprocessor that never answers restarts the board once, as the emulator shows.
 The store keeps the record of the hosts in the entry `radio_hosts` of the namespace `knob`.
 The port states that the board holds the Bluetooth part once its thread started with the radio parts.
@@ -414,9 +418,12 @@ A worker sends a datagram to a connected peer and checks that the reply echoes t
 The task polls for a reply for up to 30 s and drops the receiver on a network change.
 Each request has its own reply channel.
 The `knob` program caps the log target `esp_idf_svc::wifi` at the information level and the tag `wifi` at the warning level, because their lower levels write the network name.
-The console port takes `StdioConsole` of `console.rs`, whose thread copies the standard input of the framework to the port and sleeps 10 ms on an empty input.
-The receive buffer of the serial port holds 128 bytes, so a pasted line of up to 128 bytes keeps every byte while the thread sleeps.
-The port reads the queue every 20 ms on the thread of the device tasks and writes each reply to the standard output.
+The console of each program reads UART0 through `UartRxDriver` on GPIO38.
+Both programs wait for the boot messages to leave the port before `uart_param_config` resets the output buffer.
+The driver moves incoming bytes from the 128-byte hardware buffer to a 904-byte ring buffer on an interrupt.
+The threshold of 64 bytes leaves room for incoming data while the interrupt runs.
+The ring buffer holds four lines of 224 bytes with a carriage return and a line feed on each.
+The device task checks for bytes every 20 ms when idle and writes replies to standard output.
 The asynchronous `UpdateIo` port sends orders to a worker that owns the free update slot.
 The worker uses the update API of the vendored `esp-idf-svc` to write the image in order, verify it, and choose the boot slot.
 It checks the serial connection again before activation.
@@ -601,6 +608,12 @@ The USB task runs `embassy-usb` with `embassy-usb-synopsys-otg`.
 It awaits a 1 ms timer between polls.
 A [thread sleep](https://github.com/espressif/esp-idf/blob/v5.5.6/components/newlib/src/time.c) shorter than the 10 ms kernel tick occupied the processor instead of yielding.
 The adapter configures the physical interface, controller registers, and interrupts.
+The USB task and interrupt share one `IsrCriticalSection` across both cores.
+Separate locks for the port and endpoints reject a second mutable borrow of the same state.
+The earlier `CriticalSectionRawMutex` reached a FreeRTOS task mutex through `esp-idf-hal` in both paths.
+[FreeRTOS excludes mutexes from interrupt handlers](https://docs.espressif.com/projects/esp-idf/en/v5.5.6/esp32p4/api-reference/system/freertos_idf.html).
+The simulated bus exercises the descriptors without a hardware interrupt, and the emulator has no USB controller.
+The firmware check rejects linked symbols that pair the port or the Synopsys driver with `CriticalSectionRawMutex`.
 The runtime builds the composite device with human interface, serial and musical instrument interfaces at both bus speeds.
 The board crate tracks configuration, suspension, endpoint tokens, and serial sessions.
 A reset, departure, suspension or new configuration cancels the pending report.

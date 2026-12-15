@@ -2,7 +2,7 @@
 
 The session writes the `knob` program to the delivered device, reads its console, and then uses the device as a USB knob on a Mac.
 The later steps update the device over the cable and walk through the radio, the broker dial, and the programs of the Mac.
-Each step below names the open device checks that it can settle, and the [completion section of the verification reference](../../.agents/skills/waveshare-esp32-p4-knob/references/verification.md#completion-before-device-delivery) lists every open check.
+The [verification reference](../../.agents/skills/waveshare-esp32-p4-knob/references/verification.md#completion-before-device-delivery) separates the Rust transport measurements from earlier checks.
 Record each observation in the [device record](../acceptance/device-measurements.toml) with its command, the commit of the firmware, and its verdict.
 
 ## Build the images
@@ -73,7 +73,8 @@ Three status lines follow at intervals of 1.5 s with the counts of switch reads,
 Each status line also gives the fewest free bytes of the main stack so far, and the device record keeps the last one.
 The line `knob image state=valid confirmed=no` follows them.
 The bootloader of release `v5.5.6` [writes a valid entry](https://github.com/espressif/esp-idf/blob/v5.5.6/components/bootloader_support/src/bootloader_utility.c#L486-L500) for the first update slot when it starts that slot from blank update data.
-That line is an inference from the source, because no device has printed it.
+The [device record](../acceptance/device-measurements.toml) includes boots that printed the line with a valid slot.
+The program confirms an image when its slot still awaits verification.
 The growth of the read count between two status lines gives the period of the sampler callback, which the program sets to 500 µs.
 
 Type `help` and a line end in the window of `espflash monitor`, and check that a line that starts with `console commands` follows.
@@ -220,8 +221,10 @@ The new image confirms itself about 4.5 s after its tasks start, and a reset bef
 Wait ten seconds and flip the plug to the console side.
 The boot log of the framework names the `App version` and the `ELF file SHA256` of the running image.
 Write both, and the line `knob image` that follows the status statements, which reads `state=valid confirmed=no` after a confirmed update.
-No device has printed that line after an update, so it stays an inference from the update API and the bootloader source.
-A source of the image before points at a rollback, and the device record keeps the boot log for that case.
+The [device record](../acceptance/device-measurements.toml) reports a valid image when the board started again after the USB update to `529c06ffe895`.
+The program had no pending image to confirm on that boot.
+Compare `knob source=` with the commit of the update.
+A return to the previous source can mean the bootloader rolled back the update.
 
 ## Network credentials from the Mac
 

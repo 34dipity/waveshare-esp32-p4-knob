@@ -90,7 +90,15 @@ impl Driver for Host {
 
     fn close(&mut self, slot: Slot) -> Result<(), EspError> {
         // SAFETY: The slot has finished its last transaction and still holds the supply.
-        esp!(unsafe { sys::sdmmc_host_deinit_slot(slot as i32) })
+        esp!(unsafe { sys::sdmmc_host_deinit_slot(slot as i32) })?;
+        #[cfg(esp_idf_version_major = "6")]
+        if slot == Slot::Card {
+            const D3: usize = 3;
+            let mask = 1_u64 << pins::CARD_DATA[D3].pin.number();
+            // SAFETY: The card slot closed under the host lock and its D3 pin belongs to no other device.
+            unsafe { sys::esp_gpio_revoke(mask) };
+        }
+        Ok(())
     }
 
     fn stop(&mut self, empty_host: bool) -> Result<(), EspError> {
@@ -104,6 +112,20 @@ impl Driver for Host {
         self.0 = ptr::null_mut();
         Ok(())
     }
+}
+
+#[cfg(esp_idf_version_major = "6")]
+extern "C" fn wait_for_slot(slot: i32, ticks: u32) -> i32 {
+    if slot != Slot::Radio as i32 {
+        return sys::ESP_ERR_INVALID_ARG;
+    }
+    // SAFETY: The radio worker holds the initialized slot throughout the callback.
+    let handle = unsafe { sys::sdmmc_get_slot_handle(slot) };
+    if handle.is_null() {
+        return sys::ESP_ERR_INVALID_STATE;
+    }
+    // SAFETY: The worker cannot release the slot until the wait returns.
+    unsafe { sys::sd_host_slot_wait_io_int(handle, ticks) }
 }
 
 fn configuration(slot: Slot, supply: sys::sd_pwr_ctrl_handle_t) -> sys::sdmmc_host_t {
@@ -133,7 +155,10 @@ fn configuration(slot: Slot, supply: sys::sd_pwr_ctrl_handle_t) -> sys::sdmmc_ho
             deinit_p: Some(sys::sdmmc_host_deinit_slot),
         },
         io_int_enable: Some(sys::sdmmc_host_io_int_enable),
+        #[cfg(esp_idf_version_major = "5")]
         io_int_wait: Some(sys::sdmmc_host_io_int_wait),
+        #[cfg(esp_idf_version_major = "6")]
+        io_int_wait: Some(wait_for_slot),
         get_real_freq: Some(sys::sdmmc_host_get_real_freq),
         set_input_delay: Some(sys::sdmmc_host_set_input_delay),
         #[cfg(esp_idf_version_major = "6")]
@@ -274,16 +299,21 @@ impl Radio {
         Device::open(Slot::Radio).map(Self)
     }
 }
+
+pub fn radio_delay(ms: u32) {
+    if ms == 1 {
+        esp_idf_svc::hal::delay::Ets::delay_ms(ms);
+    } else {
+        thread::sleep(Duration::from_millis(u64::from(ms)));
+    }
+}
+
 impl p4knob_bsp::coprocessor::Driver for Radio {
     fn millis(&self) -> u64 {
         crate::time::now().0 / 1000
     }
     fn delay(&mut self, ms: u32) {
-        if ms == 1 {
-            thread::yield_now();
-        } else {
-            thread::sleep(Duration::from_millis(u64::from(ms)));
-        }
+        radio_delay(ms);
     }
     fn pending(&mut self, ticks: u32) -> Result<bool, LinkFault> {
         // SAFETY: The worker keeps the radio slot and interrupt handle live until the wait returns.

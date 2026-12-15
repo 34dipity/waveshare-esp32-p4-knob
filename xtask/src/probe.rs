@@ -4,6 +4,7 @@ use std::fmt;
 
 pub const TIMER_SLACK_MILLISECONDS: u64 = 100;
 
+const MINIMUM_RADIO_WAIT_US: u64 = 1_000;
 const FUSE_BYTES: usize = 1024;
 const FUSE_VERSION_WORD: usize = 32;
 const FUSE_WAFER_MAJOR: u32 = 3;
@@ -98,6 +99,10 @@ pub enum ProbeFault {
         requested_ms: u64,
         elapsed_ms: u64,
     },
+    RadioDelay,
+    NoSockets,
+    NoWifi,
+    WifiAddress,
     NoDisplayClock,
     ReportMapRejected,
     MissingReport(Report),
@@ -108,6 +113,7 @@ pub enum ProbeFault {
         first: RadioStart,
         again: RadioStart,
     },
+    PinConflict(String),
     NoCardOutcome,
     NoSecondCardOutcome,
     CardRetry {
@@ -135,6 +141,17 @@ impl fmt::Display for ProbeFault {
                 formatter,
                 "timer for {requested_ms} ms fired after {elapsed_ms} ms"
             ),
+            Self::RadioDelay => write!(
+                formatter,
+                "probe must report a minimum radio wait of at least {MINIMUM_RADIO_WAIT_US} microseconds"
+            ),
+            Self::NoSockets => {
+                formatter.write_str("probe must open UDP and TCP sockets before Wi-Fi starts")
+            }
+            Self::NoWifi => formatter.write_str("probe needs one successful Wi-Fi initialization"),
+            Self::WifiAddress => {
+                formatter.write_str("probe requested a Wi-Fi address from the host chip")
+            }
             Self::NoDisplayClock => {
                 formatter.write_str("probe never reported an accepted display clock source")
             }
@@ -156,6 +173,7 @@ impl fmt::Display for ProbeFault {
                 formatter,
                 "a retry of the coprocessor met {again:?} after a first start that met {first:?}"
             ),
+            Self::PinConflict(line) => write!(formatter, "probe found a pin conflict: {line}"),
             Self::NoCardOutcome => {
                 formatter.write_str("probe reported no answer of the card check between the starts")
             }
@@ -274,6 +292,27 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
             elapsed_ms,
         });
     }
+    let mut delays = statements(transcript).filter_map(|line| line.strip_prefix("sdio "));
+    let minimum = delays
+        .next()
+        .and_then(|fields| field::<u64>(fields, "minimum_us"));
+    if !matches!(minimum, Some(MINIMUM_RADIO_WAIT_US..)) || delays.next().is_some() {
+        return Err(ProbeFault::RadioDelay);
+    }
+    if transcript.lines().any(|line| {
+        line.contains("system_api: 0 mac type is incorrect")
+            || line.contains("system_api: 1 mac type is incorrect")
+    }) {
+        return Err(ProbeFault::WifiAddress);
+    }
+    let mut network = statements(transcript)
+        .filter(|line| line.starts_with("sockets ") || line.starts_with("wifi "));
+    if network.next() != Some("sockets ready") {
+        return Err(ProbeFault::NoSockets);
+    }
+    if network.next() != Some("wifi initialized") || network.next().is_some() {
+        return Err(ProbeFault::NoWifi);
+    }
     if !statements(transcript).any(|statement| statement == DISPLAY_CLOCK) {
         return Err(ProbeFault::NoDisplayClock);
     }
@@ -289,6 +328,12 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     }
     if statements(transcript).any(out_of_memory) {
         return Err(ProbeFault::RadioMemory);
+    }
+    if let Some(conflict) = transcript
+        .lines()
+        .find(|line| line.contains("gpio: conflict found for GPIO["))
+    {
+        return Err(ProbeFault::PinConflict(conflict.to_owned()));
     }
     let radio = radio_outcome(transcript, RADIO).ok_or(ProbeFault::NoRadioOutcome)?;
     let card = card_outcome(transcript, CARD).ok_or(ProbeFault::NoCardOutcome)?;
@@ -406,43 +451,55 @@ impl std::error::Error for DeviceFault {}
 pub const DEVICE_STATUSES: usize = 3;
 
 pub const CONSOLE_PASSPHRASE: &str = "correct horse battery";
-pub const CONSOLE_TYPING: [(&str, &str); 3] = [
-    (
-        "knob status ",
-        "wifi join emulated-net\tcorrect horse battery",
-    ),
-    ("console wifi kept ", "wifi status"),
-    ("console wifi state=", "wifi forget"),
-];
-pub const CONSOLE_REPLIES: [&str; 3] = [
+pub const CONSOLE_REPLIES: [&str; 6] = [
     "console wifi kept name=12 passphrase=21",
     "console wifi state=",
     "console wifi forgot",
+    "console info version=",
+    "console line dropped: too long",
+    "console broker state=",
 ];
+
+static CONSOLE_LINES: std::sync::LazyLock<[String; CONSOLE_REPLIES.len()]> =
+    std::sync::LazyLock::new(|| {
+        use device_core::console::LINE_CAPACITY;
+        [
+            format!("wifi join emulated-net\t{CONSOLE_PASSPHRASE}"),
+            String::from("wifi status"),
+            String::from("wifi forget"),
+            format!("{:<width$}", "info", width = LINE_CAPACITY),
+            format!("{:<width$}", "info", width = LINE_CAPACITY + 1),
+            String::from("broker status"),
+        ]
+    });
+
+fn missing_reply(transcript: &str, replies: &[&'static str]) -> Option<&'static str> {
+    let mut lines = transcript.lines();
+    replies
+        .iter()
+        .copied()
+        .find(|reply| !lines.any(|line| line.starts_with(reply)))
+}
 
 #[must_use]
 pub fn console_typing_due(transcript: &str, typed: usize) -> Option<&'static str> {
-    let (marker, line) = CONSOLE_TYPING.get(typed)?;
-    transcript
+    let line = CONSOLE_LINES.get(typed)?;
+    if transcript
         .lines()
-        .any(|statement| statement.trim_end().starts_with(marker))
-        .then_some(*line)
+        .any(|statement| statement.starts_with("knob status "))
+        && missing_reply(transcript, CONSOLE_REPLIES.get(..typed)?).is_none()
+    {
+        Some(line.as_str())
+    } else {
+        None
+    }
 }
 
 pub fn device_settled(transcript: &str) -> bool {
-    let replied = CONSOLE_REPLIES
-        .last()
-        .is_some_and(|reply| replied(transcript, reply));
     transcript.lines().any(crash)
         || (statuses(transcript).count() >= DEVICE_STATUSES
-            && replied
+            && missing_reply(transcript, &CONSOLE_REPLIES).is_none()
             && later_waits(transcript).is_some())
-}
-
-fn replied(transcript: &str, reply: &str) -> bool {
-    transcript
-        .lines()
-        .any(|line| line.trim_end().starts_with(reply))
 }
 
 fn device_statements(transcript: &str) -> impl Iterator<Item = &str> {
@@ -573,10 +630,7 @@ pub fn device_verdict(
             last: last.waits,
         });
     }
-    if let Some(reply) = CONSOLE_REPLIES
-        .iter()
-        .find(|reply| !replied(transcript, reply))
-    {
+    if let Some(reply) = missing_reply(transcript, &CONSOLE_REPLIES) {
         return Err(DeviceFault::NoConsoleReply(reply));
     }
     if transcript.contains(CONSOLE_PASSPHRASE) {

@@ -1,6 +1,7 @@
 use device_core::diagnostics::CardAnswer;
 use embassy_time::Timer;
 use esp_idf_svc::{
+    eventloop::EspSystemEventLoop,
     hal::{
         cpu::Core,
         lcd::{DSI, LcdDriver},
@@ -8,6 +9,7 @@ use esp_idf_svc::{
         task::{block_on, thread::ThreadSpawnConfiguration},
     },
     sys::EspError,
+    wifi::EspWifi,
 };
 use p4knob_bsp::{
     card::Reader,
@@ -16,10 +18,16 @@ use p4knob_bsp::{
 };
 use p4knob_firmware::{
     display::link_config,
-    ffi::{card::Card, chip::ChipReport, extconn::RadioLink, hid::parsed_reports},
+    ffi::{
+        card::{Card, radio_delay},
+        chip::ChipReport,
+        extconn::RadioLink,
+        hid::parsed_reports,
+    },
     time,
 };
 use std::{
+    net::{Ipv4Addr, TcpListener, UdpSocket},
     sync::mpsc::{RecvTimeoutError, sync_channel},
     thread,
     time::Duration,
@@ -30,6 +38,7 @@ const LINK_STACK_BYTES: usize = 8192;
 const LINK_WAIT: Duration = Duration::from_millis(300);
 const RADIO_STACK_BYTES: usize = 8192;
 const RADIO_WAIT: Duration = Duration::from_secs(40);
+const RADIO_DELAY_SAMPLES: usize = 8;
 
 fn radio_start(name: &str) {
     let (outcome, observed) = sync_channel(1);
@@ -89,6 +98,14 @@ fn display_clock(link: DSI<'static>) -> Result<(), EspError> {
     Ok(())
 }
 
+fn offline_sockets() -> std::io::Result<()> {
+    p4knob_firmware::initialize_network_stack()?;
+    let address = (Ipv4Addr::LOCALHOST, 0);
+    let _udp = UdpSocket::bind(address)?;
+    let _tcp = TcpListener::bind(address)?;
+    Ok(())
+}
+
 fn main() {
     esp_idf_svc::sys::link_patches();
     println!("probe started");
@@ -101,6 +118,15 @@ fn main() {
         "probe timer requested_ms={TIMER_MILLISECONDS} elapsed_ms={}",
         time::since(started).as_millis()
     );
+    let minimum_us = (0..RADIO_DELAY_SAMPLES)
+        .map(|_| {
+            let start = time::now();
+            radio_delay(1);
+            time::since(start).as_micros()
+        })
+        .min()
+        .unwrap_or(0);
+    println!("probe sdio minimum_us={minimum_us}");
     let peripherals = match Peripherals::take() {
         Ok(peripherals) => peripherals,
         Err(error) => {
@@ -134,5 +160,15 @@ fn main() {
     card_check("card");
     radio_start("radio again");
     card_check("card again");
+    match offline_sockets() {
+        Ok(()) => println!("probe sockets ready"),
+        Err(error) => println!("probe sockets failed: {error}"),
+    }
+    match EspSystemEventLoop::take()
+        .and_then(|events| EspWifi::new(peripherals.modem, events, None))
+    {
+        Ok(_driver) => println!("probe wifi initialized"),
+        Err(error) => println!("probe wifi failed: {error}"),
+    }
     println!("probe finished");
 }

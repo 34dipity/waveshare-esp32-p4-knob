@@ -1,71 +1,67 @@
 use core::future::pending;
-use device_core::console::Reply;
+use device_core::console::{LINE_CAPACITY, Reply};
 use device_runtime::ports::ConsoleIo;
 use embassy_time::Timer;
-use std::{
-    io::Read,
-    sync::mpsc::{Receiver, SyncSender, TryRecvError, sync_channel},
-    thread,
-    time::Duration,
+use esp_idf_svc::hal::{
+    delay::NON_BLOCK,
+    gpio::{AnyInputPin, AnyOutputPin, InputPin},
+    uart::{
+        UART0, UartRxDriver,
+        config::{Config, EventConfig},
+    },
 };
 
-const STACK_BYTES: usize = 4_096;
-const QUEUE: usize = 160;
-const IDLE: Duration = Duration::from_millis(10);
 const POLL_MILLISECONDS: u64 = 20;
+const RECEIVE_BYTES: usize = 4 * (LINE_CAPACITY + 2);
+const RX_FIFO_THRESHOLD_BYTES: u8 = 64;
 
 pub struct StdioConsole {
-    bytes: Option<Receiver<u8>>,
+    receiver: Option<UartRxDriver<'static>>,
 }
 
 impl StdioConsole {
     #[must_use]
-    pub fn start() -> Self {
-        let (typed, bytes) = sync_channel(QUEUE);
-        let spawned = thread::Builder::new()
-            .stack_size(STACK_BYTES)
-            .spawn(move || copy(&typed));
-        match spawned {
-            Ok(_) => Self { bytes: Some(bytes) },
-            Err(error) => {
-                log::warn!("console thread failed to start, so the console reads nothing: {error}");
-                Self { bytes: None }
-            }
-        }
+    pub fn start(uart: UART0<'static>, pin: impl InputPin + 'static) -> Self {
+        let config = Config {
+            rx_fifo_size: RECEIVE_BYTES,
+            queue_size: 0,
+            event_config: EventConfig {
+                rx_fifo_full: Some(RX_FIFO_THRESHOLD_BYTES),
+                tx_fifo_empty: None,
+                ..EventConfig::new()
+            },
+            ..Config::new()
+        };
+        let receiver = crate::ffi::console::drain(&uart)
+            .and_then(|()| {
+                UartRxDriver::new(
+                    uart,
+                    pin,
+                    AnyInputPin::none(),
+                    AnyOutputPin::none(),
+                    &config,
+                )
+            })
+            .inspect_err(|error| log::warn!("console receiver failed to start: {error}"))
+            .ok();
+        Self { receiver }
     }
-}
 
-fn copy(typed: &SyncSender<u8>) {
-    let mut input = std::io::stdin();
-    let mut byte = [0];
-    loop {
-        match input.read(&mut byte) {
-            Ok(1) => {
-                if typed.send(byte[0]).is_err() {
-                    return;
-                }
-            }
-            Ok(_) | Err(_) => thread::sleep(IDLE),
-        }
+    pub fn try_read(&self, buffer: &mut [u8]) -> usize {
+        self.receiver
+            .as_ref()
+            .and_then(|rx| rx.read(buffer, NON_BLOCK).ok())
+            .unwrap_or(0)
     }
 }
 
 impl ConsoleIo for StdioConsole {
     async fn read(&mut self, buffer: &mut [u8]) -> usize {
-        let Some(bytes) = self.bytes.as_ref() else {
+        if self.receiver.is_none() {
             return pending().await;
-        };
+        }
         loop {
-            let mut count = 0;
-            for slot in buffer.iter_mut() {
-                match bytes.try_recv() {
-                    Ok(byte) => {
-                        *slot = byte;
-                        count += 1;
-                    }
-                    Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
-                }
-            }
+            let count = self.try_read(buffer);
             if count > 0 {
                 return count;
             }

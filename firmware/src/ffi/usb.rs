@@ -18,7 +18,7 @@ use embassy_usb_synopsys_otg::{
     otg_v1::{Otg, vals::Dspd},
 };
 use esp_idf_svc::{
-    hal::task::block_on,
+    hal::{interrupt::IsrCriticalSection, task::block_on},
     sys::{self, EspError, esp},
 };
 pub use p4knob_bsp::usb::SERIAL_CHUNK;
@@ -27,13 +27,41 @@ use std::{
     sync::{LazyLock, mpsc},
     thread,
 };
-use usb_sync::blocking_mutex::{Mutex, raw::CriticalSectionRawMutex};
+use usb_sync::blocking_mutex::{
+    Mutex,
+    raw::{ConstInit, PanicRawMutex, ScopedRawMutex},
+};
 
 const HID: usize = 3;
 static CLAIMED: AtomicBool = AtomicBool::new(false);
-static ENDPOINTS: StateStorage<16> = StateStorage::new(CriticalSectionRawMutex::new());
-static PORT: LazyLock<Mutex<CriticalSectionRawMutex, Port>> =
-    LazyLock::new(|| Mutex::new(Port::default()));
+static CONTROLLER: IsrCriticalSection = IsrCriticalSection::new();
+
+struct InterruptLock(PanicRawMutex);
+
+impl ConstInit for InterruptLock {
+    const INIT: Self = Self(PanicRawMutex::new());
+}
+
+// SAFETY: The controller guard excludes both cores and the interrupt, and the inner lock prevents a second mutable borrow on the same core.
+unsafe impl ScopedRawMutex for InterruptLock {
+    fn try_with_lock<R>(&self, f: impl FnOnce() -> R) -> Option<R> {
+        let _guard = CONTROLLER.enter();
+        self.0.try_with_lock(f)
+    }
+
+    fn with_lock<R>(&self, f: impl FnOnce() -> R) -> R {
+        let _guard = CONTROLLER.enter();
+        self.0.with_lock(f)
+    }
+
+    fn is_locked(&self) -> bool {
+        self.0.is_locked()
+    }
+}
+
+static ENDPOINT_LOCK: InterruptLock = InterruptLock::INIT;
+static ENDPOINTS: StateStorage<16, &InterruptLock> = StateStorage::new(&ENDPOINT_LOCK);
+static PORT: LazyLock<Mutex<InterruptLock, Port>> = LazyLock::new(|| Mutex::new(Port::default()));
 
 #[derive(Default)]
 struct Port {

@@ -13,6 +13,7 @@ I (391) main_task: Calling app_main()
 probe started
 probe chip cores=2 revision=301
 probe timer requested_ms=100 elapsed_ms=103
+probe sdio minimum_us=1007
 probe display clock accepted
 probe report id=1 type=1 protocol=0 bytes=8
 probe report id=1 type=1 protocol=1 bytes=8
@@ -24,6 +25,8 @@ probe radio failed: ESP_ERR_TIMEOUT (error code 263)
 probe card answered silent
 probe radio again failed: ESP_ERR_TIMEOUT (error code 263)
 probe card again answered silent
+probe sockets ready
+probe wifi initialized
 probe finished
 I (512) main_task: Returned from app_main()
 ";
@@ -42,6 +45,7 @@ fn without(line: &str) -> String {
 }
 
 fn replacing(line: &str, replacement: &str) -> String {
+    assert!(COMPLETE.contains(line), "{line}");
     COMPLETE.replace(line, replacement)
 }
 
@@ -85,7 +89,9 @@ fn each_outcome_of_the_radio_start_reaches_the_observation() {
 #[test]
 fn a_radio_start_that_stops_the_program_fails_the_probe() {
     let stopped = replacing(
-        &format!("{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe finished"),
+        &format!(
+            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
+        ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
     assert!(matches!(
@@ -119,7 +125,9 @@ fn a_retry_of_the_radio_meets_the_outcome_of_the_failed_start_before_it() {
 #[test]
 fn a_second_radio_start_after_a_failed_one_has_to_return_and_leave_the_program_running() {
     let stopped = replacing(
-        &format!("{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe finished"),
+        &format!(
+            "{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
+        ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
     assert!(matches!(
@@ -514,4 +522,97 @@ fn two_allocation_failures_do_not_exercise_the_radio() {
         )
         .is_err()
     );
+}
+
+#[test]
+fn the_radio_adapter_never_shortens_a_one_millisecond_wait() {
+    let line = "probe sdio minimum_us=1007";
+    for invalid in [
+        "",
+        "probe sdio minimum_us=",
+        "probe sdio minimum_us=0",
+        "probe sdio minimum_us=999",
+        "probe sdio minimum_us=1007\nprobe sdio minimum_us=0",
+    ] {
+        assert!(
+            verdict(&replacing(line, invalid), LOWEST_REVISION).is_err(),
+            "{invalid:?}"
+        );
+    }
+    for valid in ["probe sdio minimum_us=1000", "probe sdio minimum_us=1001"] {
+        assert!(verdict(&replacing(line, valid), LOWEST_REVISION).is_ok());
+    }
+}
+
+#[test]
+fn the_wifi_driver_must_initialize_once() {
+    let marker = "probe wifi initialized";
+    for incomplete in [
+        without(marker),
+        replacing(marker, "probe wifi failed: ESP_ERR_NO_MEM"),
+        replacing(
+            marker,
+            "probe wifi initialized\nprobe wifi failed: ESP_ERR_NO_MEM",
+        ),
+        replacing(marker, "probe wifi initialized\nprobe wifi initialized"),
+    ] {
+        assert!(verdict(&incomplete, LOWEST_REVISION).is_err());
+    }
+}
+
+#[test]
+fn wifi_must_skip_the_missing_on_chip_addresses() {
+    for kind in [0, 1] {
+        let error = format!("E (55877) system_api: {kind} mac type is incorrect (not found)");
+        for transcript in [
+            replacing(
+                "probe wifi initialized",
+                &format!("{error}\nprobe wifi initialized"),
+            ),
+            replacing(
+                "probe wifi initialized",
+                &format!("probe wifi initialized\n{error}"),
+            ),
+        ] {
+            assert!(verdict(&transcript, LOWEST_REVISION).is_err());
+        }
+    }
+    let other = replacing(
+        "probe wifi initialized",
+        "E (55877) system_api: 10 mac type is incorrect (not found)\nprobe wifi initialized",
+    );
+    assert!(verdict(&other, LOWEST_REVISION).is_ok());
+}
+
+#[test]
+fn both_sockets_must_open_once_before_the_wifi_driver() {
+    let ready = "probe sockets ready";
+    let failed = "probe sockets failed";
+    let wifi = "probe wifi initialized";
+    for outcome in [
+        String::new(),
+        failed.to_owned(),
+        format!("{ready}\n{ready}"),
+        format!("{failed}\n{ready}"),
+        format!("{ready}\n{failed}"),
+    ] {
+        assert!(verdict(&replacing(ready, &outcome), LOWEST_REVISION).is_err());
+    }
+    let late = replacing(&format!("{ready}\n{wifi}"), &format!("{wifi}\n{ready}"));
+    assert!(verdict(&late, LOWEST_REVISION).is_err());
+}
+
+#[test]
+fn the_card_probe_rejects_pin_conflicts_on_either_attempt() {
+    let conflict = "W (475650) gpio: conflict found for GPIO[42]";
+    for marker in [CARD, CARD_AGAIN] {
+        for reply in ["ready", "silent", "unformatted"] {
+            let valid = replacing(CARD, &CARD.replace("silent", reply))
+                .replace(CARD_AGAIN, &CARD_AGAIN.replace("silent", reply));
+            let statement = marker.replace("silent", reply);
+            assert!(verdict(&valid, LOWEST_REVISION).is_ok());
+            let repeated = valid.replace(&statement, &format!("{conflict}\n{statement}"));
+            assert!(verdict(&repeated, LOWEST_REVISION).is_err());
+        }
+    }
 }

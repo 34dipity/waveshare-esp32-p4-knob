@@ -94,7 +94,7 @@ Bits 7 to 5 of status 2 at `01h` hold the charge mode, in which 1 charges, 2 dis
 Bits 2 to 0 of status 2 hold the charger status, in which 4 names a finished charge.
 `A4h` holds the battery percentage, which the example takes as valid up to 100.
 The firmware reads those four registers every two seconds with the same transfer and writes none.
-No device session has shown the charge mode or the percentage of an attached battery.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) record a full battery at 100 percent on December 15, 2026.
 
 ## Motion sensor
 
@@ -109,7 +109,7 @@ It reads six bytes from `35h` every 25 ms, the X, Y, and Z axes in that order, a
 Each read writes the register and reads after a repeated start, and each write sends the register and its value in one transfer.
 The example reads the levels of both interrupt lines and writes no other register.
 The firmware writes the same setup once in each run at `6Bh` alone and reads the six bytes every 100 ms.
-No device session has shown the address of the delivered unit or the readings of a desk.
+The motion sensor on the tested board answered at `6Bh`, and the raw values of all three axes changed during the tilt test.
 
 ## Display link
 
@@ -164,7 +164,8 @@ It selects a register by writing two bytes, waits 2 ms, and transfers the conten
 Its start holds reset low for 10 ms and high for 50 ms, writes `D1 01` twice to enter command mode, and waits 10 ms.
 It then reads four bytes each from `D1 FC`, `D1 F8`, and `D2 04`, and it writes them to its log alone.
 The log reads them as a check code, a width and a height in little-endian order, and a project number before a chip number.
-The driver never leaves command mode before it reads reports, and a device session has to confirm that reports arrive in that mode.
+The saved driver stays in command mode while it reads reports.
+The board diagnostic counted 27 contacts and 27 releases in the input session.
 It tries an exchange five times with 3 ms after each failed transfer, and it then resets the controller and reports a failure.
 A report with another acknowledge byte leaves the driver's stored contact in place, and so does a failed exchange.
 The controller codec states neither a contact nor a release for such a report, so a fault never lifts a finger.
@@ -228,8 +229,9 @@ No sound lands in a buffer that already played for that reason, and a ring of tw
 A write without a wait returns the bytes that fit, and the vendored hardware layer reports a timeout when none fit.
 The ring holds eight buffers of 160 frames, which play in 80 ms, inside the lag of 100 ms.
 The checkout of framework release `v6.1` states the same clock rule, write rule, follower rule, leader rule, and drop rule, and the catalog saves no file of that release.
-No device has shown the output channel follow the input channel.
-No device has played a buffer, so a device session has to confirm the clocks, the frame format at the codec, and the lag.
+The diagnostic ran the audio clocks for one second and played two soft ticks with both microphone channels active.
+Both channels recorded higher peaks during playback than during the quiet interval.
+The measurements leave the clock rates, frame format at the codec, and playback delay open.
 
 ## Input codec
 
@@ -288,6 +290,9 @@ After one reset of a coprocessor that ran the radio firmware, the first block of
 The earlier C driver reset the coprocessor twice with a pause of 1 s in download mode between the resets.
 The device record for that driver showed one stall in 20 starts.
 The Rust driver follows the same sequence.
+The adapter waits one millisecond before each radio download packet and each retry of an empty read.
+The earlier adapter yielded to the scheduler, which could resume the caller at once.
+The host tests advanced their own clock by the requested time, so they missed the short wait.
 The vendored source matches the publisher's files and supplies headers to the build.
 The record leaves the cause of the stall open, because neither the start order, a slower bus, a longer reset, nor a powered link changed its share.
 The saved wireless build record states that the publisher's archive enables scanning over BLE and audio streaming over Classic Bluetooth.

@@ -213,3 +213,514 @@ command = "espflash monitor started twenty-four times in the console orientation
 firmware = "cce4de3, radio-a, installed by knobctl update"
 observed = "Each start printed knob source=cce4de3c5dc5 and knob image state=valid. The coprocessor started on 23 of 24 first starts, and the restart after the failed first start brought it up."
 verdict = "pass with a remainder: the image that an update over the host link sent runs from its slot, and the double reset holds 42 of 44 good first starts across two records against 63 of 100 before; a stall in about one start of twenty stays open"
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash board-info --chip esp32p4 --port PORT, then mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for 20 s"
+firmware = "81b557fedc95 on the ESP32-P4 revision v3.2 before the Rust transport update"
+observed = "The radio download timed out with `0x107` from `sdmmc_io_rw_extended` and the first start ended with `ESP_FAIL`."
+verdict = "The radio recovered after one software reset, and the program reported a valid image and 12,070 reads without a lost sample."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash read-flash of the full 32 MiB and a second read of the active image, then espflash write-bin --chip esp32p4 --port PORT --baud 921600 0x110000 target/firmware/knob-radio-a-update.bin and espflash monitor"
+firmware = "6b6254a6399c, radio-a, on the console side"
+observed = "Both reads of the previous app matched, and the 3,932,144-byte image started with the radio, USB driver, clock guard, store, and audio stream."
+verdict = "The settings partition kept its checksum and the program reported a valid image, 12,063 reads, and no lost samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT, then Ctrl+R, help, info, wifi status, and broker status"
+firmware = "6b6254a6399c, radio-a"
+observed = "The console answered all four requests after two radio timeouts and one automatic restart."
+verdict = "The program reported slot 0, no Wi-Fi or broker settings, and no lost samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for 16 s per start, with 21 starts through the bridge"
+firmware = "6b6254a6399c, radio-a"
+observed = "The radio started on 12 of 21 first attempts and on three of nine automatic restarts."
+verdict = "Five restarts timed out, and the last restart hit the interrupt watchdog on the first core before any update write."
+
+[[observation]]
+date = "2026-12-14"
+command = "riscv32-esp-elf-addr2line -ipfaC -e knob 0x4ff2d95e 0x4ff2d27c 0x4819a7d8 0x48031930 0x4ff241be"
+firmware = "6b6254a6399c, radio-a, ELF digest f334bf041"
+observed = "The first core stopped in `vPortExitCriticalMultiCore` during the radio interrupt wait while the second core was idle."
+verdict = "The stack identifies the interrupted code and leaves the cause of the stall open."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for six starts with the timer guard active"
+firmware = "2efe99508973, radio-a, with transfer numbers logged on failure"
+observed = "Three first starts failed, two of the three retries failed, and the five timeouts stopped 256-byte writes at transfer numbers 954, 837, 250, 204, and 624."
+verdict = "The failures shared the destination address `0x1f700` and error `0x107`, with no clock correction recorded."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash monitor --chip esp32p4 --port PORT --non-interactive for twelve starts after a change to the radio delay"
+firmware = "2da943ec869d, radio-a, with the same timer and logging"
+observed = "All 12 starts brought up the radio on the first attempt and reported a valid image without a lost input sample."
+verdict = "The driver waited one millisecond before each download packet, and the earlier driver gave up its turn without a timed wait."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash monitor with three requests for `bench slot copy` on a diagnostic image, then espflash checksum-md5 on the first 4 MiB of each slot"
+firmware = "47544d70a40c, radio-a, with the clock guard requested at startup"
+observed = "Three copies of 4 MiB in 4,096-byte writes without a pause passed image verification in 31.7, 40.6, and 40.7 seconds."
+verdict = "The copied bytes matched, the boot selector and settings kept their checksums, and no copy reported a clock correction or a watchdog reset."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash monitor with three requests for `bench slot copy` on a diagnostic image, then espflash checksum-md5 on both slots"
+firmware = "9af597978955, radio-a, with the same motor protection as the normal build"
+observed = "Three 4 MiB copies in 4,096-byte writes without a pause passed image verification in 40.76, 40.81, and 40.83 seconds and kept `ota_0` active."
+verdict = "None of the six copies across both builds hit a watchdog, and the earlier stall during radio startup still needs an explanation."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash checksum-md5 of the first 4 MiB of each slot, the boot selector, and the settings, then espflash erase-region 0x810000 0x400000 and another checksum of the spare slot"
+firmware = "9af597978955, radio-a"
+observed = "The checksums matched across the copied bytes, and the boot selector and settings matched their values before the writes."
+verdict = "The spare slot matched its original erased state across all 7 MiB after the trial."
+
+[[observation]]
+date = "2026-12-14"
+command = "mise x -- espflash write-bin --chip esp32p4 --port PORT --baud 921600 0x110000 knob-radio-a-update.bin, then espflash monitor --non-interactive for 16 s on each of 44 bridge resets"
+firmware = "5a7176238b45, radio-a, ESP32-P4 revision v3.2, with the radio delay from 133488d and no diagnostic commands"
+observed = "All 44 resets started the radio and enabled the Bluetooth stack on the first attempt without a software restart or a watchdog reset."
+verdict = "Each start reported a valid image, and the 530,800 switch reads across the 44 starts lost no samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "Compare radio startup in the two series of resets through the bridge with the cable connected throughout each series"
+firmware = "6b6254a6399c and 5a7176238b45, radio-a"
+observed = "The radio started on the first attempt in 12 of 21 runs before the timed wait and 44 of 44 after it."
+verdict = "The series measures resets through the bridge on one board and leaves starts after a power loss untested."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash checksum-md5 on the app, settings, selector, and spare slot, then espflash monitor with `help`, `info`, `wifi status`, and `broker status`"
+firmware = "5a7176238b45, radio-a, with a 3,932,144-byte app"
+observed = "The app matched the saved update file, the settings and boot selector kept their checksums, and the spare slot matched the original erased bytes."
+verdict = "The program reported `state=valid`, started the radio, and answered all four requests."
+
+[[observation]]
+date = "2026-12-14"
+command = "socat over the console bridge at 115200 baud after closing espflash monitor, with two sets of `info`, `wifi status`, `broker status`, and `info`"
+firmware = "5a7176238b45, radio-a"
+observed = "Both sets returned four replies without a reset, and the load report showed both cores running."
+verdict = "The profile stayed on slot 0, and the Wi-Fi and broker settings stayed unset."
+
+[[observation]]
+date = "2026-12-14"
+command = "ioreg -r -n 'P4 knob' -l -w0 in three samples and the macOS kernel log for the same port"
+firmware = "5a7176238b45, radio-a, with the cable on the USB controller"
+observed = "The Mac reported three different device instances and lost the connection during a request for string descriptor 6."
+verdict = "The serial client had no port to open in any of the three samples."
+
+[[observation]]
+date = "2026-12-14"
+command = "espflash write-bin --after no-reset 0x110000 knob-radio-a-update.bin, then espflash checksum-md5 on the app, settings, boot selector, and spare slot"
+firmware = "4c978f77c065, radio-a, with a 3,935,120-byte app"
+observed = "The installed app matched the saved file, and the settings, boot selector, and erased spare slot matched the original checksums."
+verdict = "Both starts through the console bridge reported a valid app and started the radio on the first attempt."
+
+[[observation]]
+date = "2026-12-14"
+command = "socat over the console bridge at 115200 baud after closing espflash monitor, with `info`, `wifi status`, `broker status`, and `info`"
+firmware = "4c978f77c065, radio-a"
+observed = "The board answered all four requests and kept slot 0 active with no Wi-Fi or broker settings."
+verdict = "The bridge session continued without a reset or a dropped line."
+
+[[observation]]
+date = "2026-12-14"
+command = "ioreg -r -n 'P4 knob' -l -w0 and compare the five interface descriptors with the runtime tests and the report bytes with device-core"
+firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
+observed = "The Mac configured five interfaces with endpoint counts of 1, 2, 1, 0, and 2, and exposed a serial port."
+verdict = "The device kept its USB identifiers, and all 171 bytes of the input report descriptor matched `REPORT_DESCRIPTOR` in `device-core`."
+
+[[observation]]
+date = "2026-12-14"
+command = "Run `mise x -- just knobctl --port PORT status` and `mise x -- just knobctl --port PORT export 0` in 30 rounds, compare the output hashes, and sample ioreg before and after"
+firmware = "4c978f77c065, radio-a, with the cable on the USB controller"
+observed = "All 30 status requests reported firmware `knob 0.1.0` and slot 0, and all 30 profile exports produced the same SHA-256 digest."
+verdict = "The Mac kept the same device instance and serial port for over two minutes across the 60 requests."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send a 160-byte info line and a carriage return in one write at 115200 baud, then send another info command"
+firmware = "4c978f77c065 knob and ac4b3fe820b7 bringup, radio-a"
+observed = "Neither program answered the 160-byte request or the following command, though both accepted short lines."
+verdict = "The parser accepts 224 bytes, but the polling receiver lost bytes before the parser could count them."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board and compare the source line with the image and the boot log"
+firmware = "35c64c684f49 bringup, radio-a"
+observed = "The boot log matched the executable digest and the console answered requests, but the source line disappeared."
+verdict = "The same check passed on ac4b3fe820b7 before the receiver began resetting the output buffer during setup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board four times and match two complete startup lines with the source of the image"
+firmware = "d413dcf870f0 and 6fa331054fea bringup, radio-a"
+observed = "On each start of d413dcf870f0, the source line began with part of a boot message."
+verdict = "After the drain in 6fa331054fea, all four starts printed the complete boot message and the correct source on separate lines."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run 18 console cases in a single write and in 24-byte pieces at 115200 baud, with a following info command"
+firmware = "35c64c684f49, radio-a"
+observed = "All 108 cases on the normal program and 108 on the diagnostic passed, including 36 after the radio scan."
+verdict = "Both consoles accepted 224 bytes, refused 225 bytes and longer lines, and recovered from control bytes and invalid text."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program six times and compare the four status statements on each start"
+firmware = "35c64c684f49, radio-a"
+observed = "Every start reported the radio ready on its first attempt, 12,065 sampler reads, no lost samples, and a valid image."
+verdict = "The main stack kept at least 43,608 free bytes during the sampled intervals."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program eight times and repeat both console suites after the drain"
+firmware = "6fa331054fea, radio-a"
+observed = "All eight starts reached the radio on the first attempt without lost samples."
+verdict = "All 108 cases on the normal program and all 72 on the diagnostic passed."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `info`, `timer`, `ota slots`, and `i2c probe` over the console"
+firmware = "d413dcf870f0 bringup, radio-a"
+observed = "The timer took 100 ms on a two-core chip of revision 302 with slot 0 valid and slot 1 available."
+verdict = "The audio input and output, power controller, clock, `CST9217`, and motion sensor answered at all six expected addresses."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `display probe` and `audio clock` twice in one boot"
+firmware = "ac4b3fe820b7 bringup, radio-a"
+observed = "The display returned power mode `0x08` and a frame buffer, and the audio clocks ran for one second."
+verdict = "The program refused both repeats until restart, and a later timer request succeeded."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the card before and after `radio init`, run `bt scan`, and request `info` after the scan"
+firmware = "6fa331054fea bringup, radio-a"
+observed = "Both reads reported 942 MiB total, 785 MiB free, and eight root entries."
+verdict = "The Bluetooth scan finished, and the console answered after the scan without any card write."
+
+[[observation]]
+date = "2026-12-15"
+command = "Turn the knob in both directions and tap the panel with host actions disabled"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The decoder reported 68 clockwise steps and 115 counterclockwise steps."
+verdict = "The `CST9217` reported 27 transitions into contact and 27 releases."
+
+[[observation]]
+date = "2026-12-15"
+command = "Tilt the board and return it to the desk during the same input session"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The three raw acceleration ranges were −2705 to 4397, −933 to 3645, and −5793 to −1383."
+verdict = "The display accepted four wake sequences and five sleep sequences after startup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the power controller and clock without changing either device"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The power controller reported charge at 100 percent and a full battery."
+verdict = "The seconds advanced from `0x82` to `0x88` with the oscillator stop flag set, so the clock needs a time reference."
+
+[[observation]]
+date = "2026-12-15"
+command = "Drive the motor once at each strength and time the drive and brake on the board"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "Drive times were 22.087, 35.075, and 50.072 ms, with brakes of 12.073, 15.075, and 18.078 ms."
+verdict = "The driver released the motor after every pulse, with no lost samples or timer repairs during 20,639 reads."
+
+[[observation]]
+date = "2026-12-15"
+command = "Play two soft ticks and sample both microphone channels"
+firmware = "9f027d070733, radio-a diagnostic"
+observed = "The quiet input peaks were 3136 and 1289, and playback counted both ticks without refusals or drops."
+verdict = "The diagnostic sampled no input levels during playback with the output set to stop between ticks."
+
+[[observation]]
+date = "2026-12-15"
+command = "Keep the output on between two soft ticks and sample both channels every 25 ms for 300 ms per tick"
+firmware = "4ade522a2371, radio-a diagnostic"
+observed = "The two input peaks rose from 519 and 520 before playback to 1197 and 2016, then 1262 and 2064."
+verdict = "Both paths stopped after playback with two sounds, no drops, no refusals, and no lost input samples."
+
+[[observation]]
+date = "2026-12-15"
+command = "Scan in both orders with Bluetooth and read the card after radio startup"
+firmware = "9f027d070733 bringup, radio-a and radio-b"
+observed = "The Wi-Fi task failed to start on both builds, and the driver reported `ESP_ERR_NO_MEM`."
+verdict = "The emulator had checked the radio bus without starting the Wi-Fi driver, whose task stack size was zero."
+
+[[observation]]
+date = "2026-12-15"
+command = "Probe the display and scan for networks on the same boot"
+firmware = "9f027d070733 bringup, idf61"
+observed = "The panel driver refused to release the panel with the copier active, and free memory fell by 439,776 bytes across the probes."
+verdict = "The scan found four networks, but 2,558 idle interrupt waits logged errors in 38 seconds and held the console open."
+
+[[observation]]
+date = "2026-12-15"
+command = "Scan with Wi-Fi first, then start again and scan with Bluetooth first"
+firmware = "4ade522a2371 bringup, radio-a and radio-b"
+observed = "Both scans finished in each order on both builds, and all 144 console cases passed after the scans."
+verdict = "Each start reported two attempts to read missing addresses on the host chip before the radio supplied a valid station address."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the display and bus probes after the driver changes"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "The panel closed without error, and free memory fell by 1724 bytes across the probes."
+verdict = "The scan finished without idle timeout errors, and the console passed all 36 cases after the scan."
+
+[[observation]]
+date = "2026-12-15"
+command = "Open and close the card five more times while the radio stays active and repeat the Wi-Fi scan"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "Each read returned the same capacity, free space, and root entry count, and free memory stayed at 31,518,635 bytes."
+verdict = "The scan completed, but the framework logged a pin warning and a controller in use on every card check."
+
+[[observation]]
+date = "2026-12-15"
+command = "Monitor the first boot after writing the image and six further resets for 13 seconds each"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "The first boot raised a store access fault before the main task ran, and two of six later resets raised load access faults in the allocator."
+verdict = "The board recovered after automatic resets, so the console could hide the startup failure if a check read the last boot alone."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the two-core board 24 times and count resets and faults before the first source line"
+firmware = "598419a5af8d bringup, idf61"
+observed = "Each start printed one reset, the expected image digest, the full startup line, and the source without a fault."
+verdict = "The original cause remains open because a different program layout could also affect the result."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run the timer, both buses, display, audio clocks, card, Wi-Fi scan, and console cases after the last start"
+firmware = "598419a5af8d bringup, idf61"
+observed = "The board reported all six bus addresses, both card reads, five networks, and 36 successful console cases."
+verdict = "Address lookup and controller release still produced errors in the log."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board eight more times and read the card five times before starting the radio"
+firmware = "598419a5af8d bringup, idf61"
+observed = "All eight starts reached the diagnostic without a second reset, and all five reads found eight root entries."
+verdict = "The first read produced no warning, but each later read reported a conflict on GPIO42 even with the radio off."
+
+[[observation]]
+date = "2026-12-15"
+command = "Check the station address before a scan and compare it with the interface after the scan without logging either address"
+firmware = "f54e416643a7 bringup, radio-a, radio-b, and idf61"
+observed = "The addresses matched after all five scans, including both orders of Wi-Fi and Bluetooth on the two radio builds."
+verdict = "No scan reported a missing address on the host chip, and all 180 console cases passed after the scans."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the card check five times with the radio active and scan again"
+firmware = "f54e416643a7 bringup, radio-b and idf61"
+observed = "All ten checks returned eight entries, and free memory held at 31,449,971 bytes on radio-b and 31,511,607 bytes on idf61."
+verdict = "The idf61 driver reported both a pin conflict and a controller in use on every check, while radio-b reported neither."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board twelve times and read the card four times before any Wi-Fi command"
+firmware = "f54e416643a7 bringup, idf61"
+observed = "All twelve starts printed the expected source and executable digest without a fault or a second reset."
+verdict = "All four card reads succeeded, but the last three reported a conflict on GPIO42."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `sntp sync` and start an anonymous broker client on the loopback address in separate boots before the first Wi-Fi command"
+firmware = "598419a5af8d bringup, idf61, and f54e416643a7 bringup, radio-a"
+observed = "All four commands reached `tcpip_send_msg_wait_sem` with an invalid mailbox and reset the board."
+verdict = "The workers used sockets before the first network interface had started the protocol stack."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the two commands after a Wi-Fi scan without joining a network"
+firmware = "f54e416643a7 bringup, radio-a"
+observed = "The time command reported `Reset` with zero seconds and the broker client reported `Disconnected`."
+verdict = "The board answered `timer` and `info` after each command with no reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `sntp sync` before the first Wi-Fi command, reset the board, and try an unbound MQTT port on the loopback address"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All three time clients returned `Reset` with zero seconds, and all three broker clients reported `Disconnected`."
+verdict = "Each board run rejected an invalid broker URL and answered `timer` and `info` without a reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the card five times before starting the radio and five times with the radio active on each build"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All 30 checks read the capacity, free space, and root directory without a pin conflict."
+verdict = "On idf61 the controller stayed in use on all five checks with the radio active, and the card slot reopened each time."
+
+[[observation]]
+date = "2026-12-15"
+command = "Exercise the serial input boundaries after the card and radio checks on each build"
+firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
+observed = "All 36 cases passed on each build."
+verdict = "All three builds remained responsive through the 108 cases."
+
+[[observation]]
+date = "2026-12-15"
+command = "Start each build three times and send an unrelated SNTP reply before the matching reply on the local UDP socket"
+firmware = "633ae9ef0417 temporary bringup, radio-a, radio-b, and idf61"
+observed = "All nine starts reported 1,800,000,000 seconds and 500,000,000 nanoseconds from the matching reply."
+verdict = "The client ignored the earlier timestamp, and the board used no external time server."
+
+[[observation]]
+date = "2026-12-15"
+command = "Use the same nine starts to exchange MQTT packets over a local TCP connection before starting the radio"
+firmware = "633ae9ef0417 temporary bringup, radio-a, radio-b, and idf61"
+observed = "The peer matched the connection, subscription, retained publication, acknowledgment, and disconnect bytes on every start."
+verdict = "The client received the online status in all nine sessions, and the board passed 36 serial cases per build without joining a network."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run three rounds of 36 serial tests and compare flash checksums before switching to USB"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "All 108 cases passed, the 3,948,736 app bytes matched the build, and the entire spare slot was blank."
+verdict = "The settings partition and boot selector still matched the backup, and the board answered the read commands after a reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program eight times and count every reset before the image status"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The radio started on the first attempt in all eight runs, and each run reported a valid slot and 12,063 or 12,064 reads without a lost sample."
+verdict = "The main stack kept at least 43,608 bytes free, and the driver repeated its warning about zero voltage during regulator setup on each boot."
+
+[[observation]]
+date = "2026-12-15"
+command = "Inspect the USB device on the Mac and run `knobctl status` three times and `knobctl export 0` twice"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The five interface numbers, classes, subclasses, and endpoint counts matched the firmware, as did all 171 bytes of the human interface device report descriptor."
+verdict = "The three replies agreed on slot 0, and the two exported profiles had the same digest."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send damaged frames, split the greeting at every boundary, close the port during a frame, and send bursts of two, four, and eight greetings"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board recovered after seven damaged frames, refused an unknown format, and answered the seven split greetings and all 14 greetings in the bursts."
+verdict = "The incomplete frame cleared on reopening the port, and 50 further greetings and profile reads agreed."
+
+[[observation]]
+date = "2026-12-15"
+command = "Try five invalid image lengths and send a chunk and a finish request with no update open"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board refused all five lengths and both requests without an open update."
+verdict = "The next greeting matched the initial reply."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send four gauges, set a temporary dial to 0, 100, and 50, close it, then run `knobctl dial --label 'USB test' --min 0 --max 10 --value 5`"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The command reported 59 clockwise turns, 64 counterclockwise turns, and a tap at 5 before the short power key press closed the dial."
+verdict = "All 123 reported values matched the running total with limits of 0 and 10, including repeated turns at each limit."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run the same dial for 60 seconds without deliberate input and stop the client from the Mac"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The client received no turn or tap before the timeout, and the USB device kept the same instance on the Mac."
+verdict = "All 30 later status requests and 30 profile exports matched their original results."
+
+[[observation]]
+date = "2026-12-15"
+command = "Export the three empty profile slots and repeat the read of slot 0"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The device refused each empty slot and returned the profile from slot 0."
+verdict = "Both exports of slot 0 matched the earlier digest."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send an update with invalid lengths, chunk positions, and headers, then close the USB port after two valid chunks"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board refused six requests, took 4,090 bytes, and stayed connected when the client closed the serial port."
+verdict = "On reopening the port the board refused a finish and a continuation because the session had ended, and the active profile still matched."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send the Mac time with `knobctl time`, update to the trial program, and read the clock three times"
+firmware = "84aed6df93d6 knob to fd15036fbd65 temporary bringup, radio-a"
+observed = "The clock reported 41, 42, and 44 seconds since the command and an offset of 540 minutes after the restart."
+verdict = "All three readings were within one second of the Mac clock."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send a pending trial through `knobctl update` and test the USB report endpoints"
+firmware = "fd15036fbd65 temporary bringup, radio-a"
+observed = "The Mac sent 2,459,424 bytes in 31.11 seconds, and the trial reported a pending image on a new USB connection."
+verdict = "The board completed all three release reports for the keyboard, consumer controls, and pointer, and `Core MIDI` received `Note Off` on channel 16."
+
+[[observation]]
+date = "2026-12-15"
+command = "Ask the pending trial to mark its slot invalid and restart"
+firmware = "fd15036fbd65 temporary bringup to 84aed6df93d6 knob, radio-a"
+observed = "The USB port returned at the same location, and the normal program answered two status requests."
+verdict = "Both reads of the active profile matched the digest taken before the update."
+
+[[observation]]
+date = "2026-12-15"
+command = "Submit the normal image without its trailing 32-byte digest and declare the shorter length"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The device took all 3,948,704 bytes, refused the finish request, and closed the update."
+verdict = "The Mac saw no change in the USB instance, and two status requests and two profile exports returned the earlier results."
+
+[[observation]]
+date = "2026-12-15"
+command = "Install a second trial over USB, read the clock, and restart without confirming or rejecting the trial"
+firmware = "84aed6df93d6 knob to 02da6c91f29b temporary bringup, radio-a"
+observed = "The transfer took 38.26 seconds for 2,459,568 bytes, and the three clock samples stayed within one second of the Mac about eight minutes after the time command."
+verdict = "The normal program returned within 11 seconds of the trial connection, before the 80-second fallback, and three status requests and two profile exports matched the earlier results."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `knobctl update` over USB with the complete app and compare the connection on the Mac"
+firmware = "84aed6df93d6 knob to 529c06ffe895 knob, radio-a"
+observed = "The 3,948,736-byte transfer took 61.42 seconds and the device returned at the same USB location."
+verdict = "Both connections reported 480 megabits per second, vendor `0x1209`, product `0x0001`, the same five interfaces, and the same 171-byte report descriptor."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the frame, slot, gauge, and dial checks and open the USB port for 30 further status and export pairs"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The frame checks passed with 50 matching greeting and profile pairs, and the three empty slots still refused a read."
+verdict = "All 30 status and export pairs matched the earlier values without another USB connection."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset through the console after the USB update and compare the boot log with the archived executable"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The log showed `App version: knob`, `ELF file SHA256: 5ffb12d3e...`, `knob source=529c06ffe895`, and `knob image state=valid confirmed=no`."
+verdict = "The digest prefix matched the executable, and the radio started on the first attempt with no lost switch samples."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the two boot records and compare each app and the full settings partition with their saved checksums"
+firmware = "84aed6df93d6 knob in slot 0 and 529c06ffe895 knob in slot 1, radio-a"
+observed = "Both boot records had valid checksums and state 2, and sequence 2 selected slot 1 over sequence 1 in slot 0."
+verdict = "Both apps matched their respective 3,948,736-byte files, and all 1,048,576 bytes of the settings partition had the same checksum as before the first write."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the updated app eight times, repeat the 108 serial cases, and compare the settings checksum again"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "Each of eight boots started the radio on the first attempt and logged 12,064 reads without loss, with at least 43,608 main stack bytes free."
+verdict = "The regulator warning recurred on each boot, all serial cases passed, and the settings checksum still matched the backup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Start the selected image after the checksum read and request `help`, `info`, `wifi status`, and `broker status`"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The board started the radio, reported a valid image, and answered all four commands."
+verdict = "The network and broker remained unset, and the board kept running the normal program."

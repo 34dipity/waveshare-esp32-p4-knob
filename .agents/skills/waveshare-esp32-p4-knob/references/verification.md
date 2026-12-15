@@ -236,6 +236,15 @@ It also requires the bootloader to end before the partition table.
 It checks the configuration of the radio, both Bluetooth input transports, and the main stack of the bring-up program.
 It compares the compiler inputs with the registered framework components and the linked file symbols with the approved sources.
 Both programs must link the low-level transport functions and carry the expected radio image by SHA-256.
+The symbol check finds a missing display copier function but can't detect a driver that ignores a failed call.
+The host test compiles the panel driver and the display probe with substitutes for the framework calls.
+It injects failures during setup, frame buffer lookup, and cleanup.
+The first test checked the order of calls and the log but missed a probe that returned success after cleanup failed.
+The probe now reports the frame buffer address after the driver releases the bus.
+The test checks the return value and the console output, including a second request in the same boot.
+If the framework refuses to delete a panel, the driver keeps the semaphore and bus alive because the panel can still use them.
+The driver reports the need to restart and keeps the resources until a reset.
+The fault tests run on the host and leave the physical response to a failed deletion unverified.
 The gate rejects retired transport symbols, the local Bluetooth controller, and the second generation of the I2C driver.
 The `knob` program must place the motor guard in internal instruction memory and make no external calls from its handler.
 The image check reads the app of each merged image through the update check of the core.
@@ -274,6 +283,10 @@ No device has taken an image from the recipe.
 Run `mise x -- just firmware-probe` to execute the probe program on an emulated ESP32-P4.
 The command fails unless the transcript shows a chip of revision 3.0 or newer and the finish statement.
 It also fails unless the 100 ms timer fires within 100 ms of its deadline.
+The probe measures eight one-millisecond waits through the radio adapter and reports the shortest wait in microseconds.
+A missing reading, a second reading, or a wait under 1,000 microseconds fails the run.
+The previous adapter returned after 22 microseconds in the emulator, where a scheduler yield can return at once.
+The emulator has no radio to receive a packet, so startup rates come from the [device record](../../../../docs/acceptance/device-measurements.toml).
 It also requires the framework's report map parser to find the keyboard input and output, consumer control, and pointer reports of the shared report descriptor.
 It requires the display link to take the board's reference clock source, because the framework stops the program on a source that the chip revision lacks.
 It requires an outcome of the start of the coprocessor and records it on its result line, and a start that stops the program fails the run.
@@ -289,6 +302,21 @@ A check after a failed second start has to meet the answer of the check before i
 The card check between the starts kept channel 4 for the card, so the second start failed at its claim with `ESP_ERR_INVALID_ARG` and the run failed.
 Sharing the supply let the second start reach `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
 A crash, a bootloader error, a task watchdog report, or a radio allocation failure fails the run.
+The probe rejects a pin conflict even when both card checks give the same answer.
+Framework 6.1 reserves the fourth data pin while it drives the pin high during card setup.
+The slot driver disables the output on close but can leave the reservation in place.
+The adapter releases the reservation for GPIO42 under the host lock after the card slot closes.
+It leaves the radio slot and its pins alone.
+
+The probe binds a datagram socket and a stream socket to the loopback address before it starts the Wi-Fi driver.
+It requires one successful socket check followed by one successful driver start.
+The earlier probe stopped at the radio bus without trying the sockets or the Wi-Fi driver.
+It missed a zero task stack size and two workers that used sockets before the network stack had a mailbox.
+The time worker now starts the network stack before its first request, and the broker checks the stack before each connection attempt.
+The network library serializes initialization and keeps the stack after the first success.
+The Wi-Fi driver takes the station and access point addresses from the radio.
+The probe rejects attempts to read either address from the host chip.
+
 The [display clock initialization](https://github.com/espressif/esp-idf/blob/v5.5.6/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c) waits for clock lock in steps of 1 ms.
 At 100 Hz, [the conversion to ticks](https://github.com/espressif/esp-idf/blob/v5.5.6/components/freertos/FreeRTOS-Kernel/include/freertos/projdefs.h) rounded each wait down to zero.
 The missing clock kept the second core busy and triggered the watchdog while the other core kept reporting progress.
@@ -311,7 +339,12 @@ It fails unless three status statements show a read count of the sampler that gr
 Each status statement also gives the fewest free bytes of the main stack, and the probe reports the last one.
 It also fails unless the wait count of the tasks grows from the first statement to the third one.
 The read count shows that the timer callback runs, and the wait count shows that the thread polls the tasks.
-The run of the `knob` program carries its serial port over the standard streams of the emulator and types three console lines.
+The emulator carries the serial port of the `knob` program over its standard streams and sends six console lines.
+The last three require an answer to a 224-byte `info` line, a refusal at 225 bytes, and an answer to `broker status` in order.
+The earlier tests gave bytes to the parser without passing through the hardware buffer.
+A single write of 160 bytes at 115200 baud lost input on both programs.
+The link checks require the driver, its buffered read, and the wait for output to finish.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) cover the actual serial port and check the boot messages after setup.
 It also requires the outcome of the first start of the radio and a statement after it whose wait count grew.
 The radio worker waits for the slot to respond before it allocates the transfer buffers.
 An earlier allocation exhausted memory before the slot could answer.
@@ -1338,12 +1371,35 @@ Keep unrun, failed, inconclusive, and physically unverified checks distinct.
 
 ### Rust transport migration
 
-The [device measurements](../../../../docs/acceptance/device-measurements.toml) describe earlier firmware.
-The radio failed on two of 44 first starts across the two runs with a double reset.
-Repeat the startup and consecutive write tests on the board before closing either fault.
-Host checks and the emulator can't measure the physical bus.
+The [device measurements](../../../../docs/acceptance/device-measurements.toml) cover startup, repeated writes, USB, and the console.
+With a full millisecond between radio packets, all 44 starts on `5a71762` reached the radio on the first attempt.
+The earlier watchdog reset still has no confirmed cause.
+Host tests and the emulator can't measure the physical bus.
+
+The [startup proposal](../../../../docs/adr/pace-the-second-core-during-scheduler-startup.md) covers the faults before the main task on framework 6.1.
+A check of the last boot can miss an earlier fault followed by an automatic reset.
+Count all resets and faults and check the executable digest and source line on each attempt.
+With a pause between scheduler checks, one diagnostic build started 32 times and the other started 12 times without a fault.
+A change in the layout of the executable could also affect the fault rate.
+
+The Mac negotiated a USB link at 480 megabits per second with both normal programs.
+The descriptor checks cover all five interfaces and the 171 bytes of the report descriptor.
+The trial sent release reports for three input types and one `Note Off` message.
+A physical USB connection at 12 megabits per second remains untested.
+
+The board rejected an image without its digest and returned to the previous program after both an explicit rejection and a reset before confirmation.
+The Mac then sent the complete app through `knobctl update` and read the same profile.
+The [device session](../../../../docs/usage/first-flash.md#update-over-the-cable) describes how to check the running image after a reset.
+
+The three builds read the card before and after radio startup without a pin conflict.
+The time server and broker for the socket checks ran on the board.
+The checks cover scanning for networks and Bluetooth devices.
+Joining a network, using external servers, pairing a Bluetooth host, and judging sound and vibration quality remain open.
 
 ### Earlier device checks
+
+The earlier checks below describe the firmware and the remaining questions at the time of each run.
+Use the [device record](../../../../docs/acceptance/device-measurements.toml) for later results and the firmware that produced them.
 
 Before publication, the steps of the hosted check workflow ran in `ubuntu:24.04` containers from a fresh clone.
 Under amd64 emulation, two command tests saw a missing program as exit status 127, and both passed in a native arm64 container.
@@ -1364,7 +1420,6 @@ No session has seen the ask an hour after an answer or the ask 2 s after a faile
 No session has seen which lines of the closed Wi-Fi library name the network, or whether the stack of 16 KiB holds the radio thread.
 No session has joined a network whose name isn't UTF-8 text, or seen how long the driver takes to report a left network.
 No device has kept credentials from `knobctl` in its storage partition.
-No device has read a line from its console, so no session has seen whether the standard input of the framework keeps a pasted line.
 No device has taken an image from `knobctl update`, and no session has measured the stack of the update thread while the framework checks a finished image.
 The emulator variant holds no update slot, so an update there fails at its opening.
 The refusal of a zero octet in a network name rests on the layout of the station configuration.

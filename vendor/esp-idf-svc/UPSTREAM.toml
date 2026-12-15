@@ -11,7 +11,9 @@ modified_files = [
   "src/bt/ble/gap.rs",
   "src/io.rs",
   "src/lib.rs",
+  "src/netif.rs",
   "src/nvs.rs",
   "src/partition.rs",
+  "src/wifi.rs",
 ]
-change = "Compile volume mounts and wear levelling with the matching file system bindings. Compile the Wi-Fi and Bluedroid modules on the ESP32-P4 with the host radio, start Bluedroid without controller calls when the controller is disabled, carry the peer address on the pairing request event with a function that answers it, state whether the identity of the peer on the authentication event is a random address, and replace a stored blob without erasing its key first, so a failed write keeps the blob before it."
+change = "Use the radio addresses for the station and access point on chips without native Wi-Fi. Set each Wi-Fi initialization field from the framework defaults, including the task stack size in 5.5.6 and the privacy settings in 6.1. Compile volume mounts and wear levelling with the matching file system bindings. Compile the Wi-Fi and Bluedroid modules on the ESP32-P4 with the host radio, start Bluedroid without controller calls when the controller is disabled, carry the peer address on the pairing request event with a function that answers it, state whether the identity of the peer on the authentication event is a random address, and replace a stored blob without erasing its key first, so a failed write keeps the blob before it."

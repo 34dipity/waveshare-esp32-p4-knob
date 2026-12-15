@@ -25,12 +25,15 @@ functions = [
   "sdmmc_host_do_transaction",
   "sdmmc_host_io_int_enable",
   "sdmmc_host_io_int_wait",
+  "sdmmc_get_slot_handle",
+  "sd_host_slot_wait_io_int",
   "sdmmc_host_get_real_freq",
   "sdmmc_host_set_input_delay",
   "sdmmc_host_set_input_delayline",
   "sdmmc_host_check_buffer_alignment",
   "sdmmc_host_is_slot_set_to_uhs1",
   "sdmmc_host_deinit_slot",
+  "esp_gpio_revoke",
   "sdmmc_host_deinit",
   "sd_pwr_ctrl_del_on_chip_ldo",
   "sdmmc_card_init",
@@ -44,6 +47,7 @@ functions = [
   "sdmmc_io_read_byte",
   "sdmmc_io_rw_extended",
 ]
+callbacks = ["wait_for_slot"]
 
 [[module]]
 path = "firmware/src/ffi/chip.rs"
@@ -56,6 +60,11 @@ functions = [
   "esp_timer_get_time",
   "ulTaskGetIdleRunTimeCounterForCore",
 ]
+
+[[module]]
+path = "firmware/src/ffi/console.rs"
+reason = "The framework waits for boot messages to leave the serial port before setup resets the output buffer."
+functions = ["uart_wait_tx_idle_polling"]
 
 [[module]]
 path = "firmware/src/ffi/display.rs"
@@ -104,6 +113,16 @@ functions = [
   "esp_hidd_dev_connected",
   "esp_bt_gap_set_scan_mode",
   "esp_hidd_dev_input_set",
+]
+
+[[module]]
+path = "firmware/src/ffi/startup.rs"
+callbacks = ["esp_startup_start_app_other_cores"]
+reason = "The second core waits for the scheduler through the framework before it starts its own tasks."
+functions = [
+  "xTaskGetSchedulerState",
+  "esp_rom_delay_us",
+  "p4knob_start_secondary_scheduler",
 ]
 
 [[module]]

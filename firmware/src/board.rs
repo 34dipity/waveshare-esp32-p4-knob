@@ -38,8 +38,8 @@ use p4knob_bsp::{
     pins::{
         AMPLIFIER_ENABLE, AUDIO_BIT_CLOCK, AUDIO_DATA_IN, AUDIO_DATA_OUT, AUDIO_MASTER_CLOCK,
         AUDIO_WORD_SELECT, BOOT_KEY, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA,
-        CONTROLLER_RESET, KNOB_CLOCKWISE, KNOB_COUNTERCLOCKWISE, MOTOR_INPUTS, PANEL_RESET,
-        POWER_KEY, RADIO_BOOT_STRAP, RADIO_ENABLE,
+        CONSOLE_RECEIVE, CONTROLLER_RESET, KNOB_CLOCKWISE, KNOB_COUNTERCLOCKWISE, MOTOR_INPUTS,
+        PANEL_RESET, POWER_KEY, RADIO_BOOT_STRAP, RADIO_ENABLE,
     },
     wire,
 };
@@ -204,7 +204,7 @@ pub fn start(peripherals: Peripherals) -> Result<Started, EspError> {
             radio,
             wifi,
             network_time: SntpTime::new(),
-            console: StdioConsole::start(),
+            console: StdioConsole::start(peripherals.uart0, wire!(pins.gpio38, CONSOLE_RECEIVE)),
             broker: EspBroker::start(ble::chip_address().unwrap_or_else(|error| {
                 log::warn!(
                     "the fuses hold no base address, so the knob names its node from zeros: {error}"
