@@ -233,6 +233,7 @@ impl Held {
         let start = &self.start;
         let at = now();
         let change = match self.client.poll(at, || {
+            crate::initialize_network_stack()?;
             broker::connect(
                 &start.host,
                 start.port,
