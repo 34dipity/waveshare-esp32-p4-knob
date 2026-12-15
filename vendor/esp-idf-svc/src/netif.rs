@@ -109,9 +109,13 @@ impl NetifStack {
 
     fn default_mac_raw_type(&self) -> Option<esp_mac_type_t> {
         match self {
-            Self::Sta => Some(esp_mac_type_t_ESP_MAC_WIFI_STA),
+            Self::Sta => {
+                cfg!(esp_idf_soc_wifi_supported).then_some(esp_mac_type_t_ESP_MAC_WIFI_STA)
+            },
             #[cfg(esp_idf_esp_wifi_softap_support)]
-            Self::Ap => Some(esp_mac_type_t_ESP_MAC_WIFI_SOFTAP),
+            Self::Ap => {
+                cfg!(esp_idf_soc_wifi_supported).then_some(esp_mac_type_t_ESP_MAC_WIFI_SOFTAP)
+            },
             Self::Eth => Some(esp_mac_type_t_ESP_MAC_ETH),
             #[cfg(all(esp_idf_comp_openthread_enabled, esp_idf_openthread_enabled,))]
             Self::Thread => {
