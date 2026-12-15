@@ -13,8 +13,9 @@ use std::{
 use xtask::{
     emulator,
     firmware::{
-        ComponentInputs, Selection, Variant, components_manifest, flash_arguments,
-        forbidden_symbol, framework_output, manifest_file_name, missing_symbols, unmet_setting,
+        ComponentInputs, Selection, TRANSPORT_SYMBOLS, Variant, components_manifest,
+        flash_arguments, forbidden_symbol, framework_output, manifest_file_name, missing_symbols,
+        unmet_setting,
     },
     image::{self, Expectation},
     probe::{
@@ -78,13 +79,6 @@ const REQUIRED_SYMBOLS: [&str; 19] = [
     "sdmmc_read_sectors",
     "i2s_channel_init_std_mode",
     "esp_ota_get_running_partition",
-];
-const TRANSPORT_SYMBOLS: [&str; 5] = [
-    "sd_pwr_ctrl_new_on_chip_ldo",
-    "sd_pwr_ctrl_del_on_chip_ldo",
-    "sdmmc_io_rw_extended",
-    "sip_register_tx_cmd_cb",
-    "esp_bluedroid_attach_hci_driver",
 ];
 const PROGRAM_SYMBOLS: [&str; 1] = ["esp_lcd_panel_init"];
 const REQUIRED_SETTINGS: [(&str, &str); 21] = [

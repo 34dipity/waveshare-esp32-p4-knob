@@ -390,6 +390,14 @@ pub fn framework_output(line: &str) -> Option<String> {
     field("out_dir")
 }
 
+pub const TRANSPORT_SYMBOLS: [&str; 5] = [
+    "sd_pwr_ctrl_new_on_chip_ldo",
+    "sd_pwr_ctrl_del_on_chip_ldo",
+    "sdmmc_io_rw_extended",
+    "sip_register_tx_cmd_cb",
+    "esp_bluedroid_attach_hci_driver",
+];
+
 pub fn missing_symbols<'a>(symbols: &[&str], required: &[&'a str]) -> Vec<&'a str> {
     required
         .iter()
