@@ -25,6 +25,7 @@ probe radio failed: ESP_ERR_TIMEOUT (error code 263)
 probe card answered silent
 probe radio again failed: ESP_ERR_TIMEOUT (error code 263)
 probe card again answered silent
+probe wifi initialized
 probe finished
 I (512) main_task: Returned from app_main()
 ";
@@ -534,5 +535,21 @@ fn the_radio_adapter_never_shortens_a_one_millisecond_wait() {
     }
     for valid in ["probe sdio minimum_us=1000", "probe sdio minimum_us=1001"] {
         assert!(verdict(&replacing(line, valid), LOWEST_REVISION).is_ok());
+    }
+}
+
+#[test]
+fn the_wifi_driver_must_initialize_once() {
+    let marker = "probe wifi initialized";
+    for incomplete in [
+        without(marker),
+        replacing(marker, "probe wifi failed: ESP_ERR_NO_MEM"),
+        replacing(
+            marker,
+            "probe wifi initialized\nprobe wifi failed: ESP_ERR_NO_MEM",
+        ),
+        replacing(marker, "probe wifi initialized\nprobe wifi initialized"),
+    ] {
+        assert!(verdict(&incomplete, LOWEST_REVISION).is_err());
     }
 }
