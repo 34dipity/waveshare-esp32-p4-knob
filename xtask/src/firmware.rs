@@ -57,6 +57,10 @@ impl Variant {
         }
     }
 
+    pub fn forbidden_symbols(self) -> Vec<&'static str> {
+        vec!["i2c_acquire_bus_handle", "esp_bt_controller_init"]
+    }
+
     pub fn framework(self) -> &'static str {
         match self {
             Self::RadioA | Self::RadioB | Self::Emulator => "v5.5.6",

@@ -58,7 +58,6 @@ const EMULATED_FLASH: Flash = Flash {
 };
 const PARTITION_TABLE_OFFSET: usize = 0x8000;
 const LOWEST_REVISION: u16 = 300;
-const FORBIDDEN_SYMBOLS: [&str; 2] = ["i2c_acquire_bus_handle", "esp_bt_controller_init"];
 const REQUIRED_SYMBOLS: [&str; 19] = [
     "esp_extconn_get_mac",
     "esp_wifi_init",
@@ -427,7 +426,7 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
             ),
         ));
     }
-    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &FORBIDDEN_SYMBOLS) {
+    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &variant.forbidden_symbols()) {
         return Err(at(
             &executable,
             format!("program links the forbidden symbol {symbol}"),
@@ -492,7 +491,7 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
             ),
         ));
     }
-    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &FORBIDDEN_SYMBOLS) {
+    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &variant.forbidden_symbols()) {
         return Err(at(
             &executable,
             format!("program links the forbidden symbol {symbol}"),

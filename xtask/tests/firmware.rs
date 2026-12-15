@@ -448,7 +448,7 @@ fn a_required_setting_must_be_present_with_its_value() {
 
 #[test]
 fn a_forbidden_symbol_is_reported_by_name() {
-    let forbidden = ["esp_bt_controller_init", "i2c_acquire_bus_handle"];
+    let forbidden = Variant::RadioA.forbidden_symbols();
     assert_eq!(
         forbidden_symbol(["app_main", "esp_wifi_init"], &forbidden),
         None
