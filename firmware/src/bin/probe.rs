@@ -9,7 +9,6 @@ use esp_idf_svc::{
         task::{block_on, thread::ThreadSpawnConfiguration},
     },
     sys::EspError,
-    wifi::EspWifi,
 };
 use p4knob_bsp::{
     card::Reader,
@@ -25,6 +24,7 @@ use p4knob_firmware::{
         hid::parsed_reports,
     },
     time,
+    wifi::in_memory_driver,
 };
 use std::{
     net::{Ipv4Addr, TcpListener, UdpSocket},
@@ -165,7 +165,7 @@ fn main() {
         Err(error) => println!("probe sockets failed: {error}"),
     }
     match EspSystemEventLoop::take()
-        .and_then(|events| EspWifi::new(peripherals.modem, events, None))
+        .and_then(|events| in_memory_driver(peripherals.modem, events))
     {
         Ok(_driver) => println!("probe wifi initialized"),
         Err(error) => println!("probe wifi failed: {error}"),
