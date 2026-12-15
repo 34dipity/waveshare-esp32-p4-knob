@@ -49,17 +49,22 @@ static SCAN: Mutex<Scan<Peer, SCAN_PEERS>> = Mutex::new(Scan::new());
 
 #[deny(clippy::print_stdout, clippy::print_stderr)]
 fn report(requests: &SyncSender<BdAddr>, event: &BleGapEvent<'_>) {
-    if let BleGapEvent::ScanResult(
-        GapSearchEvent::InquiryResult(result)
-        | GapSearchEvent::DiscoveryResult(result)
-        | GapSearchEvent::DiscoveryBleResult(result),
-    ) = event
+    let BleGapEvent::ScanResult(search) = event else {
+        return report_pairing(requests, event);
+    };
+    if let GapSearchEvent::InquiryResult(result)
+    | GapSearchEvent::DiscoveryResult(result)
+    | GapSearchEvent::DiscoveryBleResult(result) = search
     {
         critical_section::with(|section| {
             SCAN.borrow(section)
                 .record((result.bda, result.ble_addr_type), result.rssi);
         });
-    } else if let BleGapEvent::SecurityRequest { bd_addr } = event {
+    }
+}
+
+fn report_pairing(requests: &SyncSender<BdAddr>, event: &BleGapEvent<'_>) {
+    if let BleGapEvent::SecurityRequest { bd_addr } = event {
         if requests.try_send(*bd_addr).is_err() {
             println!("bt pairing request from {bd_addr} was dropped");
         }
