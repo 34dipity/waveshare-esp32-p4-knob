@@ -426,7 +426,7 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
             ),
         ));
     }
-    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &variant.forbidden_symbols()) {
+    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), variant.forbidden_symbols()) {
         return Err(at(
             &executable,
             format!("program links the forbidden symbol {symbol}"),
@@ -491,7 +491,7 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
             ),
         ));
     }
-    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), &variant.forbidden_symbols()) {
+    if let Some(symbol) = forbidden_symbol(symbols.iter().copied(), variant.forbidden_symbols()) {
         return Err(at(
             &executable,
             format!("program links the forbidden symbol {symbol}"),

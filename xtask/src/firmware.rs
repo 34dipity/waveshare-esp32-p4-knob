@@ -57,12 +57,13 @@ impl Variant {
         }
     }
 
-    pub fn forbidden_symbols(self) -> Vec<&'static str> {
-        let mut blocked = vec!["i2c_acquire_bus_handle", "esp_bt_controller_init"];
-        if self == Self::Idf61 {
-            blocked.push("sdmmc_host_io_int_wait");
+    pub fn forbidden_symbols(self) -> &'static [&'static str] {
+        const BUS: &str = "i2c_acquire_bus_handle";
+        const BLUETOOTH: &str = "esp_bt_controller_init";
+        match self {
+            Self::Idf61 => &[BUS, BLUETOOTH, "sdmmc_host_io_int_wait"],
+            Self::RadioA | Self::RadioB | Self::Emulator => &[BUS, BLUETOOTH],
         }
-        blocked
     }
 
     pub fn framework(self) -> &'static str {

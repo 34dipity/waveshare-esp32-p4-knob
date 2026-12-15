@@ -450,15 +450,15 @@ fn a_required_setting_must_be_present_with_its_value() {
 fn a_forbidden_symbol_is_reported_by_name() {
     let forbidden = Variant::RadioA.forbidden_symbols();
     assert_eq!(
-        forbidden_symbol(["app_main", "esp_wifi_init"], &forbidden),
+        forbidden_symbol(["app_main", "esp_wifi_init"], forbidden),
         None
     );
     assert_eq!(
-        forbidden_symbol(["app_main", "i2c_acquire_bus_handle"], &forbidden),
+        forbidden_symbol(["app_main", "i2c_acquire_bus_handle"], forbidden),
         Some("i2c_acquire_bus_handle")
     );
     assert_eq!(
-        forbidden_symbol(["esp_bt_controller_init_extra"], &forbidden),
+        forbidden_symbol(["esp_bt_controller_init_extra"], forbidden),
         None
     );
 }
@@ -753,12 +753,12 @@ fn idle_radio_interrupts_must_not_use_the_logging_wrapper_on_idf61() {
     let direct = "sd_host_slot_wait_io_int";
     for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
         assert_eq!(
-            forbidden_symbol([legacy], &variant.forbidden_symbols()),
+            forbidden_symbol([legacy], variant.forbidden_symbols()),
             None
         );
     }
     let blocked = Variant::Idf61.forbidden_symbols();
-    assert_eq!(forbidden_symbol([direct], &blocked), None);
-    assert_eq!(forbidden_symbol([legacy, direct], &blocked), Some(legacy));
-    assert_eq!(forbidden_symbol([direct, legacy], &blocked), Some(legacy));
+    assert_eq!(forbidden_symbol([direct], blocked), None);
+    assert_eq!(forbidden_symbol([legacy, direct], blocked), Some(legacy));
+    assert_eq!(forbidden_symbol([direct, legacy], blocked), Some(legacy));
 }
