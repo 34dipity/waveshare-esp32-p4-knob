@@ -360,3 +360,31 @@ command = "Reset the board and compare the source line with the image and the bo
 firmware = "35c64c684f49 bringup, radio-a"
 observed = "The boot log matched the executable digest and the console answered requests, but the source line disappeared."
 verdict = "The same check passed on ac4b3fe820b7 before the receiver began resetting the output buffer during setup."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board four times and match two complete startup lines with the source of the image"
+firmware = "d413dcf870f0 and 6fa331054fea bringup, radio-a"
+observed = "On each start of d413dcf870f0, the source line began with part of a boot message."
+verdict = "After the drain in 6fa331054fea, all four starts printed the complete boot message and the correct source on separate lines."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run 18 console cases in a single write and in 24-byte pieces at 115200 baud, with a following info command"
+firmware = "35c64c684f49, radio-a"
+observed = "All 108 cases on the normal program and 108 on the diagnostic passed, including 36 after the radio scan."
+verdict = "Both consoles accepted 224 bytes, refused 225 bytes and longer lines, and recovered from control bytes and invalid text."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program six times and compare the four status statements on each start"
+firmware = "35c64c684f49, radio-a"
+observed = "Every start reported the radio ready on its first attempt, 12,065 sampler reads, no lost samples, and a valid image."
+verdict = "The main stack kept at least 43,608 free bytes during the sampled intervals."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program eight times and repeat both console suites after the drain"
+firmware = "6fa331054fea, radio-a"
+observed = "All eight starts reached the radio on the first attempt without lost samples."
+verdict = "All 108 cases on the normal program and all 72 on the diagnostic passed."
