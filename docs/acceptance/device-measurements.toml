@@ -570,3 +570,17 @@ command = "Exercise the serial input boundaries after the card and radio checks 
 firmware = "84aed6df93d6 bringup, radio-a, radio-b, and idf61"
 observed = "All 36 cases passed on each build."
 verdict = "All three builds remained responsive through the 108 cases."
+
+[[observation]]
+date = "2026-12-15"
+command = "Start each build three times and send an unrelated SNTP reply before the matching reply on the local UDP socket"
+firmware = "633ae9ef0417 temporary bringup, radio-a, radio-b, and idf61"
+observed = "All nine starts reported 1,800,000,000 seconds and 500,000,000 nanoseconds from the matching reply."
+verdict = "The client ignored the earlier timestamp, and the board used no external time server."
+
+[[observation]]
+date = "2026-12-15"
+command = "Use the same nine starts to exchange MQTT packets over a local TCP connection before starting the radio"
+firmware = "633ae9ef0417 temporary bringup, radio-a, radio-b, and idf61"
+observed = "The peer matched the connection, subscription, retained publication, acknowledgment, and disconnect bytes on every start."
+verdict = "The client received the online status in all nine sessions, and the board passed 36 serial cases per build without joining a network."
