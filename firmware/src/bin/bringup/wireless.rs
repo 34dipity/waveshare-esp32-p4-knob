@@ -1,3 +1,4 @@
+#[deny(clippy::print_stdout, clippy::print_stderr)]
 mod scan;
 
 use critical_section::Mutex;
@@ -46,6 +47,7 @@ type Peer = (BdAddr, BleAddrType);
 
 static SCAN: Mutex<Scan<Peer, SCAN_PEERS>> = Mutex::new(Scan::new());
 
+#[deny(clippy::print_stdout, clippy::print_stderr)]
 fn report(requests: &SyncSender<BdAddr>, event: &BleGapEvent<'_>) {
     if let BleGapEvent::ScanResult(
         GapSearchEvent::InquiryResult(result)
