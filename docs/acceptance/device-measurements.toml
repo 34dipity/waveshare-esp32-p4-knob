@@ -388,3 +388,24 @@ command = "Reset the normal program eight times and repeat both console suites a
 firmware = "6fa331054fea, radio-a"
 observed = "All eight starts reached the radio on the first attempt without lost samples."
 verdict = "All 108 cases on the normal program and all 72 on the diagnostic passed."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `info`, `timer`, `ota slots`, and `i2c probe` over the console"
+firmware = "d413dcf870f0 bringup, radio-a"
+observed = "The timer took 100 ms on a two-core chip of revision 302 with slot 0 valid and slot 1 available."
+verdict = "The audio input and output, power controller, clock, `CST9217`, and motion sensor answered at all six expected addresses."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `display probe` and `audio clock` twice in one boot"
+firmware = "ac4b3fe820b7 bringup, radio-a"
+observed = "The display returned power mode `0x08` and a frame buffer, and the audio clocks ran for one second."
+verdict = "The program refused both repeats until restart, and a later timer request succeeded."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the card before and after `radio init`, run `bt scan`, and request `info` after the scan"
+firmware = "6fa331054fea bringup, radio-a"
+observed = "Both reads reported 942 MiB total, 785 MiB free, and eight root entries."
+verdict = "The Bluetooth scan finished, and the console answered after the scan without any card write."
