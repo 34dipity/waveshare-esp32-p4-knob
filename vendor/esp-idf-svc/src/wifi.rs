@@ -626,7 +626,12 @@ impl<'d> WifiDriver<'d> {
                 ),
             ))]
             dump_hesigb_enable: WIFI_DUMP_HESIGB_ENABLED != 0,
-            ..Default::default()
+            #[cfg(esp_idf_version_full = "5.5.6")]
+            wifi_task_stack_size: WIFI_TASK_STACK_SIZE as _,
+            #[cfg(esp_idf_version = "6.1")]
+            privacy_enhancements: WIFI_PRIVACY_ENHANCEMENTS_ENABLED != 0,
+            #[cfg(esp_idf_version = "6.1")]
+            rmac_auto_reset_int: WIFI_RMAC_AUTO_RESET_INTERVAL as _,
         };
         esp!(unsafe { esp_wifi_init(&cfg) })?;
 
