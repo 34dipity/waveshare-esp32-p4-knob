@@ -44,6 +44,7 @@ fn without(line: &str) -> String {
 }
 
 fn replacing(line: &str, replacement: &str) -> String {
+    assert!(COMPLETE.contains(line), "{line}");
     COMPLETE.replace(line, replacement)
 }
 
@@ -87,7 +88,9 @@ fn each_outcome_of_the_radio_start_reaches_the_observation() {
 #[test]
 fn a_radio_start_that_stops_the_program_fails_the_probe() {
     let stopped = replacing(
-        &format!("{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe finished"),
+        &format!(
+            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe wifi initialized\nprobe finished"
+        ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
     assert!(matches!(
@@ -121,7 +124,7 @@ fn a_retry_of_the_radio_meets_the_outcome_of_the_failed_start_before_it() {
 #[test]
 fn a_second_radio_start_after_a_failed_one_has_to_return_and_leave_the_program_running() {
     let stopped = replacing(
-        &format!("{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe finished"),
+        &format!("{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe wifi initialized\nprobe finished"),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
     assert!(matches!(
