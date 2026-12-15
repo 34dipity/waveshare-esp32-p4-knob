@@ -100,6 +100,7 @@ pub enum ProbeFault {
     },
     RadioDelay,
     NoWifi,
+    WifiAddress,
     NoDisplayClock,
     ReportMapRejected,
     MissingReport(Report),
@@ -140,6 +141,9 @@ impl fmt::Display for ProbeFault {
             Self::RadioDelay => formatter
                 .write_str("probe must report a minimum radio wait of at least 1000 microseconds"),
             Self::NoWifi => formatter.write_str("probe needs one successful Wi-Fi initialization"),
+            Self::WifiAddress => {
+                formatter.write_str("probe requested a Wi-Fi address from the host chip")
+            }
             Self::NoDisplayClock => {
                 formatter.write_str("probe never reported an accepted display clock source")
             }
@@ -285,6 +289,12 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
         .and_then(|fields| field::<u64>(fields, "minimum_us"));
     if !matches!(minimum, Some(1000..)) || delays.next().is_some() {
         return Err(ProbeFault::RadioDelay);
+    }
+    if transcript.lines().any(|line| {
+        line.contains("system_api: 0 mac type is incorrect")
+            || line.contains("system_api: 1 mac type is incorrect")
+    }) {
+        return Err(ProbeFault::WifiAddress);
     }
     let mut wifi = statements(transcript).filter_map(|line| line.strip_prefix("wifi "));
     if wifi.next() != Some("initialized") || wifi.next().is_some() {
