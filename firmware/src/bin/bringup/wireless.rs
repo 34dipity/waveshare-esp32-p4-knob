@@ -13,9 +13,12 @@ use esp_idf_svc::{
     sys::{ESP_ERR_INVALID_ARG, ESP_ERR_INVALID_STATE, EspError},
     wifi::{BlockingWifi, ClientConfiguration, Configuration, EspWifi},
 };
-use p4knob_firmware::ffi::{
-    extconn::RadioLink,
-    hid::{HidDevice, Refused, Transport},
+use p4knob_firmware::{
+    ffi::{
+        extconn::RadioLink,
+        hid::{HidDevice, Refused, Transport},
+    },
+    wifi::in_memory_driver,
 };
 use std::{
     ffi::CStr,
@@ -96,7 +99,7 @@ impl Wireless {
     fn wifi(&mut self) -> Result<&mut BlockingWifi<EspWifi<'static>>, EspError> {
         self.radio()?;
         if let Some(modem) = self.wifi_modem.take() {
-            let driver = EspWifi::new(modem, self.events.clone(), Some(self.storage.clone()))?;
+            let driver = in_memory_driver(modem, self.events.clone())?;
             let mut wifi = BlockingWifi::wrap(driver, self.events.clone())?;
             wifi.set_configuration(&Configuration::Client(ClientConfiguration::default()))?;
             wifi.start()?;

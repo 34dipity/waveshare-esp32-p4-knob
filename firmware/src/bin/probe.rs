@@ -164,9 +164,9 @@ fn main() {
         Ok(()) => println!("probe sockets ready"),
         Err(error) => println!("probe sockets failed: {error}"),
     }
-    match EspSystemEventLoop::take()
-        .and_then(|events| in_memory_driver(peripherals.modem, events))
-    {
+    let wifi =
+        EspSystemEventLoop::take().and_then(|events| in_memory_driver(peripherals.modem, events));
+    match wifi {
         Ok(_driver) => println!("probe wifi initialized"),
         Err(error) => println!("probe wifi failed: {error}"),
     }
