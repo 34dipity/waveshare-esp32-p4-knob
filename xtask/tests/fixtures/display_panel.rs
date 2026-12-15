@@ -399,3 +399,22 @@ fn a_probe_that_cannot_release_the_display_requires_a_restart() {
         assert!(!TRACE.take().iter().any(|op| op == "create"));
     }
 }
+
+#[test]
+fn a_failed_copier_shutdown_fails_the_probe_even_if_the_bus_closes() {
+    FAIL.set(&["disable"]);
+    let error = onboard().display().err().map(|error| error.0);
+    let events = TRACE.take();
+    assert_eq!(error, Some("disable"), "{events:?}");
+    assert_eq!(
+        events.iter().filter(|op| *op == "bus").count(),
+        1,
+        "{events:?}"
+    );
+    assert!(
+        !events
+            .iter()
+            .any(|line| line.starts_with("display frame buffer")),
+        "{events:?}"
+    );
+}
