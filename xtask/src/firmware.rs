@@ -58,7 +58,11 @@ impl Variant {
     }
 
     pub fn forbidden_symbols(self) -> Vec<&'static str> {
-        vec!["i2c_acquire_bus_handle", "esp_bt_controller_init"]
+        let mut blocked = vec!["i2c_acquire_bus_handle", "esp_bt_controller_init"];
+        if self == Self::Idf61 {
+            blocked.push("sdmmc_host_io_int_wait");
+        }
+        blocked
     }
 
     pub fn framework(self) -> &'static str {
