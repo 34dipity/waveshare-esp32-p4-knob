@@ -276,7 +276,11 @@ fn cleanup_reports_a_failed_disable_even_when_the_panel_can_close() {
                 .any(|line| line.contains("DMA2D") && line.contains("injected failure")),
             "{events:?}"
         );
-        assert_eq!(events.last().map(String::as_str), Some("bus"));
+        assert!(
+            matches!(&events[..], [.., last_release, report]
+                if last_release == "bus" && report.contains("restart") && report.contains("injected failure at disable")),
+            "{events:?}"
+        );
     }
 }
 

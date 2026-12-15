@@ -1246,15 +1246,14 @@ impl<'d, S: DpiPanelState> LcdDriver<'d, S> {
 
     fn release(&mut self) -> Result<(), EspError> {
         unsafe {
+            #[cfg(esp_idf_version_at_least_6_0_0)]
+            let mut copier = Ok(());
             // Clean up DPI panel
             if let Some(ref dpi) = self.dpi_panel {
                 #[cfg(esp_idf_version_at_least_6_0_0)]
                 if dpi.config_box.is_some() && self.config.use_dma2d {
-                    if let Err(error) =
-                        esp!(esp_lcd_dpi_panel_disable_dma2d(dpi.handle.as_ptr().cast()))
-                    {
-                        ::log::error!("Failed to disable DMA2D: {error}");
-                    }
+                    copier = esp!(esp_lcd_dpi_panel_disable_dma2d(dpi.handle.as_ptr().cast()))
+                        .inspect_err(|error| ::log::error!("Failed to disable DMA2D: {error}"));
                 }
                 esp!(esp_lcd_panel_del(dpi.handle.as_ptr().cast()))?;
                 if let Some(config_ptr) = dpi.config_box {
@@ -1278,7 +1277,10 @@ impl<'d, S: DpiPanelState> LcdDriver<'d, S> {
             esp!(esp_lcd_panel_io_del(self.dbi_io_handle.as_ptr().cast()))?;
 
             // Clean up DSI bus
-            esp!(esp_lcd_del_dsi_bus(self.bus_handle.as_ptr().cast()))
+            esp!(esp_lcd_del_dsi_bus(self.bus_handle.as_ptr().cast()))?;
+            #[cfg(esp_idf_version_at_least_6_0_0)]
+            copier?;
+            Ok(())
         }
     }
 }
