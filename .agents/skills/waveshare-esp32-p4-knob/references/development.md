@@ -127,7 +127,7 @@ A decoder rejects a short record, another magic, another format, surplus bytes, 
 The profile record uses the magic `P4KP`, and the settings record uses the magic `P4KS`.
 The profile record uses format 1, and a layout change takes a new format number beside the code that reads it.
 Slot 0 provides the built-in `DESK` profile when the firmware can't load a valid record for that slot.
-A successful export of slot 0 identifies the active data but can't establish where the profile came from.
+An export of slot 0 can return `DESK` even if the slot has no stored record.
 The settings record uses format 4, whose body ends with the set minute of `Alarm` in two little-endian bytes.
 The armed flag, the sound, and the radio host follow in one byte each.
 A settings record in an earlier format yields the defaults, and the next save writes format 4.
