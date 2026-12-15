@@ -1239,8 +1239,12 @@ impl<'d> LcdDriver<'d, WithDpiPanel> {
 // Drop
 // ---------------------------------------------------------------------------
 
-impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
-    fn drop(&mut self) {
+impl<'d, S: DpiPanelState> LcdDriver<'d, S> {
+    pub fn close(self) -> Result<(), EspError> {
+        ManuallyDrop::new(self).release()
+    }
+
+    fn release(&mut self) -> Result<(), EspError> {
         unsafe {
             // Clean up DPI panel
             if let Some(ref dpi) = self.dpi_panel {
@@ -1252,10 +1256,7 @@ impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
                         ::log::error!("Failed to disable DMA2D: {error}");
                     }
                 }
-                if let Err(error) = esp!(esp_lcd_panel_del(dpi.handle.as_ptr().cast())) {
-                    ::log::error!("Failed to delete the display panel: {error}");
-                    return;
-                }
+                esp!(esp_lcd_panel_del(dpi.handle.as_ptr().cast()))?;
                 if let Some(config_ptr) = dpi.config_box {
                     if !config_ptr.is_null() {
                         let _ = Box::from_raw(config_ptr);
@@ -1269,15 +1270,23 @@ impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
             // Clean up control panel
             if let Some(control) = self.control_panel_handle {
                 if !control.is_null() {
-                    let _ = esp_lcd_panel_del(control);
+                    esp!(esp_lcd_panel_del(control))?;
                 }
             }
 
             // Clean up DBI IO
-            let _ = esp_lcd_panel_io_del(self.dbi_io_handle.as_ptr().cast());
+            esp!(esp_lcd_panel_io_del(self.dbi_io_handle.as_ptr().cast()))?;
 
             // Clean up DSI bus
-            let _ = esp_lcd_del_dsi_bus(self.bus_handle.as_ptr().cast());
+            esp!(esp_lcd_del_dsi_bus(self.bus_handle.as_ptr().cast()))
+        }
+    }
+}
+
+impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
+    fn drop(&mut self) {
+        if let Err(error) = self.release() {
+            ::log::error!("Display panel cleanup failed, restart required: {error}");
         }
     }
 }

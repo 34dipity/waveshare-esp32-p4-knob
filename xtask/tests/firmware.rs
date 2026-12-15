@@ -819,7 +819,9 @@ fn display_cleanup_handles_driver_failures() -> Result<(), std::io::Error> {
         }
         for method in &block.items {
             if let syn::ImplItem::Fn(function) = method
-                && (function.sig.ident == "drop" || function.sig.ident == "create_dpi_panel")
+                && ["drop", "close", "release", "create_dpi_panel"]
+                    .iter()
+                    .any(|name| function.sig.ident == *name)
             {
                 let start = block.impl_token.span.byte_range().start;
                 let end = block.brace_token.span.open().byte_range().end;
