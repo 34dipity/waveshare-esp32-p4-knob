@@ -293,6 +293,21 @@ A check after a failed second start has to meet the answer of the check before i
 The card check between the starts kept channel 4 for the card, so the second start failed at its claim with `ESP_ERR_INVALID_ARG` and the run failed.
 Sharing the supply let the second start reach `ESP_ERR_TIMEOUT` again, and both checks answered `silent`.
 A crash, a bootloader error, a task watchdog report, or a radio allocation failure fails the run.
+The probe rejects a pin conflict even when both card checks give the same answer.
+Framework 6.1 reserves the fourth data pin while it drives the pin high during card setup.
+The slot driver disables the output on close but can leave the reservation in place.
+The adapter releases the reservation for GPIO42 under the host lock after the card slot closes.
+It leaves the radio slot and its pins alone.
+
+The probe binds a datagram socket and a stream socket to the loopback address before it starts the Wi-Fi driver.
+It requires one successful socket check followed by one successful driver start.
+The earlier probe stopped at the radio bus without trying the sockets or the Wi-Fi driver.
+It missed a zero task stack size and two workers that used sockets before the network stack had a mailbox.
+The time worker now starts the network stack before its first request, and the broker checks the stack before each connection attempt.
+The network library serializes initialization and keeps the stack after the first success.
+The Wi-Fi driver takes the station and access point addresses from the radio.
+The probe rejects attempts to read either address from the host chip.
+
 The [display clock initialization](https://github.com/espressif/esp-idf/blob/v5.5.6/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c) waits for clock lock in steps of 1 ms.
 At 100 Hz, [the conversion to ticks](https://github.com/espressif/esp-idf/blob/v5.5.6/components/freertos/FreeRTOS-Kernel/include/freertos/projdefs.h) rounded each wait down to zero.
 The missing clock kept the second core busy and triggered the watchdog while the other core kept reporting progress.
@@ -1352,7 +1367,16 @@ With a full millisecond between radio packets, all 44 starts on `5a71762` reache
 The earlier watchdog reset still has no confirmed cause.
 Host tests and the emulator can't measure the physical bus.
 
+The [startup proposal](../../../../docs/adr/pace-the-second-core-during-scheduler-startup.md) covers the faults before the main task on framework 6.1.
+A check of the last boot can miss an earlier fault followed by an automatic reset.
+Count all resets and faults and check the executable digest and source line on each attempt.
+With a pause between scheduler checks, one diagnostic build started 32 times and the other started 12 times without a fault.
+A change in the layout of the executable could also affect the fault rate.
+
 ### Earlier device checks
+
+The earlier checks below describe the firmware and the remaining questions at the time of each run.
+Use the [device record](../../../../docs/acceptance/device-measurements.toml) for later results and the firmware that produced them.
 
 Before publication, the steps of the hosted check workflow ran in `ubuntu:24.04` containers from a fresh clone.
 Under amd64 emulation, two command tests saw a missing program as exit status 127, and both passed in a native arm64 container.
