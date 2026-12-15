@@ -62,7 +62,9 @@ impl Variant {
         const BLUETOOTH: &str = "esp_bt_controller_init";
         match self {
             Self::Idf61 => &[BUS, BLUETOOTH, "sdmmc_host_io_int_wait"],
-            Self::RadioA | Self::RadioB | Self::Emulator => &[BUS, BLUETOOTH],
+            Self::RadioA | Self::RadioB | Self::Emulator => {
+                &[BUS, BLUETOOTH, "p4knob_start_secondary_scheduler"]
+            }
         }
     }
 
@@ -418,6 +420,7 @@ pub fn missing_driver_symbols(symbols: &[&str], variant: Variant) -> Vec<&'stati
             &[
                 "esp_lcd_dpi_panel_enable_dma2d",
                 "esp_lcd_dpi_panel_disable_dma2d",
+                "p4knob_start_secondary_scheduler",
             ],
         ));
     }
