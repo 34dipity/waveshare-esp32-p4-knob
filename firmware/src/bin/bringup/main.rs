@@ -26,22 +26,19 @@ use p4knob_bsp::{
     display::LINK,
     pins::{
         AUDIO_BIT_CLOCK, AUDIO_DATA_OUT, AUDIO_MASTER_CLOCK, AUDIO_WORD_SELECT, BOOT_KEY,
-        BOOT_KEY_PRESSED, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA, PANEL_RESET,
-        RADIO_BOOT_STRAP, RADIO_ENABLE,
+        BOOT_KEY_PRESSED, BUS_CLOCK, BUS_DATA, CARD_CLOCK, CARD_COMMAND, CARD_DATA,
+        CONSOLE_RECEIVE, PANEL_RESET, RADIO_BOOT_STRAP, RADIO_ENABLE,
     },
     wire,
 };
 use p4knob_firmware::{
+    console::StdioConsole,
     ffi::{chip::ChipReport, extconn::RadioLink, usb::UsbDevice},
     output::output,
     time,
 };
 use services::Services;
-use std::{
-    io::{Read, Write},
-    thread,
-    time::Duration,
-};
+use std::{io::Write, thread, time::Duration};
 use wireless::Wireless;
 
 const TIMER_MILLISECONDS: u64 = 100;
@@ -57,6 +54,7 @@ const _: () = assert!(LINK.regulator_channel == 3);
 
 struct Bench<A> {
     bus: I2cDriver<'static>,
+    receiver: StdioConsole,
     boot_key: PinDriver<'static, Input>,
     boot_key_closed: bool,
     usb: Option<UsbDevice>,
@@ -87,6 +85,7 @@ fn start() -> Result<Bench<impl AudioStream>, EspError> {
     };
     Ok(Bench {
         bus,
+        receiver: StdioConsole::start(peripherals.uart0, wire!(pins.gpio38, CONSOLE_RECEIVE)),
         boot_key: PinDriver::input(wire!(pins.gpio35, BOOT_KEY), Pull::Up)?,
         boot_key_closed: false,
         usb,
@@ -217,15 +216,14 @@ impl<A: AudioStream> Bench<A> {
 }
 
 fn console(bench: &mut Bench<impl AudioStream>) {
-    let mut input = std::io::stdin();
     let mut line = LineBuffer::new();
     let mut byte = [0_u8; 1];
     println!("{HELP}");
     loop {
         bench.poll_boot_key();
         bench.wireless.poll();
-        match input.read(&mut byte) {
-            Ok(1) => match line.push(byte[0]).map(|typed| typed.map(Command::parse)) {
+        match bench.receiver.try_read(&mut byte) {
+            1 => match line.push(byte[0]).map(|typed| typed.map(Command::parse)) {
                 Some(Ok(Ok(command))) => {
                     if let Err(error) = bench.run(command) {
                         println!("error: {error}");
@@ -235,7 +233,7 @@ fn console(bench: &mut Bench<impl AudioStream>) {
                 Some(Err(fault)) => println!("line dropped: {fault:?}"),
                 None => {}
             },
-            Ok(_) | Err(_) => thread::sleep(POLL),
+            _ => thread::sleep(POLL),
         }
         if std::io::stdout().flush().is_err() {
             thread::sleep(POLL);
