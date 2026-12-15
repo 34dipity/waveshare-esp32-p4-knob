@@ -29,3 +29,36 @@ fn each_scan_counts_reports_for_its_own_window() {
     assert_eq!(second.reports, 1);
     assert_eq!(second.dropped, 0);
 }
+
+#[test]
+fn repeated_reports_keep_the_strongest_signal_per_address_and_type() {
+    let scan = Scan::<(u8, bool), 2>::new();
+    scan.start();
+    scan.record((1, false), -64);
+    scan.record((1, false), -73);
+    scan.record((1, true), -71);
+    scan.record((2, false), -42);
+    scan.record((1, true), -50);
+    scan.record((2, false), -39);
+    let results = scan.finish();
+    assert_eq!(
+        results.peers,
+        [Some(((1, false), -64)), Some(((1, true), -50))]
+    );
+    assert_eq!(results.reports, 6);
+    assert_eq!(results.dropped, 2);
+}
+
+#[test]
+fn a_burst_from_one_peer_leaves_room_for_another_peer() {
+    let scan = Scan::<u8, 2>::new();
+    scan.start();
+    for _ in 0..65_536 {
+        scan.record(1, -81);
+    }
+    scan.record(2, -65);
+    let results = scan.finish();
+    assert_eq!(results.peers, [Some((1, -81)), Some((2, -65))]);
+    assert_eq!(results.reports, 65_537);
+    assert_eq!(results.dropped, 0);
+}
