@@ -17,6 +17,9 @@ knob image state=factory confirmed=no
 console wifi kept name=12 passphrase=21
 console wifi state=waiting failures=1 time=unsynced
 console wifi forgot
+console info version=0.1.0 slot=0
+console line dropped: too long
+console broker state=unset
 knob radio failed: ESP_ERR_TIMEOUT
 knob later reads=60950 waits=40 lost=0 main_stack_free=30700
 ";
@@ -324,7 +327,7 @@ fn the_console_typing_follows_the_statement_before_each_line() {
     let state = format!("{kept}console wifi state=joining failures=0 time=unsynced\n");
     assert_eq!(console_typing_due(&state, 2), Some("wifi forget"));
     assert_eq!(
-        console_typing_due(COMPLETE, 3),
+        console_typing_due(COMPLETE, 6),
         None,
         "the plan ends after its last line"
     );
@@ -404,4 +407,32 @@ fn a_restart_cannot_hide_a_radio_allocation_failure() {
     ] {
         assert!(device_verdict(&transcript, FUTURE_BOUND).is_err());
     }
+}
+
+#[test]
+fn the_console_accepts_a_full_line_rejects_an_extra_byte_and_reads_again() {
+    for (index, width) in [(3, 224), (4, 225)] {
+        let line = console_typing_due(COMPLETE, index);
+        assert_eq!(line.map(str::len), Some(width));
+        assert_eq!(line.map(str::trim_end), Some("info"));
+    }
+    assert_eq!(console_typing_due(COMPLETE, 5), Some("broker status"));
+    for (index, line) in [
+        (3, "console wifi forgot"),
+        (4, "console info version=0.1.0 slot=0"),
+        (5, "console line dropped: too long"),
+    ] {
+        let transcript = without(line);
+        assert_eq!(console_typing_due(&transcript, index), None);
+        assert!(!device_settled(&transcript));
+        assert!(device_verdict(&transcript, FUTURE_BOUND).is_err());
+    }
+    let late = replacing(
+        "console info version=0.1.0 slot=0\nconsole line dropped: too long",
+        "console line dropped: too long\nconsole info version=0.1.0 slot=0",
+    );
+    assert!(device_verdict(&late, FUTURE_BOUND).is_err());
+    let incomplete = without("console broker state=unset");
+    assert!(!device_settled(&incomplete));
+    assert!(device_verdict(&incomplete, FUTURE_BOUND).is_err());
 }
