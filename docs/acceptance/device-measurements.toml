@@ -514,3 +514,24 @@ command = "Reset the board eight more times and read the card five times before 
 firmware = "598419a5af8d bringup, idf61"
 observed = "All eight starts reached the diagnostic without a second reset, and all five reads found eight root entries."
 verdict = "The first read produced no warning, but each later read reported a conflict on GPIO42 even with the radio off."
+
+[[observation]]
+date = "2026-12-15"
+command = "Check the station address before a scan and compare it with the interface after the scan without logging either address"
+firmware = "f54e416643a7 bringup, radio-a, radio-b, and idf61"
+observed = "The addresses matched after all five scans, including both orders of Wi-Fi and Bluetooth on the two radio builds."
+verdict = "No scan reported a missing address on the host chip, and all 180 console cases passed after the scans."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the card check five times with the radio active and scan again"
+firmware = "f54e416643a7 bringup, radio-b and idf61"
+observed = "All ten checks returned eight entries, and free memory held at 31,449,971 bytes on radio-b and 31,511,607 bytes on idf61."
+verdict = "The idf61 driver reported both a pin conflict and a controller in use on every check, while radio-b reported neither."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board twelve times and read the card four times before any Wi-Fi command"
+firmware = "f54e416643a7 bringup, idf61"
+observed = "All twelve starts printed the expected source and executable digest without a fault or a second reset."
+verdict = "All four card reads succeeded, but the last three reported a conflict on GPIO42."
