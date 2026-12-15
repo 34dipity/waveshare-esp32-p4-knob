@@ -7,7 +7,11 @@ use device_runtime::ports::{WifiChange, WifiIo};
 use embassy_time::Timer;
 use esp_idf_svc::{
     eventloop::EspSystemEventLoop,
-    hal::{cpu::Core, modem::WifiModem, task::thread::ThreadSpawnConfiguration},
+    hal::{
+        cpu::Core,
+        modem::{WifiModem, WifiModemPeripheral},
+        task::thread::ThreadSpawnConfiguration,
+    },
     sys::{ESP_ERR_INVALID_STATE, EspError},
     wifi::{BlockingWifi, ClientConfiguration, Configuration, EspWifi},
 };
@@ -23,6 +27,17 @@ const QUEUE: usize = 4;
 const POLL_MILLISECONDS: u64 = 50;
 const WATCH: Duration = Duration::from_millis(500);
 const LEAVE_LIMIT: Duration = Duration::from_secs(5);
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the shared constructor keeps the Wi-Fi driver out of the settings partition"
+)]
+pub fn in_memory_driver<'d>(
+    modem: impl WifiModemPeripheral + 'd,
+    events: EspSystemEventLoop,
+) -> Result<EspWifi<'d>, EspError> {
+    EspWifi::new(modem, events, None)
+}
 
 pub struct RadioParts {
     pub modem: WifiModem<'static>,
@@ -197,7 +212,7 @@ impl Radio {
                 .modem
                 .take()
                 .ok_or_else(EspError::from_infallible::<ESP_ERR_INVALID_STATE>)?;
-            let driver = EspWifi::new(modem, self.events.clone(), None)?;
+            let driver = in_memory_driver(modem, self.events.clone())?;
             self.driver = Some(BlockingWifi::wrap(driver, self.events.clone())?);
         }
         let driver = self
