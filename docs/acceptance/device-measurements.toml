@@ -486,3 +486,31 @@ command = "Open and close the card five more times while the radio stays active 
 firmware = "4ade522a2371 bringup, idf61"
 observed = "Each read returned the same capacity, free space, and root entry count, and free memory stayed at 31,518,635 bytes."
 verdict = "The scan completed, but the framework logged a pin warning and a controller in use on every card check."
+
+[[observation]]
+date = "2026-12-15"
+command = "Monitor the first boot after writing the image and six further resets for 13 seconds each"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "The first boot raised a store access fault before the main task ran, and two of six later resets raised load access faults in the allocator."
+verdict = "The board recovered after automatic resets, so the console could hide the startup failure if a check read the last boot alone."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the two-core board 24 times and count resets and faults before the first source line"
+firmware = "598419a5af8d bringup, idf61"
+observed = "Each start printed one reset, the expected image digest, the full startup line, and the source without a fault."
+verdict = "The original cause remains open because a different program layout could also affect the result."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run the timer, both buses, display, audio clocks, card, Wi-Fi scan, and console cases after the last start"
+firmware = "598419a5af8d bringup, idf61"
+observed = "The board reported all six bus addresses, both card reads, five networks, and 36 successful console cases."
+verdict = "Address lookup and controller release still produced errors in the log."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the board eight more times and read the card five times before starting the radio"
+firmware = "598419a5af8d bringup, idf61"
+observed = "All eight starts reached the diagnostic without a second reset, and all five reads found eight root entries."
+verdict = "The first read produced no warning, but each later read reported a conflict on GPIO42 even with the radio off."
