@@ -640,3 +640,31 @@ command = "Export the three empty profile slots and repeat the read of slot 0"
 firmware = "84aed6df93d6 knob, radio-a"
 observed = "The device refused each empty slot and returned the stored profile from slot 0."
 verdict = "Both exports of slot 0 matched the earlier digest."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send an update with invalid lengths, chunk positions, and headers, then close the USB port after two valid chunks"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board refused six requests, took 4,090 bytes, and stayed connected when the client closed the serial port."
+verdict = "On reopening the port the board refused a finish and a continuation because the session had ended, and the active profile still matched."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send the Mac time with `knobctl time`, update to the trial program, and read the clock three times"
+firmware = "84aed6df93d6 knob to fd15036fbd65 temporary bringup, radio-a"
+observed = "The clock reported 41, 42, and 44 seconds since the command and an offset of 540 minutes after the restart."
+verdict = "All three readings were within one second of the Mac clock."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send a pending trial through `knobctl update` and test the USB report endpoints"
+firmware = "fd15036fbd65 temporary bringup, radio-a"
+observed = "The Mac sent 2,459,424 bytes in 31.11 seconds, and the trial reported a pending image on a new USB connection."
+verdict = "The board completed all three release reports for the keyboard, consumer controls, and pointer, and `Core MIDI` received `Note Off` on channel 16."
+
+[[observation]]
+date = "2026-12-15"
+command = "Ask the pending trial to mark its slot invalid and restart"
+firmware = "fd15036fbd65 temporary bringup to 84aed6df93d6 knob, radio-a"
+observed = "The USB port returned at the same location, and the normal program answered two status requests."
+verdict = "Both reads of the active profile matched the digest taken before the update."
