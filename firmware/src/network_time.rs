@@ -59,6 +59,7 @@ impl SntpTime {
 
     fn request(&mut self, started: Micros, limit: Duration) -> Result<Receiver<Sample>, TimeFault> {
         if self.work.is_none() {
+            crate::initialize_network_stack().map_err(|_| TimeFault)?;
             let (work, requests) = sync_channel(1);
             thread::Builder::new()
                 .stack_size(8192)
