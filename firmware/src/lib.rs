@@ -21,6 +21,10 @@ pub mod time;
 pub mod update;
 pub mod wifi;
 
+pub fn initialize_network_stack() -> std::io::Result<()> {
+    esp_idf_svc::netif::NetifStack::initialize().map_err(std::io::Error::other)
+}
+
 const SOURCE_MARK: &str = match option_env!("KNOB_SOURCE_MARK") {
     Some(mark) => mark,
     None => "knob-source=unknown;",

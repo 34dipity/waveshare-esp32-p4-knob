@@ -98,6 +98,7 @@ fn display_clock(link: DSI<'static>) -> Result<(), EspError> {
 }
 
 fn offline_sockets() -> std::io::Result<()> {
+    p4knob_firmware::initialize_network_stack()?;
     let address = (Ipv4Addr::LOCALHOST, 0);
     let _udp = UdpSocket::bind(address)?;
     let _tcp = TcpListener::bind(address)?;
