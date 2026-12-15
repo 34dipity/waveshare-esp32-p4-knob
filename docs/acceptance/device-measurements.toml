@@ -619,3 +619,24 @@ command = "Try five invalid image lengths and send a chunk and a finish request 
 firmware = "84aed6df93d6 knob, radio-a"
 observed = "The board refused all five lengths and both requests without an open update."
 verdict = "The next greeting matched the initial reply."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send four gauges, set a temporary dial to 0, 100, and 50, close it, then run `knobctl dial --label 'USB test' --min 0 --max 10 --value 5`"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The command reported 59 clockwise turns, 64 counterclockwise turns, and a tap at 5 before the short power key press closed the dial."
+verdict = "All 123 reported values matched the running total with limits of 0 and 10, including repeated turns at each limit."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run the same dial for 60 seconds without deliberate input and stop the client from the Mac"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The client received no turn or tap before the timeout, and the USB device kept the same instance on the Mac."
+verdict = "All 30 later status requests and 30 profile exports matched their original results."
+
+[[observation]]
+date = "2026-12-15"
+command = "Export the three empty profile slots and repeat the read of slot 0"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The device refused each empty slot and returned the stored profile from slot 0."
+verdict = "Both exports of slot 0 matched the earlier digest."
