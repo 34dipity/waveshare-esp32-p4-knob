@@ -25,6 +25,7 @@ probe radio failed: ESP_ERR_TIMEOUT (error code 263)
 probe card answered silent
 probe radio again failed: ESP_ERR_TIMEOUT (error code 263)
 probe card again answered silent
+probe sockets ready
 probe wifi initialized
 probe finished
 I (512) main_task: Returned from app_main()
@@ -89,7 +90,7 @@ fn each_outcome_of_the_radio_start_reaches_the_observation() {
 fn a_radio_start_that_stops_the_program_fails_the_probe() {
     let stopped = replacing(
         &format!(
-            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe wifi initialized\nprobe finished"
+            "{RADIO}\n{CARD}\n{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
         ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
@@ -124,7 +125,9 @@ fn a_retry_of_the_radio_meets_the_outcome_of_the_failed_start_before_it() {
 #[test]
 fn a_second_radio_start_after_a_failed_one_has_to_return_and_leave_the_program_running() {
     let stopped = replacing(
-        &format!("{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe wifi initialized\nprobe finished"),
+        &format!(
+            "{RADIO_AGAIN}\n{CARD_AGAIN}\nprobe sockets ready\nprobe wifi initialized\nprobe finished"
+        ),
         "abort() was called at PC 0x4ff0a2b6 on core 0",
     );
     assert!(matches!(
@@ -579,4 +582,22 @@ fn wifi_must_skip_the_missing_on_chip_addresses() {
         "E (55877) system_api: 10 mac type is incorrect (not found)\nprobe wifi initialized",
     );
     assert!(verdict(&other, LOWEST_REVISION).is_ok());
+}
+
+#[test]
+fn both_sockets_must_open_once_before_the_wifi_driver() {
+    let ready = "probe sockets ready";
+    let failed = "probe sockets failed";
+    let wifi = "probe wifi initialized";
+    for outcome in [
+        String::new(),
+        failed.to_owned(),
+        format!("{ready}\n{ready}"),
+        format!("{failed}\n{ready}"),
+        format!("{ready}\n{failed}"),
+    ] {
+        assert!(verdict(&replacing(ready, &outcome), LOWEST_REVISION).is_err());
+    }
+    let late = replacing(&format!("{ready}\n{wifi}"), &format!("{wifi}\n{ready}"));
+    assert!(verdict(&late, LOWEST_REVISION).is_err());
 }
