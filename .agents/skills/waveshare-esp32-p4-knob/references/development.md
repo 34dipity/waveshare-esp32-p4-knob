@@ -126,11 +126,11 @@ The `crc32` function of the record module computes that check with the reflected
 A decoder rejects a short record, another magic, another format, surplus bytes, and a failed check before it reads the body.
 The profile record uses the magic `P4KP`, and the settings record uses the magic `P4KS`.
 The profile record uses format 1, and a layout change takes a new format number beside the code that reads it.
-The profile layout still changes under format 1, because no device and no host has stored a profile yet.
+Slot 0 provides the built-in `DESK` profile when the firmware can't load a valid record for that slot.
+A successful export of slot 0 identifies the active data but can't establish where the profile came from.
 The settings record uses format 4, whose body ends with the set minute of `Alarm` in two little-endian bytes.
 The armed flag, the sound, and the radio host follow in one byte each.
-A settings record of an earlier format reads as no record and yields the defaults, because no device has stored one, and the next keep writes format 4.
-The first stored profile ends that, and each later change takes a new number.
+A settings record in an earlier format yields the defaults, and the next save writes format 4.
 The profile decoder also rejects a count beyond the capacity, a name outside its character set, an unknown flag, an unknown tag, and a usage out of range.
 It rejects an icon code without an icon.
 A profile record ends with its pages of soft keys.

@@ -638,7 +638,7 @@ verdict = "All 30 later status requests and 30 profile exports matched their ori
 date = "2026-12-15"
 command = "Export the three empty profile slots and repeat the read of slot 0"
 firmware = "84aed6df93d6 knob, radio-a"
-observed = "The device refused each empty slot and returned the stored profile from slot 0."
+observed = "The device refused each empty slot and returned the profile from slot 0."
 verdict = "Both exports of slot 0 matched the earlier digest."
 
 [[observation]]
