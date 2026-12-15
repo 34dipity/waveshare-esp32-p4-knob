@@ -986,16 +986,6 @@ impl<'d> LcdDriver<'d, NoDpiPanel> {
                 // self drops here, cleaning up bus + DBI IO + control panel
             }
 
-            // In IDF 6.0, use_dma2d was removed from dpi_config flags; call API instead
-            #[cfg(esp_idf_version_at_least_6_0_0)]
-            if self.config.use_dma2d {
-                if let Err(e) = esp!(esp_lcd_dpi_panel_enable_dma2d(panel_handle)) {
-                    let _ = esp_lcd_panel_del(panel_handle);
-                    let _ = Box::from_raw(dpi_config_ptr);
-                    return Err(e);
-                }
-            }
-
             let handle = match NonNull::new(panel_handle as *mut c_void) {
                 Some(h) => h,
                 None => {
@@ -1004,37 +994,33 @@ impl<'d> LcdDriver<'d, NoDpiPanel> {
                 }
             };
 
-            // Create semaphore + callback so draw_bitmap can wait for DMA completion
-            let release = || {
-                #[cfg(esp_idf_version_at_least_6_0_0)]
-                if self.config.use_dma2d {
-                    let _ = esp_lcd_dpi_panel_disable_dma2d(panel_handle);
-                }
-                let _ = esp_lcd_panel_del(panel_handle);
-                let _ = Box::from_raw(dpi_config_ptr);
-            };
-            let sem = create_binary_semaphore().inspect_err(|_| release())?;
-            register_draw_done_cb(panel_handle, sem).inspect_err(|_| {
-                vQueueDelete(sem);
-                release();
-            })?;
-
             // Prevent Drop from running on self (we're moving fields to the new driver)
             let this = ManuallyDrop::new(self);
 
-            Ok(LcdDriver {
+            let mut driver = LcdDriver {
                 bus_handle: this.bus_handle,
                 dbi_io_handle: this.dbi_io_handle,
                 control_panel_handle: this.control_panel_handle,
-                dpi_panel: Some(DpiPanel {
-                    handle,
-                    config_box: Some(dpi_config_ptr),
-                    draw_done_sem: sem,
-                }),
+                dpi_panel: None,
                 config: core::ptr::read(&this.config),
                 _p: PhantomData,
                 _state: PhantomData,
-            })
+            };
+            let dpi = driver.dpi_panel.insert(DpiPanel {
+                handle,
+                config_box: Some(dpi_config_ptr),
+                draw_done_sem: core::ptr::null_mut(),
+            });
+            #[cfg(esp_idf_version_at_least_6_0_0)]
+            if driver.config.use_dma2d {
+                if let Err(error) = esp!(esp_lcd_dpi_panel_enable_dma2d(panel_handle)) {
+                    driver.config.use_dma2d = false;
+                    return Err(error);
+                }
+            }
+            dpi.draw_done_sem = create_binary_semaphore()?;
+            register_draw_done_cb(panel_handle, dpi.draw_done_sem)?;
+            Ok(driver)
         }
     }
 
@@ -1260,9 +1246,16 @@ impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
             if let Some(ref dpi) = self.dpi_panel {
                 #[cfg(esp_idf_version_at_least_6_0_0)]
                 if dpi.config_box.is_some() && self.config.use_dma2d {
-                    let _ = esp_lcd_dpi_panel_disable_dma2d(dpi.handle.as_ptr().cast());
+                    if let Err(error) =
+                        esp!(esp_lcd_dpi_panel_disable_dma2d(dpi.handle.as_ptr().cast()))
+                    {
+                        ::log::error!("Failed to disable DMA2D: {error}");
+                    }
                 }
-                let _ = esp_lcd_panel_del(dpi.handle.as_ptr().cast());
+                if let Err(error) = esp!(esp_lcd_panel_del(dpi.handle.as_ptr().cast())) {
+                    ::log::error!("Failed to delete the display panel: {error}");
+                    return;
+                }
                 if let Some(config_ptr) = dpi.config_box {
                     if !config_ptr.is_null() {
                         let _ = Box::from_raw(config_ptr);
