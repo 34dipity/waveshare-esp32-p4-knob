@@ -712,3 +712,15 @@ fn usb_interrupts_cannot_take_the_task_mutex() {
         assert_eq!(forbidden_symbol([symbol], &[]), None);
     }
 }
+
+#[test]
+fn neither_console_can_depend_on_the_unbuffered_receive_fifo() {
+    use xtask::firmware::TRANSPORT_SYMBOLS;
+    let mut linked = TRANSPORT_SYMBOLS.to_vec();
+    for symbol in ["uart_driver_install", "uart_read_bytes"] {
+        linked.retain(|item| *item != symbol);
+        assert_eq!(missing_symbols(&linked, &TRANSPORT_SYMBOLS), [symbol]);
+        linked.push(symbol);
+        assert!(missing_symbols(&linked, &TRANSPORT_SYMBOLS).is_empty());
+    }
+}
