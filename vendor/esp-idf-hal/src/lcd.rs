@@ -1005,14 +1005,18 @@ impl<'d> LcdDriver<'d, NoDpiPanel> {
             };
 
             // Create semaphore + callback so draw_bitmap can wait for DMA completion
-            let sem = create_binary_semaphore().inspect_err(|_| {
+            let release = || {
+                #[cfg(esp_idf_version_at_least_6_0_0)]
+                if self.config.use_dma2d {
+                    let _ = esp_lcd_dpi_panel_disable_dma2d(panel_handle);
+                }
                 let _ = esp_lcd_panel_del(panel_handle);
                 let _ = Box::from_raw(dpi_config_ptr);
-            })?;
+            };
+            let sem = create_binary_semaphore().inspect_err(|_| release())?;
             register_draw_done_cb(panel_handle, sem).inspect_err(|_| {
                 vQueueDelete(sem);
-                let _ = esp_lcd_panel_del(panel_handle);
-                let _ = Box::from_raw(dpi_config_ptr);
+                release();
             })?;
 
             // Prevent Drop from running on self (we're moving fields to the new driver)
@@ -1254,6 +1258,10 @@ impl<'d, S: DpiPanelState> Drop for LcdDriver<'d, S> {
         unsafe {
             // Clean up DPI panel
             if let Some(ref dpi) = self.dpi_panel {
+                #[cfg(esp_idf_version_at_least_6_0_0)]
+                if dpi.config_box.is_some() && self.config.use_dma2d {
+                    let _ = esp_lcd_dpi_panel_disable_dma2d(dpi.handle.as_ptr().cast());
+                }
                 let _ = esp_lcd_panel_del(dpi.handle.as_ptr().cast());
                 if let Some(config_ptr) = dpi.config_box {
                     if !config_ptr.is_null() {

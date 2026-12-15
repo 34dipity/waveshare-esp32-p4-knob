@@ -6,5 +6,10 @@ retrieved = "2026-11-16"
 license = "MIT OR Apache-2.0"
 archive = "upstream.crate"
 sha256 = "52353908ed84c0290500557d7097ebf95985a6a9c98ea89cfb1ff9606ff7608f"
-modified_files = ["src/lcd.rs", "src/lib.rs", "src/modem.rs", "src/peripherals.rs"]
-change = "Admit the modem peripheral and its Wi-Fi and Bluetooth traits on the ESP32-P4 when the host Wi-Fi option is enabled. Offer a look at the end of the copy of a frame into the display link that never waits, so a caller can bound that wait."
+modified_files = [
+  "src/lcd.rs",
+  "src/lib.rs",
+  "src/modem.rs",
+  "src/peripherals.rs",
+]
+change = "Disable the display copier before deleting a panel on framework release 6.1, including after a setup failure. Admit the modem peripheral and its Wi-Fi and Bluetooth traits on the ESP32-P4 when the host Wi-Fi option is enabled. Offer a look at the end of the copy of a frame into the display link that never waits, so a caller can bound that wait."
