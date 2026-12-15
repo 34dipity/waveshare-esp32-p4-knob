@@ -112,6 +112,7 @@ pub enum ProbeFault {
         first: RadioStart,
         again: RadioStart,
     },
+    PinConflict(String),
     NoCardOutcome,
     NoSecondCardOutcome,
     CardRetry {
@@ -169,6 +170,7 @@ impl fmt::Display for ProbeFault {
                 formatter,
                 "a retry of the coprocessor met {again:?} after a first start that met {first:?}"
             ),
+            Self::PinConflict(line) => write!(formatter, "probe found a pin conflict: {line}"),
             Self::NoCardOutcome => {
                 formatter.write_str("probe reported no answer of the card check between the starts")
             }
@@ -323,6 +325,12 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     }
     if statements(transcript).any(out_of_memory) {
         return Err(ProbeFault::RadioMemory);
+    }
+    if let Some(conflict) = transcript
+        .lines()
+        .find(|line| line.contains("gpio: conflict found for GPIO["))
+    {
+        return Err(ProbeFault::PinConflict(conflict.to_owned()));
     }
     let radio = radio_outcome(transcript, RADIO).ok_or(ProbeFault::NoRadioOutcome)?;
     let card = card_outcome(transcript, CARD).ok_or(ProbeFault::NoCardOutcome)?;
