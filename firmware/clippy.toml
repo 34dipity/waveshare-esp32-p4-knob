@@ -7,6 +7,8 @@ disallowed-types = [
   { path = "std::cell::RefCell", reason = "Use exclusive borrowing." },
 ]
 disallowed-methods = [
+  { path = "esp_idf_svc::wifi::EspWifi::new", reason = "Use wifi::in_memory_driver to keep Wi-Fi settings off flash." },
+  { path = "esp_idf_svc::wifi::WifiDriver::new", reason = "Use wifi::in_memory_driver to keep Wi-Fi settings off flash." },
   { path = "std::mem::forget", reason = "Resources must be released through ownership." },
   { path = "std::boxed::Box::leak", reason = "Resources must not leak." },
   { path = "embassy_time::Instant::now", reason = "The timer steps back while the motor spins, so read the time through `time::now`." },
