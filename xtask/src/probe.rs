@@ -4,6 +4,7 @@ use std::fmt;
 
 pub const TIMER_SLACK_MILLISECONDS: u64 = 100;
 
+const MINIMUM_RADIO_WAIT_US: u64 = 1_000;
 const FUSE_BYTES: usize = 1024;
 const FUSE_VERSION_WORD: usize = 32;
 const FUSE_WAFER_MAJOR: u32 = 3;
@@ -140,8 +141,10 @@ impl fmt::Display for ProbeFault {
                 formatter,
                 "timer for {requested_ms} ms fired after {elapsed_ms} ms"
             ),
-            Self::RadioDelay => formatter
-                .write_str("probe must report a minimum radio wait of at least 1000 microseconds"),
+            Self::RadioDelay => write!(
+                formatter,
+                "probe must report a minimum radio wait of at least {MINIMUM_RADIO_WAIT_US} microseconds"
+            ),
             Self::NoSockets => {
                 formatter.write_str("probe must open UDP and TCP sockets before Wi-Fi starts")
             }
@@ -293,7 +296,7 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     let minimum = delays
         .next()
         .and_then(|fields| field::<u64>(fields, "minimum_us"));
-    if !matches!(minimum, Some(1000..)) || delays.next().is_some() {
+    if !matches!(minimum, Some(MINIMUM_RADIO_WAIT_US..)) || delays.next().is_some() {
         return Err(ProbeFault::RadioDelay);
     }
     if transcript.lines().any(|line| {
