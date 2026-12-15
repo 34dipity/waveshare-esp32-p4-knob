@@ -714,10 +714,14 @@ fn usb_interrupts_cannot_take_the_task_mutex() {
 }
 
 #[test]
-fn neither_console_can_depend_on_the_unbuffered_receive_fifo() {
+fn both_consoles_drain_output_and_buffer_incoming_bytes() {
     use xtask::firmware::TRANSPORT_SYMBOLS;
     let mut linked = TRANSPORT_SYMBOLS.to_vec();
-    for symbol in ["uart_driver_install", "uart_read_bytes"] {
+    for symbol in [
+        "uart_wait_tx_idle_polling",
+        "uart_driver_install",
+        "uart_read_bytes",
+    ] {
         linked.retain(|item| *item != symbol);
         assert_eq!(missing_symbols(&linked, &TRANSPORT_SYMBOLS), [symbol]);
         linked.push(symbol);
