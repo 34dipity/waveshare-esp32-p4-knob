@@ -12,6 +12,7 @@
 
 #if ESP_IDF_VERSION_MAJOR == 6
 #include "driver/sd_host.h"
+#include "esp_private/esp_gpio_reserve.h"
 sd_host_slot_handle_t sdmmc_get_slot_handle(int slot_id);
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"

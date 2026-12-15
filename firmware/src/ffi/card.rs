@@ -90,7 +90,15 @@ impl Driver for Host {
 
     fn close(&mut self, slot: Slot) -> Result<(), EspError> {
         // SAFETY: The slot has finished its last transaction and still holds the supply.
-        esp!(unsafe { sys::sdmmc_host_deinit_slot(slot as i32) })
+        esp!(unsafe { sys::sdmmc_host_deinit_slot(slot as i32) })?;
+        #[cfg(esp_idf_version_major = "6")]
+        if slot == Slot::Card {
+            const D3: usize = 3;
+            let mask = 1_u64 << pins::CARD_DATA[D3].pin.number();
+            // SAFETY: The card slot closed under the host lock and its D3 pin belongs to no other device.
+            unsafe { sys::esp_gpio_revoke(mask) };
+        }
+        Ok(())
     }
 
     fn stop(&mut self, empty_host: bool) -> Result<(), EspError> {

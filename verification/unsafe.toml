@@ -33,6 +33,7 @@ functions = [
   "sdmmc_host_check_buffer_alignment",
   "sdmmc_host_is_slot_set_to_uhs1",
   "sdmmc_host_deinit_slot",
+  "esp_gpio_revoke",
   "sdmmc_host_deinit",
   "sd_pwr_ctrl_del_on_chip_ldo",
   "sdmmc_card_init",
