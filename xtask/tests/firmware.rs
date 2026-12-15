@@ -789,3 +789,75 @@ fn the_secondary_core_must_reach_the_framework_scheduler_on_idf61() {
         None
     );
 }
+
+#[test]
+fn display_cleanup_handles_driver_failures() -> Result<(), std::io::Error> {
+    use std::{env, fs, io, process::Command};
+    use syn::spanned::Spanned;
+
+    let source = include_str!("../../vendor/esp-idf-hal/src/lcd.rs");
+    let mut methods = String::new();
+    for item in syn::parse_file(source).map_err(io::Error::other)?.items {
+        if let syn::Item::Struct(definition) = &item
+            && (definition.ident == "DpiPanel" || definition.ident == "LcdDriver")
+        {
+            methods.push_str(&source[item.span().byte_range()]);
+        }
+        let syn::Item::Impl(block) = item else {
+            continue;
+        };
+        let syn::Type::Path(ty) = &*block.self_ty else {
+            continue;
+        };
+        if !ty
+            .path
+            .segments
+            .last()
+            .is_some_and(|part| part.ident == "LcdDriver")
+        {
+            continue;
+        }
+        for method in &block.items {
+            if let syn::ImplItem::Fn(function) = method
+                && (function.sig.ident == "drop" || function.sig.ident == "create_dpi_panel")
+            {
+                let start = block.impl_token.span.byte_range().start;
+                let end = block.brace_token.span.open().byte_range().end;
+                methods.push_str(&source[start..end]);
+                methods.push_str(&source[method.span().byte_range()]);
+                methods.push_str("}\n");
+            }
+        }
+    }
+    let dir = env::current_exe()?.with_file_name(format!("panel-{}", std::process::id()));
+    fs::create_dir(&dir)?;
+    let path = dir.join("driver.rs");
+    fs::write(&path, methods)?;
+    let test = dir.join(format!("cleanup{}", env::consts::EXE_SUFFIX));
+    let build = Command::new("rustc")
+        .env("PANEL_DRIVER", path)
+        .args([
+            "--edition=2021",
+            "-Dwarnings",
+            "--test",
+            "--cfg",
+            "esp_idf_version_at_least_6_0_0",
+        ])
+        .arg("tests/fixtures/display_panel.rs")
+        .arg("-o")
+        .arg(&test)
+        .output()?;
+    let result = if build.status.success() {
+        Command::new(test).output()?
+    } else {
+        build
+    };
+    fs::remove_dir_all(dir)?;
+    assert!(
+        result.status.success(),
+        "{}{}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    Ok(())
+}
