@@ -221,8 +221,10 @@ The new image confirms itself about 4.5 s after its tasks start, and a reset bef
 Wait ten seconds and flip the plug to the console side.
 The boot log of the framework names the `App version` and the `ELF file SHA256` of the running image.
 Write both, and the line `knob image` that follows the status statements, which reads `state=valid confirmed=no` after a confirmed update.
-No device has printed that line after an update, so it stays an inference from the update API and the bootloader source.
-A source of the image before points at a rollback, and the device record keeps the boot log for that case.
+The [device record](../acceptance/device-measurements.toml) reports a valid image when the board started again after the USB update to `529c06ffe895`.
+The program had no pending image to confirm on that boot.
+Compare `knob source=` with the commit of the update.
+A return to the previous source can mean the bootloader rolled back the update.
 
 ## Network credentials from the Mac
 
