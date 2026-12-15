@@ -1,6 +1,7 @@
 use device_core::diagnostics::CardAnswer;
 use embassy_time::Timer;
 use esp_idf_svc::{
+    eventloop::EspSystemEventLoop,
     hal::{
         cpu::Core,
         lcd::{DSI, LcdDriver},
@@ -8,6 +9,7 @@ use esp_idf_svc::{
         task::{block_on, thread::ThreadSpawnConfiguration},
     },
     sys::EspError,
+    wifi::EspWifi,
 };
 use p4knob_bsp::{
     card::Reader,
@@ -148,5 +150,11 @@ fn main() {
     card_check("card");
     radio_start("radio again");
     card_check("card again");
+    match EspSystemEventLoop::take()
+        .and_then(|events| EspWifi::new(peripherals.modem, events, None))
+    {
+        Ok(_driver) => println!("probe wifi initialized"),
+        Err(error) => println!("probe wifi failed: {error}"),
+    }
     println!("probe finished");
 }
