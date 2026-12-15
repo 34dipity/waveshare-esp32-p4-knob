@@ -310,12 +310,18 @@ It leaves the radio slot and its pins alone.
 
 The probe binds a datagram socket and a stream socket to the loopback address before it starts the Wi-Fi driver.
 It requires one successful socket check followed by one successful driver start.
+Between the two messages the driver must log `wifi:config NVS flash: disabled` once.
+The probe rejects a missing, repeated, misplaced, or conflicting storage report.
 The earlier probe stopped at the radio bus without trying the sockets or the Wi-Fi driver.
 It missed a zero task stack size and two workers that used sockets before the network stack had a mailbox.
 The time worker now starts the network stack before its first request, and the broker checks the stack before each connection attempt.
 The network library serializes initialization and keeps the stack after the first success.
 The Wi-Fi driver takes the station and access point addresses from the radio.
 The probe rejects attempts to read either address from the host chip.
+
+On the board, run `wifi scan` and `bt scan` in both orders on separate boots of each diagnostic build.
+Compare the checksums of the full settings partition and both boot records with the backup after each order.
+Check that `bt scan` reports at most 32 distinct peers, counts overflow, and leaves the console responsive without a watchdog report.
 
 The [display clock initialization](https://github.com/espressif/esp-idf/blob/v5.5.6/components/esp_lcd/dsi/esp_lcd_mipi_dsi_bus.c) waits for clock lock in steps of 1 ms.
 At 100 Hz, [the conversion to ticks](https://github.com/espressif/esp-idf/blob/v5.5.6/components/freertos/FreeRTOS-Kernel/include/freertos/projdefs.h) rounded each wait down to zero.

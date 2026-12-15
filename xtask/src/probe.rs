@@ -102,6 +102,7 @@ pub enum ProbeFault {
     RadioDelay,
     NoSockets,
     NoWifi,
+    WifiStorage,
     WifiAddress,
     NoDisplayClock,
     ReportMapRejected,
@@ -149,6 +150,9 @@ impl fmt::Display for ProbeFault {
                 formatter.write_str("probe must open UDP and TCP sockets before Wi-Fi starts")
             }
             Self::NoWifi => formatter.write_str("probe needs one successful Wi-Fi initialization"),
+            Self::WifiStorage => {
+                formatter.write_str("the Wi-Fi driver must report NVS flash disabled at startup")
+            }
             Self::WifiAddress => {
                 formatter.write_str("probe requested a Wi-Fi address from the host chip")
             }
@@ -305,12 +309,22 @@ pub fn verdict(transcript: &str, lowest_revision: u16) -> Result<Observation, Pr
     }) {
         return Err(ProbeFault::WifiAddress);
     }
-    let mut network = statements(transcript)
-        .filter(|line| line.starts_with("sockets ") || line.starts_with("wifi "));
-    if network.next() != Some("sockets ready") {
+    let mut network = transcript.lines().map(str::trim_end).filter(|line| {
+        line.starts_with("probe sockets ")
+            || line.starts_with("probe wifi ")
+            || line.contains("wifi:config NVS flash:")
+    });
+    if network.next() != Some("probe sockets ready") {
         return Err(ProbeFault::NoSockets);
     }
-    if network.next() != Some("wifi initialized") || network.next().is_some() {
+    let storage = network
+        .next()
+        .and_then(|line| line.strip_prefix("I ("))
+        .and_then(|line| line.split_once(") wifi:config NVS flash: "));
+    if !matches!(storage, Some((time, "disabled")) if time.parse::<u64>().is_ok()) {
+        return Err(ProbeFault::WifiStorage);
+    }
+    if network.next() != Some("probe wifi initialized") || network.next().is_some() {
         return Err(ProbeFault::NoWifi);
     }
     if !statements(transcript).any(|statement| statement == DISPLAY_CLOCK) {

@@ -408,7 +408,10 @@ A failed start fails its join, so the waits of the station pace the starts and t
 The thread starts the `EspWifi` of the vendored `esp-idf-svc` and joins with the station settings of `ffi/station.rs`.
 A leave waits up to 5 s for the driver to report the left network, because the blocking driver of the vendored crate waits without a limit.
 A leave that runs out of time fails the join that needed it.
-The driver takes no storage partition, so the framework keeps no copy of the name and the passphrase that a forget would leave.
+The normal program, the diagnostic program, and the emulator probe call `wifi::in_memory_driver` to start the Wi-Fi driver without a storage partition.
+The driver keeps scan defaults and station settings in memory, so forgetting a network leaves no driver copy in flash.
+The credential store and the Bluetooth driver still use flash for saved networks and pairing data.
+Clippy rejects direct calls to `EspWifi::new` and `WifiDriver::new` outside the shared constructor.
 The thread checks a joined link every 500 ms, and the port reads the changes of the thread every 50 ms and drops a change of an earlier join.
 A leave that the full queue of the thread refused waits in the port as its number alone, and the port offers it again at each read of its changes.
 A later join that enters the queue replaces that leave, because the thread leaves the network before each join.
@@ -424,6 +427,10 @@ The driver moves incoming bytes from the 128-byte hardware buffer to a 904-byte 
 The threshold of 64 bytes leaves room for incoming data while the interrupt runs.
 The ring buffer holds four lines of 224 bytes with a carriage return and a line feed on each.
 The device task checks for bytes every 20 ms when idle and writes replies to standard output.
+The diagnostic command `bt scan` groups reports by Bluetooth address and address type for up to 32 peers.
+The callback keeps the strongest signal for each peer and counts reports from other peers once the buffer fills.
+After the scan, the console task prints one line per peer and the counts of peers, reports, and dropped reports.
+Clippy rejects direct console prints in the scan callback and the buffer.
 The asynchronous `UpdateIo` port sends orders to a worker that owns the free update slot.
 The worker uses the update API of the vendored `esp-idf-svc` to write the image in order, verify it, and choose the boot slot.
 It checks the serial connection again before activation.
