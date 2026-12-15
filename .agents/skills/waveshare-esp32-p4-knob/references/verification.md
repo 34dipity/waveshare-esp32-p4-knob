@@ -236,6 +236,11 @@ It also requires the bootloader to end before the partition table.
 It checks the configuration of the radio, both Bluetooth input transports, and the main stack of the bring-up program.
 It compares the compiler inputs with the registered framework components and the linked file symbols with the approved sources.
 Both programs must link the low-level transport functions and carry the expected radio image by SHA-256.
+The symbol check finds a missing display copier function but can't detect a driver that ignores a failed call.
+The host test compiles the vendored panel constructor and destructor with substitutes for the framework calls.
+It injects failures during setup and cleanup and checks the order of calls and the errors in the log.
+If the framework refuses to delete a panel, the driver keeps the semaphore and bus alive because the panel can still use them.
+The retained resources stay allocated until a reset.
 The gate rejects retired transport symbols, the local Bluetooth controller, and the second generation of the I2C driver.
 The `knob` program must place the motor guard in internal instruction memory and make no external calls from its handler.
 The image check reads the app of each merged image through the update check of the core.
