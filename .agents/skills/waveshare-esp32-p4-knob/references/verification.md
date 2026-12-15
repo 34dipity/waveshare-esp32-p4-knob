@@ -1373,6 +1373,20 @@ Count all resets and faults and check the executable digest and source line on e
 With a pause between scheduler checks, one diagnostic build started 32 times and the other started 12 times without a fault.
 A change in the layout of the executable could also affect the fault rate.
 
+The Mac negotiated a USB link at 480 megabits per second with both normal programs.
+The descriptor checks cover all five interfaces and the 171 bytes of the report descriptor.
+The trial sent release reports for three input types and one `Note Off` message.
+A physical USB connection at 12 megabits per second remains untested.
+
+The board rejected an image without its digest and returned to the previous program after both an explicit rejection and a reset before confirmation.
+The Mac then sent the complete app through `knobctl update` and read the same profile.
+The [device session](../../../../docs/usage/first-flash.md#update-over-the-cable) describes how to check the running image after a reset.
+
+The three builds read the card before and after radio startup without a pin conflict.
+The time server and broker for the socket checks ran on the board.
+The checks cover scanning for networks and Bluetooth devices.
+Joining a network, using external servers, pairing a Bluetooth host, and judging sound and vibration quality remain open.
+
 ### Earlier device checks
 
 The earlier checks below describe the firmware and the remaining questions at the time of each run.
