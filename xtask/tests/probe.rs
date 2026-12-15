@@ -556,3 +556,27 @@ fn the_wifi_driver_must_initialize_once() {
         assert!(verdict(&incomplete, LOWEST_REVISION).is_err());
     }
 }
+
+#[test]
+fn wifi_must_skip_the_missing_on_chip_addresses() {
+    for kind in [0, 1] {
+        let error = format!("E (55877) system_api: {kind} mac type is incorrect (not found)");
+        for transcript in [
+            replacing(
+                "probe wifi initialized",
+                &format!("{error}\nprobe wifi initialized"),
+            ),
+            replacing(
+                "probe wifi initialized",
+                &format!("probe wifi initialized\n{error}"),
+            ),
+        ] {
+            assert!(verdict(&transcript, LOWEST_REVISION).is_err());
+        }
+    }
+    let other = replacing(
+        "probe wifi initialized",
+        "E (55877) system_api: 10 mac type is incorrect (not found)\nprobe wifi initialized",
+    );
+    assert!(verdict(&other, LOWEST_REVISION).is_ok());
+}
