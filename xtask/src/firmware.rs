@@ -390,7 +390,9 @@ pub fn framework_output(line: &str) -> Option<String> {
     field("out_dir")
 }
 
-pub const TRANSPORT_SYMBOLS: [&str; 5] = [
+pub const TRANSPORT_SYMBOLS: [&str; 7] = [
+    "uart_driver_install",
+    "uart_read_bytes",
     "sd_pwr_ctrl_new_on_chip_ldo",
     "sd_pwr_ctrl_del_on_chip_ldo",
     "sdmmc_io_rw_extended",
