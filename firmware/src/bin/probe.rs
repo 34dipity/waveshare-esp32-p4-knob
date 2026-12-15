@@ -27,6 +27,7 @@ use p4knob_firmware::{
     time,
 };
 use std::{
+    net::{Ipv4Addr, TcpListener, UdpSocket},
     sync::mpsc::{RecvTimeoutError, sync_channel},
     thread,
     time::Duration,
@@ -96,6 +97,13 @@ fn display_clock(link: DSI<'static>) -> Result<(), EspError> {
     Ok(())
 }
 
+fn offline_sockets() -> std::io::Result<()> {
+    let address = (Ipv4Addr::LOCALHOST, 0);
+    let _udp = UdpSocket::bind(address)?;
+    let _tcp = TcpListener::bind(address)?;
+    Ok(())
+}
+
 fn main() {
     esp_idf_svc::sys::link_patches();
     println!("probe started");
@@ -150,6 +158,10 @@ fn main() {
     card_check("card");
     radio_start("radio again");
     card_check("card again");
+    match offline_sockets() {
+        Ok(()) => println!("probe sockets ready"),
+        Err(error) => println!("probe sockets failed: {error}"),
+    }
     match EspSystemEventLoop::take()
         .and_then(|events| EspWifi::new(peripherals.modem, events, None))
     {
