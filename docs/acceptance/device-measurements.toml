@@ -535,3 +535,17 @@ command = "Reset the board twelve times and read the card four times before any 
 firmware = "f54e416643a7 bringup, idf61"
 observed = "All twelve starts printed the expected source and executable digest without a fault or a second reset."
 verdict = "All four card reads succeeded, but the last three reported a conflict on GPIO42."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `sntp sync` and start an anonymous broker client on the loopback address in separate boots before the first Wi-Fi command"
+firmware = "598419a5af8d bringup, idf61, and f54e416643a7 bringup, radio-a"
+observed = "All four commands reached `tcpip_send_msg_wait_sem` with an invalid mailbox and reset the board."
+verdict = "The workers used sockets before the first network interface had started the protocol stack."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the two commands after a Wi-Fi scan without joining a network"
+firmware = "f54e416643a7 bringup, radio-a"
+observed = "The time command reported `Reset` with zero seconds and the broker client reported `Disconnected`."
+verdict = "The board answered `timer` and `info` after each command with no reset."
