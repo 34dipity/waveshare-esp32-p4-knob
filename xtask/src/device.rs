@@ -13,9 +13,9 @@ use std::{
 use xtask::{
     emulator,
     firmware::{
-        ComponentInputs, Selection, TRANSPORT_SYMBOLS, Variant, components_manifest,
-        flash_arguments, forbidden_symbol, framework_output, manifest_file_name, missing_symbols,
-        unmet_setting,
+        ComponentInputs, Selection, Variant, components_manifest, flash_arguments,
+        forbidden_symbol, framework_output, manifest_file_name, missing_driver_symbols,
+        missing_symbols, unmet_setting,
     },
     image::{self, Expectation},
     probe::{
@@ -417,7 +417,7 @@ fn one(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
         .filter_map(|symbol| symbol.name().ok())
         .collect();
     let mut missing = missing_symbols(&symbols, &REQUIRED_SYMBOLS);
-    missing.extend(missing_symbols(&symbols, &TRANSPORT_SYMBOLS));
+    missing.extend(missing_driver_symbols(&symbols, variant));
     if !missing.is_empty() {
         return Err(at(
             &executable,
@@ -481,7 +481,7 @@ fn device_program(variant: Variant, toolchain: &str) -> Result<(), TaskError> {
             "clock repair interrupt is missing from internal instruction memory",
         ));
     }
-    let mut missing = missing_symbols(&symbols, &TRANSPORT_SYMBOLS);
+    let mut missing = missing_driver_symbols(&symbols, variant);
     missing.extend(missing_symbols(&symbols, &PROGRAM_SYMBOLS));
     if !missing.is_empty() {
         return Err(at(

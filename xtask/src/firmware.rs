@@ -401,6 +401,10 @@ pub const TRANSPORT_SYMBOLS: [&str; 8] = [
     "esp_bluedroid_attach_hci_driver",
 ];
 
+pub fn missing_driver_symbols(symbols: &[&str], _variant: Variant) -> Vec<&'static str> {
+    missing_symbols(symbols, &TRANSPORT_SYMBOLS)
+}
+
 pub fn missing_symbols<'a>(symbols: &[&str], required: &[&'a str]) -> Vec<&'a str> {
     required
         .iter()
