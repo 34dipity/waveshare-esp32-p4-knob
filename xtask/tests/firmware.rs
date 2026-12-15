@@ -740,6 +740,7 @@ fn the_display_copier_needs_both_setup_and_release_on_idf61() {
     let off = "esp_lcd_dpi_panel_disable_dma2d";
     for (present, absent) in [(on, off), (off, on)] {
         let mut linked = TRANSPORT_SYMBOLS.to_vec();
+        linked.push("p4knob_start_secondary_scheduler");
         linked.push(present);
         assert_eq!(missing_driver_symbols(&linked, Variant::Idf61), [absent]);
         linked.push(absent);
@@ -761,4 +762,30 @@ fn idle_radio_interrupts_must_not_use_the_logging_wrapper_on_idf61() {
     assert_eq!(forbidden_symbol([direct], blocked), None);
     assert_eq!(forbidden_symbol([legacy, direct], blocked), Some(legacy));
     assert_eq!(forbidden_symbol([direct, legacy], blocked), Some(legacy));
+}
+
+#[test]
+fn the_secondary_core_must_reach_the_framework_scheduler_on_idf61() {
+    use xtask::firmware::{TRANSPORT_SYMBOLS, missing_driver_symbols};
+
+    let mut linked = TRANSPORT_SYMBOLS.to_vec();
+    linked.extend([
+        "esp_lcd_dpi_panel_enable_dma2d",
+        "esp_lcd_dpi_panel_disable_dma2d",
+    ]);
+    let scheduler = "p4knob_start_secondary_scheduler";
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert!(missing_driver_symbols(&linked, variant).is_empty());
+        assert_eq!(
+            forbidden_symbol([scheduler], variant.forbidden_symbols()),
+            Some(scheduler)
+        );
+    }
+    assert_eq!(missing_driver_symbols(&linked, Variant::Idf61), [scheduler]);
+    linked.push(scheduler);
+    assert!(missing_driver_symbols(&linked, Variant::Idf61).is_empty());
+    assert_eq!(
+        forbidden_symbol([scheduler], Variant::Idf61.forbidden_symbols()),
+        None
+    );
 }
