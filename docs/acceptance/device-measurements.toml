@@ -682,3 +682,17 @@ command = "Install a second trial over USB, read the clock, and restart without 
 firmware = "84aed6df93d6 knob to 02da6c91f29b temporary bringup, radio-a"
 observed = "The transfer took 38.26 seconds for 2,459,568 bytes, and the three clock samples stayed within one second of the Mac about eight minutes after the time command."
 verdict = "The normal program returned within 11 seconds of the trial connection, before the 80-second fallback, and three status requests and two profile exports matched the earlier results."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run `knobctl update` over USB with the complete app and compare the connection on the Mac"
+firmware = "84aed6df93d6 knob to 529c06ffe895 knob, radio-a"
+observed = "The 3,948,736-byte transfer took 61.42 seconds and the device returned at the same USB location."
+verdict = "Both connections reported 480 megabits per second, vendor `0x1209`, product `0x0001`, the same five interfaces, and the same 171-byte report descriptor."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the frame, slot, gauge, and dial checks and open the USB port for 30 further status and export pairs"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The frame checks passed with 50 matching greeting and profile pairs, and the three empty slots still refused a read."
+verdict = "All 30 status and export pairs matched the earlier values without another USB connection."
