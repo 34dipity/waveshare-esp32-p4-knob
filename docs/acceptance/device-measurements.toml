@@ -584,3 +584,38 @@ command = "Use the same nine starts to exchange MQTT packets over a local TCP co
 firmware = "633ae9ef0417 temporary bringup, radio-a, radio-b, and idf61"
 observed = "The peer matched the connection, subscription, retained publication, acknowledgment, and disconnect bytes on every start."
 verdict = "The client received the online status in all nine sessions, and the board passed 36 serial cases per build without joining a network."
+
+[[observation]]
+date = "2026-12-15"
+command = "Run three rounds of 36 serial tests and compare flash checksums before switching to USB"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "All 108 cases passed, the 3,948,736 app bytes matched the build, and the entire spare slot was blank."
+verdict = "The settings partition and boot selector still matched the backup, and the board answered the read commands after a reset."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset the normal program eight times and count every reset before the image status"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The radio started on the first attempt in all eight runs, and each run reported a valid slot and 12,063 or 12,064 reads without a lost sample."
+verdict = "The main stack kept at least 43,608 bytes free, and the driver repeated its warning about zero voltage during regulator setup on each boot."
+
+[[observation]]
+date = "2026-12-15"
+command = "Inspect the USB device on the Mac and run `knobctl status` three times and `knobctl export 0` twice"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The five interface numbers, classes, subclasses, and endpoint counts matched the firmware, as did all 171 bytes of the human interface device report descriptor."
+verdict = "The three replies agreed on slot 0, and the two exported profiles had the same digest."
+
+[[observation]]
+date = "2026-12-15"
+command = "Send damaged frames, split the greeting at every boundary, close the port during a frame, and send bursts of two, four, and eight greetings"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board recovered after seven damaged frames, refused an unknown format, and answered the seven split greetings and all 14 greetings in the bursts."
+verdict = "The incomplete frame cleared on reopening the port, and 50 further greetings and profile reads agreed."
+
+[[observation]]
+date = "2026-12-15"
+command = "Try five invalid image lengths and send a chunk and a finish request with no update open"
+firmware = "84aed6df93d6 knob, radio-a"
+observed = "The board refused all five lengths and both requests without an open update."
+verdict = "The next greeting matched the initial reply."
