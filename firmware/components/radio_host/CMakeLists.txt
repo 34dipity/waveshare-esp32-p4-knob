@@ -18,6 +18,15 @@ function(p4knob_socket_sources)
     endif()
 endfunction()
 
+function(p4knob_scheduler_entry)
+    if(IDF_VERSION_MAJOR EQUAL 6 AND IDF_VERSION_MINOR EQUAL 1)
+        idf_component_get_property(kernel freertos COMPONENT_LIB)
+        target_compile_definitions(${kernel} PRIVATE
+            esp_startup_start_app_other_cores=p4knob_start_secondary_scheduler)
+    endif()
+endfunction()
+
 if(NOT CMAKE_BUILD_EARLY_EXPANSION)
     cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL p4knob_socket_sources)
+    cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL p4knob_scheduler_entry)
 endif()

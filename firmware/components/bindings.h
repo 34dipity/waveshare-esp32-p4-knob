@@ -13,6 +13,10 @@
 #if ESP_IDF_VERSION_MAJOR == 6
 #include "driver/sd_host.h"
 sd_host_slot_handle_t sdmmc_get_slot_handle(int slot_id);
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+enum { P4KNOB_SCHEDULER_NOT_STARTED = taskSCHEDULER_NOT_STARTED };
+void p4knob_start_secondary_scheduler(void);
 #endif
 
 void sip_register_tx_data_cb(esp_err_t (*send)(esf_buf_t *));
