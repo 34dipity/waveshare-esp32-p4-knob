@@ -451,3 +451,38 @@ command = "Keep the output on between two soft ticks and sample both channels ev
 firmware = "4ade522a2371, radio-a diagnostic"
 observed = "The two input peaks rose from 519 and 520 before playback to 1197 and 2016, then 1262 and 2064."
 verdict = "Both paths stopped after playback with two sounds, no drops, no refusals, and no lost input samples."
+
+[[observation]]
+date = "2026-12-15"
+command = "Scan in both orders with Bluetooth and read the card after radio startup"
+firmware = "9f027d070733 bringup, radio-a and radio-b"
+observed = "The Wi-Fi task failed to start on both builds, and the driver reported `ESP_ERR_NO_MEM`."
+verdict = "The emulator had checked the radio bus without starting the Wi-Fi driver, whose task stack size was zero."
+
+[[observation]]
+date = "2026-12-15"
+command = "Probe the display and scan for networks on the same boot"
+firmware = "9f027d070733 bringup, idf61"
+observed = "The panel driver refused to release the panel with the copier active, and free memory fell by 439,776 bytes across the probes."
+verdict = "The scan found four networks, but 2,558 idle interrupt waits logged errors in 38 seconds and held the console open."
+
+[[observation]]
+date = "2026-12-15"
+command = "Scan with Wi-Fi first, then start again and scan with Bluetooth first"
+firmware = "4ade522a2371 bringup, radio-a and radio-b"
+observed = "Both scans finished in each order on both builds, and all 144 console cases passed after the scans."
+verdict = "Each start reported two attempts to read missing addresses on the host chip before the radio supplied a valid station address."
+
+[[observation]]
+date = "2026-12-15"
+command = "Repeat the display and bus probes after the driver changes"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "The panel closed without error, and free memory fell by 1724 bytes across the probes."
+verdict = "The scan finished without idle timeout errors, and the console passed all 36 cases after the scan."
+
+[[observation]]
+date = "2026-12-15"
+command = "Open and close the card five more times while the radio stays active and repeat the Wi-Fi scan"
+firmware = "4ade522a2371 bringup, idf61"
+observed = "Each read returned the same capacity, free space, and root entry count, and free memory stayed at 31,518,635 bytes."
+verdict = "The scan completed, but the framework logged a pin warning and a controller in use on every card check."
