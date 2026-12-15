@@ -1,10 +1,13 @@
+mod scan;
+
+use critical_section::Mutex;
 use device_core::hid::Report;
 use esp_idf_svc::{
     bt::{
         BdAddr, Ble, BtDriver, BtUuid,
         ble::gap::{
-            AdvConfiguration, AppearanceCategory, AuthenticationRequest, BleGapEvent, EspBleGap,
-            IOCapabilities, KeyMask, ScanParams, SecurityConfiguration,
+            AdvConfiguration, AppearanceCategory, AuthenticationRequest, BleAddrType, BleGapEvent,
+            EspBleGap, GapSearchEvent, IOCapabilities, KeyMask, ScanParams, SecurityConfiguration,
         },
     },
     eventloop::EspSystemEventLoop,
@@ -20,6 +23,7 @@ use p4knob_firmware::{
     },
     wifi::in_memory_driver,
 };
+use scan::Scan;
 use std::{
     ffi::CStr,
     sync::mpsc::{Receiver, SyncSender, sync_channel},
@@ -29,6 +33,7 @@ use std::{
 
 const DEVICE_NAME: &CStr = c"P4 knob";
 const SCAN_SECONDS: u32 = 5;
+const SCAN_PEERS: usize = 32;
 const PAIRING_QUEUE: usize = 4;
 const INPUT_SERVICE: u128 = 0x0000_1812_0000_1000_8000_0080_5F9B_34FB;
 const SHORTEST_CONNECTION_INTERVAL: i32 = 0x0006;
@@ -37,10 +42,21 @@ const GENERAL_DISCOVERY_ON_LOW_ENERGY_ALONE: u8 = 0x06;
 const KEY_BYTES: u8 = 16;
 
 type Gap = EspBleGap<'static, Ble, BtDriver<'static, Ble>>;
+type Peer = (BdAddr, BleAddrType);
+
+static SCAN: Mutex<Scan<Peer, SCAN_PEERS>> = Mutex::new(Scan::new());
 
 fn report(requests: &SyncSender<BdAddr>, event: &BleGapEvent<'_>) {
-    if let BleGapEvent::ScanResult(result) = event {
-        println!("bt {result:?}");
+    if let BleGapEvent::ScanResult(
+        GapSearchEvent::InquiryResult(result)
+        | GapSearchEvent::DiscoveryResult(result)
+        | GapSearchEvent::DiscoveryBleResult(result),
+    ) = event
+    {
+        critical_section::with(|section| {
+            SCAN.borrow(section)
+                .record((result.bda, result.ble_addr_type), result.rssi);
+        });
     } else if let BleGapEvent::SecurityRequest { bd_addr } = event {
         if requests.try_send(*bd_addr).is_err() {
             println!("bt pairing request from {bd_addr} was dropped");
@@ -153,8 +169,22 @@ impl Wireless {
     pub fn bluetooth_scan(&mut self) -> Result<(), EspError> {
         let gap = self.gap()?;
         gap.set_scan_params(&ScanParams::default())?;
-        gap.start_scanning(SCAN_SECONDS)?;
-        thread::sleep(Duration::from_secs(u64::from(SCAN_SECONDS) + 1));
+        critical_section::with(|section| SCAN.borrow(section).start());
+        let started = gap.start_scanning(SCAN_SECONDS);
+        if started.is_ok() {
+            thread::sleep(Duration::from_secs(u64::from(SCAN_SECONDS) + 1));
+        }
+        let results = critical_section::with(|section| SCAN.borrow(section).finish());
+        started?;
+        let mut peers = 0;
+        for ((address, kind), rssi) in results.peers.into_iter().flatten() {
+            println!("bt peer={address} type={kind:?} rssi={rssi}");
+            peers += 1;
+        }
+        println!(
+            "bt scan peers={peers} reports={} dropped={}",
+            results.reports, results.dropped
+        );
         println!("bt scan finished");
         Ok(())
     }
