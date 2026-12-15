@@ -746,3 +746,19 @@ fn the_display_copier_needs_both_setup_and_release_on_idf61() {
         assert!(missing_driver_symbols(&linked, Variant::Idf61).is_empty());
     }
 }
+
+#[test]
+fn idle_radio_interrupts_must_not_use_the_logging_wrapper_on_idf61() {
+    let legacy = "sdmmc_host_io_int_wait";
+    let direct = "sd_host_slot_wait_io_int";
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert_eq!(
+            forbidden_symbol([legacy], &variant.forbidden_symbols()),
+            None
+        );
+    }
+    let blocked = Variant::Idf61.forbidden_symbols();
+    assert_eq!(forbidden_symbol([direct], &blocked), None);
+    assert_eq!(forbidden_symbol([legacy, direct], &blocked), Some(legacy));
+    assert_eq!(forbidden_symbol([direct, legacy], &blocked), Some(legacy));
+}
