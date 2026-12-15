@@ -696,3 +696,17 @@ command = "Repeat the frame, slot, gauge, and dial checks and open the USB port 
 firmware = "529c06ffe895 knob, radio-a"
 observed = "The frame checks passed with 50 matching greeting and profile pairs, and the three empty slots still refused a read."
 verdict = "All 30 status and export pairs matched the earlier values without another USB connection."
+
+[[observation]]
+date = "2026-12-15"
+command = "Reset through the console after the USB update and compare the boot log with the archived executable"
+firmware = "529c06ffe895 knob, radio-a"
+observed = "The log showed `App version: knob`, `ELF file SHA256: 5ffb12d3e...`, `knob source=529c06ffe895`, and `knob image state=valid confirmed=no`."
+verdict = "The digest prefix matched the executable, and the radio started on the first attempt with no lost switch samples."
+
+[[observation]]
+date = "2026-12-15"
+command = "Read the two boot records and compare each app and the full settings partition with their saved checksums"
+firmware = "84aed6df93d6 knob in slot 0 and 529c06ffe895 knob in slot 1, radio-a"
+observed = "Both boot records had valid checksums and state 2, and sequence 2 selected slot 1 over sequence 1 in slot 0."
+verdict = "Both apps matched their respective 3,948,736-byte files, and all 1,048,576 bytes of the settings partition had the same checksum as before the first write."
