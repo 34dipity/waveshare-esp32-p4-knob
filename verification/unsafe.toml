@@ -58,6 +58,11 @@ functions = [
 ]
 
 [[module]]
+path = "firmware/src/ffi/console.rs"
+reason = "The framework waits for boot messages to leave the serial port before setup resets the output buffer."
+functions = ["uart_wait_tx_idle_polling"]
+
+[[module]]
 path = "firmware/src/ffi/display.rs"
 callbacks = ["hold_panel_in_reset"]
 reason = "The framework starts the pixel panel of the display link and runs the steps of a restart through C alone."

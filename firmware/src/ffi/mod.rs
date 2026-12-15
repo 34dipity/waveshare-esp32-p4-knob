@@ -1,6 +1,7 @@
 pub mod ble;
 pub mod card;
 pub mod chip;
+pub(crate) mod console;
 pub mod display;
 pub mod extconn;
 pub mod guard;

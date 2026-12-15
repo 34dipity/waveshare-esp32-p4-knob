@@ -31,15 +31,18 @@ impl StdioConsole {
             },
             ..Config::new()
         };
-        let receiver = UartRxDriver::new(
-            uart,
-            pin,
-            AnyInputPin::none(),
-            AnyOutputPin::none(),
-            &config,
-        )
-        .inspect_err(|error| log::warn!("console receiver failed to start: {error}"))
-        .ok();
+        let receiver = crate::ffi::console::drain(&uart)
+            .and_then(|()| {
+                UartRxDriver::new(
+                    uart,
+                    pin,
+                    AnyInputPin::none(),
+                    AnyOutputPin::none(),
+                    &config,
+                )
+            })
+            .inspect_err(|error| log::warn!("console receiver failed to start: {error}"))
+            .ok();
         Self { receiver }
     }
 
