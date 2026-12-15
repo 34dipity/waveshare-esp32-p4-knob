@@ -829,6 +829,25 @@ fn display_cleanup_handles_driver_failures() -> Result<(), std::io::Error> {
             }
         }
     }
+    let onboard = include_str!("../../firmware/src/bin/bringup/onboard.rs");
+    for item in syn::parse_file(onboard).map_err(io::Error::other)?.items {
+        if let syn::Item::Const(constant) = &item
+            && constant.ident == "READ_POWER_MODE"
+        {
+            methods.push_str(&onboard[item.span().byte_range()]);
+        }
+        if let syn::Item::Impl(block) = item {
+            for method in &block.items {
+                if let syn::ImplItem::Fn(function) = method
+                    && function.sig.ident == "display"
+                {
+                    methods.push_str("impl Onboard {");
+                    methods.push_str(&onboard[method.span().byte_range()]);
+                    methods.push_str("}\n");
+                }
+            }
+        }
+    }
     let dir = env::current_exe()?.with_file_name(format!("panel-{}", std::process::id()));
     fs::create_dir(&dir)?;
     let path = dir.join("driver.rs");
