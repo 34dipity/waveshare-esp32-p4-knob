@@ -728,3 +728,21 @@ fn both_consoles_drain_output_and_buffer_incoming_bytes() {
         assert!(missing_symbols(&linked, &TRANSPORT_SYMBOLS).is_empty());
     }
 }
+
+#[test]
+fn the_display_copier_needs_both_setup_and_release_on_idf61() {
+    use xtask::firmware::{TRANSPORT_SYMBOLS, missing_driver_symbols};
+
+    for variant in [Variant::RadioA, Variant::RadioB, Variant::Emulator] {
+        assert!(missing_driver_symbols(&TRANSPORT_SYMBOLS, variant).is_empty());
+    }
+    let on = "esp_lcd_dpi_panel_enable_dma2d";
+    let off = "esp_lcd_dpi_panel_disable_dma2d";
+    for (present, absent) in [(on, off), (off, on)] {
+        let mut linked = TRANSPORT_SYMBOLS.to_vec();
+        linked.push(present);
+        assert_eq!(missing_driver_symbols(&linked, Variant::Idf61), [absent]);
+        linked.push(absent);
+        assert!(missing_driver_symbols(&linked, Variant::Idf61).is_empty());
+    }
+}
