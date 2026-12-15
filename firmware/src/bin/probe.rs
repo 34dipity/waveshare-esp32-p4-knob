@@ -38,6 +38,7 @@ const LINK_STACK_BYTES: usize = 8192;
 const LINK_WAIT: Duration = Duration::from_millis(300);
 const RADIO_STACK_BYTES: usize = 8192;
 const RADIO_WAIT: Duration = Duration::from_secs(40);
+const RADIO_DELAY_SAMPLES: usize = 8;
 
 fn radio_start(name: &str) {
     let (outcome, observed) = sync_channel(1);
@@ -117,7 +118,7 @@ fn main() {
         "probe timer requested_ms={TIMER_MILLISECONDS} elapsed_ms={}",
         time::since(started).as_millis()
     );
-    let minimum_us = (0..8)
+    let minimum_us = (0..RADIO_DELAY_SAMPLES)
         .map(|_| {
             let start = time::now();
             radio_delay(1);
