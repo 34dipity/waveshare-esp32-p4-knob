@@ -35,7 +35,7 @@ svgtypes = "=0.16.2"
 syn = { version = "=3.0.10", features = ["full", "visit"] }
 tar = { version = "=0.4.46", default-features = false }
 serde_json = "=1.0.157"
-toml = "=0.9.12"
+toml = "=1.2.3"
 vendor-trace = { path = "../crates/vendor-trace", version = "=0.1.0" }
 
 [lints]
