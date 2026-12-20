@@ -17,7 +17,7 @@ qmi8658 = { path = "../qmi8658", version = "=0.1.0" }
 device-core = { path = "../device-core", version = "=0.1.0" }
 device-ui = { path = "../device-ui", version = "=0.1.0" }
 embassy-futures = "=0.1.2"
-embassy-sync = "=0.8.0"
+embassy-sync = "=0.9.0"
 embassy-usb = { version = "=0.7.0", default-features = false, features = [
   "device",
   "high-speed",
