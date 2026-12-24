@@ -1,6 +1,6 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["github>P4suta/renovate-config"],
+  "extends": ["github>34dipity/renovate-config"],
   "packageRules": [
     {
       "description": "The firmware takes patched copies of esp-idf-hal and esp-idf-svc from vendor, so each framework crate moves with a new vendored copy.",
